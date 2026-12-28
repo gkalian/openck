@@ -1,0 +1,42 @@
+name: CI
+
+# Tests only the packages with changed files and the packages that depend on them (docs/releasing.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Pick packages
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.pick.outputs.packages }}
+      any: ${{ steps.pick.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - id: pick
+        name: Changed packages and their dependents
+        run: python3 .github/scripts/affected.py "$BASE" "${{ github.sha }}"
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+
+  test:
+    name: Tests
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test
+        shell: bash
+        run: cargo test --locked ${{ needs.changes.outputs.packages }}

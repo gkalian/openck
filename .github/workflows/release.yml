@@ -1,0 +1,57 @@
+name: Release
+
+# Release on a vX.Y.Z tag: the tag version must match version in Cargo.toml (docs/releasing.md).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tag version = workspace version
+        id: ver
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver=$(python -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])")
+          if [ "$tag" != "$ver" ]; then
+            echo "::error::tag is v$tag, but Cargo.toml has version = $ver"
+            exit 1
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          # A version with a suffix (0.2.0-beta.1) is published as a pre-release.
+          case "$ver" in *-*) echo "prerelease=--prerelease" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=" >> "$GITHUB_OUTPUT" ;; esac
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release --locked -p openck-cli -p openck-editor -p esp-diff -p esp-json
+
+      - name: Archive
+        shell: bash
+        run: |
+          name="openck-${{ steps.ver.outputs.version }}-windows-x64"
+          mkdir -p "dist/$name"
+          cp target/release/openck.exe target/release/openck-editor.exe target/release/esp-diff.exe target/release/esp-json.exe "dist/$name/"
+          cp README.md README.ru.md CREDITS.md LICENSE-MIT LICENSE-APACHE CHANGELOG.md "dist/$name/"
+          cd dist && 7z a "$name.zip" "$name" > /dev/null
+          sha256sum "$name.zip" > "$name.zip.sha256"
+
+      - name: GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 \
+            --title "OpenCK ${{ steps.ver.outputs.version }}" \
+            --generate-notes ${{ steps.ver.outputs.prerelease }}
