@@ -1,0 +1,27 @@
+[package]
+name = "openck-fuzz"
+description = "Parser fuzzing: corrupts real game files and looks for panics, huge allocations and hangs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+openck-data.workspace = true
+openck-calc = { path = "../../crates/openck-calc" }
+openck-conditions = { path = "../../crates/openck-conditions" }
+openck-mesh.workspace = true
+openck-defs.workspace = true
+openck-esp.workspace = true
+openck-facegen = { path = "../../crates/openck-facegen" }
+openck-edit.workspace = true
+openck-papyrus.workspace = true
+openck-json.workspace = true
+openck-world.workspace = true
+openck-lod = { path = "../../crates/openck-lod" }
+openck-logic = { path = "../../crates/openck-logic" }
+openck-model.workspace = true
+openck-dialogue.workspace = true
+openck-testdata.workspace = true

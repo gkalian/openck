@@ -1,0 +1,16 @@
+[package]
+name = "esp-diff"
+description = "Record-by-record comparison of two plugins (our output against CK+CKPE)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-esp.workspace = true
+openck-model.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+openck-testdata.workspace = true
