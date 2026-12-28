@@ -1,0 +1,381 @@
+//! The window of a race at the places of the CK (docs/ck/form-windows.md#раса), in dialog units like those of
+//! [`crate::dialogs`].
+
+use eframe::egui::Align;
+use openck_model::Path;
+use openck_session::Form;
+
+use crate::actor::{ATTACKS, SPELLS};
+use crate::forms::FormView;
+use crate::items::{self as goods, KEYWORDS};
+use crate::layout::W::*;
+use crate::layout::{At, Layout, Page, Push, What, of_chosen};
+use crate::race::{self, BIPED_NAMES, COLORS, DETAILS, EQUIP_SLOTS, HAIR_COLORS, LAYERS, MOVES, PRESETS};
+use crate::{person, portrait};
+
+fn attacks(form: &Form, _: &FormView) -> Option<(Path, &'static str)> {
+    Some((form.list(ATTACKS.name)?, ""))
+}
+
+fn attack_flags(form: &Form, view: &FormView) -> Option<(Path, &'static str)> {
+    Some((of_chosen(form, view, &ATTACKS, &form.list(ATTACKS.name)?, 0)?, "Attack Flags"))
+}
+
+#[rustfmt::skip]
+static GENERAL: [At; 92] = [
+    At((7, 4, 141, 147), Box("Skill Bonus")),
+    At((151, 4, 73, 133), Box("Movement")),
+    At((238, 179, 70, 27), Box("Size")),
+    At((309, 179, 64, 27), Box("Flight")),
+    At((238, 205, 135, 48), Box("Copied Data")),
+    At((10, 252, 242, 75), Box("Mount Data")),
+    At((17, 272, 74, 51), Box("Mount Offsets")),
+    At((93, 272, 74, 51), Box("Dismount Offsets")),
+    At((170, 272, 74, 51), Box("Camera Offsets")),
+    At((231, 3, 43, 8), Text("Specials", Align::Min)),
+    At((230, 11, 133, 67), Grid(&SPELLS)),
+    At((162, 12, 54, 14), Own(race::immobile)),
+    At((11, 15, 102, 12), F(b"DATA", "Skill Boosts>0>Skill", "Skill")),
+    At((118, 15, 22, 12), F(b"DATA", "Skill Boosts>0>Boost", "Boost")),
+    At((162, 24, 54, 14), When(race::moves, &B(b"DATA", "Flags", 8, "Walks"))),
+    At((118, 33, 22, 12), F(b"DATA", "Skill Boosts>1>Boost", "Boost")),
+    At((11, 34, 102, 12), F(b"DATA", "Skill Boosts>1>Skill", "Skill")),
+    At((162, 36, 54, 14), When(race::moves, &B(b"DATA", "Flags", 6, "Swims"))),
+    At((162, 48, 54, 14), When(race::moves, &B(b"DATA", "Flags", 7, "Flies"))),
+    At((11, 51, 102, 12), F(b"DATA", "Skill Boosts>2>Skill", "Skill")),
+    At((118, 51, 22, 12), F(b"DATA", "Skill Boosts>2>Boost", "Boost")),
+    At((162, 59, 54, 14), When(race::moves, &B(b"DATA", "Flags", 31, "Avoids Roads"))),
+    At((11, 70, 102, 12), F(b"DATA", "Skill Boosts>3>Skill", "Skill")),
+    At((118, 70, 22, 12), F(b"DATA", "Skill Boosts>3>Boost", "Boost")),
+    At((161, 70, 54, 14), When(race::moves, &B(b"DATA", "Flags", 10, "Not Pushable"))),
+    At((161, 81, 54, 14), When(race::moves, &B(b"DATA", "Flags", 11, "No Combat in Water"))),
+    At((311, 82, 36, 12), F(b"DATA", "Starting Health", "Starting Health")),
+    At((247, 84, 63, 11), Text("Starting Health", Align::Min)),
+    At((11, 87, 102, 12), F(b"DATA", "Skill Boosts>4>Skill", "Skill")),
+    At((118, 87, 22, 12), F(b"DATA", "Skill Boosts>4>Boost", "Boost")),
+    At((311, 96, 36, 12), F(b"DATA", "Starting Magicka", "Starting Magicka")),
+    At((247, 98, 63, 11), Text("Starting Magicka", Align::Min)),
+    At((161, 99, 57, 14), When(race::moves, &B(b"DATA", "Flags", 12, "No Rotating to Head-track"))),
+    At((11, 105, 102, 12), F(b"DATA", "Skill Boosts>5>Skill", "Skill")),
+    At((118, 105, 22, 12), F(b"DATA", "Skill Boosts>5>Boost", "Boost")),
+    At((311, 110, 36, 12), F(b"DATA", "Starting Stamina", "Starting Stamina")),
+    At((247, 112, 63, 11), Text("Starting Stamina", Align::Min)),
+    At((161, 115, 57, 15), When(race::moves, &B(b"DATA", "Flags", 15, "Uses Head Track Anims"))),
+    At((11, 123, 102, 12), F(b"DATA", "Skill Boosts>6>Skill", "Skill")),
+    At((118, 123, 22, 12), F(b"DATA", "Skill Boosts>6>Boost", "Boost")),
+    At((311, 124, 36, 12), F(b"DATA", "Base Carry Weight", "Base Carry Weight")),
+    At((247, 126, 63, 11), Text("Base Carry Weight", Align::Min)),
+    At((118, 138, 22, 8), Own(race::bonus)),
+    At((311, 138, 36, 12), F(b"DATA", "Health Regen", "Health Regen")),
+    At((247, 140, 63, 11), Text("Health Regen", Align::Min)),
+    At((153, 143, 62, 8), B(b"DATA", "Flags", 2, "Child")),
+    At((153, 152, 85, 10), B(b"DATA", "Flags", 18, "Allow Ragdoll Collision")),
+    At((311, 152, 36, 12), F(b"DATA", "Magicka Regen", "Magicka Regen")),
+    At((247, 154, 63, 11), Text("Magicka Regen", Align::Min)),
+    At((12, 155, 60, 8), B(b"DATA", "Flags", 3, "Tilt Front/Back")),
+    At((153, 162, 81, 11), B(b"DATA", "Flags", 19, "Regen HP in Combat")),
+    At((12, 166, 58, 8), B(b"DATA", "Flags", 4, "Tilt Left/Right")),
+    At((311, 166, 36, 12), F(b"DATA", "Stamina Regen", "Stamina Regen")),
+    At((247, 168, 63, 11), Text("Stamina Regen", Align::Min)),
+    At((153, 173, 79, 8), B(b"DATA", "Flags", 23, "Allow Pickpocket")),
+    At((12, 177, 57, 8), B(b"DATA", "Flags", 5, "No Shadow")),
+    At((153, 183, 84, 8), B(b"DATA", "Flags", 20, "Can't Open Doors")),
+    At((12, 188, 112, 8), B(b"DATA", "Flags", 16, "Spells align w/Magic Node")),
+    At((241, 189, 64, 12), F(b"DATA", "Size", "Size")),
+    At((337, 189, 33, 12), F(b"DATA", "Flight Radius", "Flight Radius")),
+    At((153, 191, 81, 19), B(b"DATA", "Flags", 29, "Allow multiple Membrane Shaders")),
+    At((312, 192, 22, 8), Text("Radius", Align::Min)),
+    At((12, 199, 112, 8), B(b"DATA", "Flags", 17, "Use World Raycasts For FootIK")),
+    At((12, 206, 112, 13), B(b"DATA", "Flags", 24, "Always Use Proxy Controller")),
+    At((153, 209, 73, 10), B(b"DATA", "Flags", 21, "Allow PC Dialogue")),
+    At((251, 215, 23, 17), Text("Morph Race", Align::Min)),
+    At((278, 217, 88, 12), V(b"NAM8", "Morph Race")),
+    At((12, 219, 95, 8), B(b"DATA", "Flags", 22, "No Knockdowns")),
+    At((153, 222, 62, 8), B(b"DATA", "Flags", 1, "FaceGen Head")),
+    At((153, 233, 43, 10), B(b"DATA", "Flags", 0, "Playable")),
+    At((250, 233, 23, 17), Text("Armor Race", Align::Min)),
+    At((278, 235, 88, 12), V(b"RNAM", "Armor Race")),
+    At((17, 262, 91, 10), B(b"DATA", "Flags 2", 3, "Supports Direct Control")),
+    At((112, 262, 59, 10), B(b"DATA", "Flags 2", 4, "Allow Combat")),
+    At((29, 282, 58, 12), F(b"DATA", "Mount Data>Mount Offset X", "Mount Offset X")),
+    At((105, 282, 58, 12), F(b"DATA", "Mount Data>Dismount Offset X", "Dismount Offset X")),
+    At((182, 282, 58, 12), F(b"DATA", "Mount Data>Mount Camera Offset X", "Mount Camera Offset X")),
+    At((20, 284, 8, 8), Text("X", Align::Min)),
+    At((97, 284, 8, 8), Text("X", Align::Min)),
+    At((174, 285, 8, 8), Text("X", Align::Min)),
+    At((29, 295, 58, 12), F(b"DATA", "Mount Data>Mount Offset Y", "Mount Offset Y")),
+    At((105, 295, 58, 12), F(b"DATA", "Mount Data>Dismount Offset Y", "Dismount Offset Y")),
+    At((182, 295, 58, 12), F(b"DATA", "Mount Data>Mount Camera Offset Y", "Mount Camera Offset Y")),
+    At((20, 297, 8, 8), Text("Y", Align::Min)),
+    At((97, 297, 8, 8), Text("Y", Align::Min)),
+    At((174, 298, 8, 8), Text("Y", Align::Min)),
+    At((29, 308, 58, 12), F(b"DATA", "Mount Data>Mount Offset Z", "Mount Offset Z")),
+    At((105, 308, 58, 12), F(b"DATA", "Mount Data>Dismount Offset Z", "Dismount Offset Z")),
+    At((20, 309, 8, 8), Text("Z", Align::Min)),
+    At((97, 309, 8, 8), Text("Z", Align::Min)),
+    At((174, 309, 8, 8), Text("Z", Align::Min)),
+    At((182, 309, 58, 12), F(b"DATA", "Mount Data>Mount Camera Offset Z", "Mount Camera Offset Z")),
+];
+
+#[rustfmt::skip]
+static BODY: [At; 31] = [
+    At((208, 19, 84, 8), Text("Biped Object Names", Align::Center)),
+    At((293, 20, 66, 8), Text("First Person", Align::Center)),
+    At((11, 21, 24, 8), Text("Height", Align::Min)),
+    At((66, 22, 24, 8), Text("Weight", Align::Min)),
+    At((121, 22, 63, 8), Text("Base Mass", Align::Min)),
+    At((11, 31, 48, 12), In(race::height, "", What::Value)),
+    At((66, 31, 48, 12), In(race::weight, "", What::Value)),
+    At((121, 31, 48, 12), F(b"DATA", "Base Mass", "Base Mass")),
+    At((208, 31, 84, 182), Grid(&BIPED_NAMES)),
+    At((295, 31, 68, 182), Own(goods::biped)),
+    At((171, 43, 29, 10), In(race::skeleton, "", What::Browse("Meshes", "nif", "Edit"))),
+    At((11, 45, 48, 8), Text("Skeleton", Align::Min)),
+    At((11, 55, 190, 12), In(race::skeleton, "", What::File("Meshes", "nif"))),
+    At((171, 69, 29, 10), In(race::behavior, "", What::Browse("Meshes", "hkx", "Edit"))),
+    At((11, 71, 54, 8), Text("Behavior Graph", Align::Min)),
+    At((11, 80, 190, 12), In(race::behavior, "", What::File("Meshes", "hkx"))),
+    At((171, 94, 29, 10), In(race::body_texture, "", What::Browse("Meshes", "egt", "Edit"))),
+    At((11, 97, 47, 8), Text("Body Texture Model", Align::Min)),
+    At((11, 105, 190, 12), In(race::body_texture, "", What::File("Meshes", "egt"))),
+    At((11, 121, 19, 8), Text("Skin", Align::Min)),
+    At((110, 121, 84, 8), Text("Decapitate armor", Align::Min)),
+    At((11, 129, 91, 12), V(b"WNAM", "Skin")),
+    At((110, 129, 91, 12), In(race::decapitate, "", What::Value)),
+    At((11, 144, 103, 11), Text("Default voice type", Align::Min)),
+    At((11, 153, 118, 12), In(race::voice, "", What::Value)),
+    At((11, 167, 103, 11), Text("Body Part Data", Align::Min)),
+    At((11, 176, 118, 12), V(b"GNAM", "Body Part Data")),
+    At((12, 190, 85, 8), Text("Shield Biped Object", Align::Min)),
+    At((116, 190, 85, 8), Text("Body Biped Object", Align::Min)),
+    At((12, 200, 85, 12), F(b"DATA", "Shield Biped Object", "Shield Biped Object")),
+    At((116, 200, 85, 12), F(b"DATA", "Body Biped Object", "Body Biped Object")),
+];
+
+#[rustfmt::skip]
+static BLOOD: [At; 16] = [
+    At((7, 10, 356, 66), Box("When we are hit")),
+    At((7, 80, 356, 33), Box("When we hit something else (melee)")),
+    At((7, 132, 356, 55), Box("Sounds made when looted")),
+    At((103, 26, 108, 12), V(b"NAM4", "Impact Material Type")),
+    At((29, 29, 68, 8), Text("Impact Material Type", Align::Max)),
+    At((103, 42, 108, 12), V(b"NAM7", "Decapitate Blood Art")),
+    At((29, 45, 67, 8), Text("Decapitate Blood Art", Align::Max)),
+    At((104, 60, 55, 8), Not(b"DATA", "Flags", 13, "Blood Spray")),
+    At((166, 60, 52, 8), Not(b"DATA", "Flags", 14, "Blood Decal")),
+    At((231, 60, 94, 8), Not(b"DATA", "Flags", 25, "Weapon Blood")),
+    At((103, 94, 108, 12), V(b"NAM5", "Impact Data Set")),
+    At((40, 96, 57, 11), Text("Impact Data Set", Align::Max)),
+    At((77, 146, 56, 8), Text("Open Corpse", Align::Center)),
+    At((222, 146, 56, 8), Text("Close Corpse", Align::Center)),
+    At((39, 156, 133, 14), Sound(b"ONAM", "Open Corpse")),
+    At((184, 156, 133, 14), Sound(b"LNAM", "Close Corpse")),
+];
+
+#[rustfmt::skip]
+static TEXT: [At; 4] = [
+    At((30, 14, 332, 12), T(b"FULL", "Name", 1)),
+    At((8, 15, 19, 10), Text("Name", Align::Max)),
+    At((9, 32, 43, 8), Text("Description", Align::Min)),
+    At((7, 42, 356, 143), T(b"DESC", "Description", 10)),
+];
+
+#[rustfmt::skip]
+static MOVE: [At; 34] = [
+    At((18, 6, 320, 76), Box("Acceleration / Deceleration Rates")),
+    At((17, 85, 320, 99), Box("Movement Data Overrides")),
+    At((17, 188, 320, 68), Box("Base Movement Defaults")),
+    At((299, 12, 36, 12), F(b"DATA", "Angular Tolerance", "Angular Tolerance")),
+    At((233, 14, 61, 11), Text("Angular Tolerance", Align::Min)),
+    At((117, 18, 36, 12), F(b"DATA", "Acceleration rate", "Acceleration Rate")),
+    At((30, 21, 63, 11), Text("Acceleration Rate", Align::Min)),
+    At((117, 33, 36, 12), F(b"DATA", "Deceleration rate", "Deceleration Rate")),
+    At((30, 36, 63, 11), Text("Deceleration Rate", Align::Min)),
+    At((117, 48, 36, 12), F(b"DATA", "Angular Acceleration Rate", "Angular Acceleration Rate")),
+    At((30, 51, 86, 11), Text("Angular Acceleration Rate", Align::Min)),
+    At((30, 65, 110, 10), B(b"DATA", "Flags 2", 0, "Use Advanced Avoidance")),
+    At((27, 98, 143, 76), Grid(&MOVES)),
+    At((224, 106, 34, 12), El(&MOVES, 1)),
+    At((272, 106, 34, 12), El(&MOVES, 2)),
+    At((224, 119, 34, 12), El(&MOVES, 3)),
+    At((272, 119, 34, 12), El(&MOVES, 4)),
+    At((224, 135, 34, 12), El(&MOVES, 5)),
+    At((272, 135, 34, 12), El(&MOVES, 6)),
+    At((224, 148, 34, 12), El(&MOVES, 7)),
+    At((272, 148, 34, 12), El(&MOVES, 8)),
+    At((224, 162, 34, 12), El(&MOVES, 9)),
+    At((272, 162, 34, 12), El(&MOVES, 10)),
+    At((27, 199, 143, 51), Own(race::base_moves)),
+    At((194, 217, 118, 12), In(race::base_move, "", What::Value)),
+    At((224, 95, 34, 8), Text("Walk", Align::Center)),
+    At((272, 95, 34, 8), Text("Run", Align::Center)),
+    At((177, 106, 44, 11), Text("Left", Align::Min)),
+    At((177, 121, 44, 11), Text("Right", Align::Min)),
+    At((177, 135, 44, 11), Text("Forward", Align::Min)),
+    At((177, 149, 44, 11), Text("Back", Align::Min)),
+    At((177, 162, 44, 11), Text("Rotate", Align::Min)),
+    At((166, 24, 168, 10), Text("The times (in seconds) it takes to reach", Align::Min)),
+    At((166, 35, 168, 10), Text("the full speed / rotation speed", Align::Min)),
+];
+
+#[rustfmt::skip]
+static ATTACK: [At; 31] = [
+    At((7, 7, 28, 8), Text("Attacks", Align::Min)),
+    At((7, 16, 321, 100), In(attacks, "Attack Data", What::List(&ATTACKS))),
+    At((61, 119, 95, 14), El(&ATTACKS, 0)),
+    At((239, 119, 40, 14), El(&ATTACKS, 4)),
+    At((12, 121, 20, 8), Text("Event", Align::Min)),
+    At((189, 122, 42, 8), Text("Attack Angle", Align::Min)),
+    At((61, 134, 40, 14), El(&ATTACKS, 1)),
+    At((239, 135, 40, 14), El(&ATTACKS, 5)),
+    At((12, 136, 42, 8), Text("Damage Mult", Align::Min)),
+    At((189, 137, 39, 8), Text("Strike Angle", Align::Min)),
+    At((61, 149, 40, 14), El(&ATTACKS, 2)),
+    At((239, 150, 40, 14), El(&ATTACKS, 7)),
+    At((12, 151, 48, 8), Text("Attack Chance", Align::Min)),
+    At((189, 152, 43, 8), Text("Knockdown", Align::Min)),
+    At((61, 163, 40, 14), El(&ATTACKS, 6)),
+    At((12, 164, 26, 8), Text("Stagger", Align::Min)),
+    At((190, 166, 59, 10), In(attack_flags, "Power Attack", What::Bit(2))),
+    At((61, 177, 40, 14), El(&ATTACKS, 8)),
+    At((190, 178, 66, 10), In(attack_flags, "Ignore Weapon", What::Bit(0))),
+    At((12, 179, 50, 8), Text("Recovery Time", Align::Min)),
+    At((190, 190, 54, 10), In(attack_flags, "Bash Attack", What::Bit(1))),
+    At((61, 191, 40, 14), El(&ATTACKS, 9)),
+    At((12, 194, 50, 8), Text("Stamina Mult", Align::Min)),
+    At((190, 201, 51, 10), In(attack_flags, "Left Attack", What::Bit(3))),
+    At((61, 205, 95, 12), El(&ATTACKS, 3)),
+    At((12, 207, 38, 8), Text("Attack Spell", Align::Min)),
+    At((190, 213, 66, 10), In(attack_flags, "Rotating Attack", What::Bit(4))),
+    At((61, 219, 95, 12), El(&ATTACKS, 10)),
+    At((12, 222, 40, 8), Text("Attack Type", Align::Min)),
+    At((75, 240, 77, 14), Own(crate::animation_pages::update_events)),
+    At((172, 240, 77, 14), Own(crate::animation_pages::show_events)),
+];
+
+#[rustfmt::skip]
+static COMBAT: [At; 16] = [
+    At((7, 70, 314, 193), Box("Equipment Restrictions")),
+    At((75, 10, 36, 12), F(b"DATA", "Injured Health Pct", "Injured Health Pct")),
+    At((231, 10, 36, 12), F(b"DATA", "Aim Angle Tolerance", "Aim Angle Tolerance")),
+    At((161, 11, 68, 11), Text("Aim Angle Tolerance", Align::Min)),
+    At((11, 12, 63, 11), Text("Injured Health Pct", Align::Min)),
+    At((75, 24, 36, 12), F(b"DATA", "Unarmed Damage", "Unarmed Damage")),
+    At((161, 25, 71, 10), B(b"DATA", "Flags", 28, "Can Pickup Items")),
+    At((11, 26, 63, 11), Text("Unarmed Damage", Align::Min)),
+    At((75, 38, 36, 12), F(b"DATA", "Unarmed Reach", "Unarmed Reach")),
+    At((161, 38, 64, 10), B(b"DATA", "Flags", 30, "Can Dual Wield")),
+    At((11, 40, 63, 11), Text("Unarmed Reach", Align::Min)),
+    At((161, 51, 53, 10), B(b"DATA", "Flags 2", 1, "Non-Hostile")),
+    At((75, 52, 61, 12), V(b"UNES", "Unarmed Equip Slot")),
+    At((11, 54, 63, 11), Text("Unarmed Equip Slot", Align::Min)),
+    At((16, 85, 134, 169), Own(race::equipment)),
+    At((180, 85, 134, 169), Grid(&EQUIP_SLOTS)),
+];
+
+#[rustfmt::skip]
+static PHONEMES: [At; 8] = [
+    At((16, 186, 260, 14), Own(race::restore_phonemes)),
+    At((17, 6, 71, 8), Text("FaceFX Phonemes", Align::Min)),
+    At((131, 7, 71, 8), Text("Phoneme Targets", Align::Min)),
+    At((15, 17, 109, 167), Own(race::phoneme_list)),
+    At((130, 17, 146, 168), Own(race::target_list)),
+    At((293, 17, 27, 10), Text("Weight", Align::Min)),
+    At((292, 29, 57, 12), Own(race::phoneme_weight)),
+    At((17, 204, 256, 11), Own(race::default_mapping)),
+];
+
+#[rustfmt::skip]
+static FACE: [At; 17] = [
+    At((18, 5, 93, 9), B(b"DATA", "Flags", 26, "Overlay head part list")),
+    At((248, 9, 73, 9), Text("Available Hair Colors", Align::Min)),
+    At((155, 10, 58, 9), Text("Available Morphs", Align::Min)),
+    At((18, 15, 95, 9), B(b"DATA", "Flags", 27, "Override head part list")),
+    At((246, 23, 104, 118), In(race::hair_colors, "", What::Grid(&HAIR_COLORS))),
+    At((152, 24, 86, 218), Own(race::morphs)),
+    At((19, 28, 58, 9), Text("Base Head Parts", Align::Min)),
+    At((17, 42, 122, 88), Own(person::base_parts)),
+    At((17, 132, 122, 12), Own(person::choose_part)),
+    At((17, 148, 71, 9), Text("Additional Head Parts", Align::Min)),
+    At((248, 151, 84, 9), Text("Default Hair Color", Align::Max)),
+    At((17, 161, 122, 80), Own(person::more_parts)),
+    At((249, 162, 101, 12), In(race::hair_color, "", What::Value)),
+    At((247, 186, 100, 8), Text("Hair Biped Object", Align::Center)),
+    At((247, 194, 101, 12), F(b"DATA", "Hair Biped Object", "Hair Biped Object")),
+    At((248, 217, 100, 8), Text("Head Biped Object", Align::Center)),
+    At((247, 227, 101, 12), F(b"DATA", "Head Biped Object", "Head Biped Object")),
+];
+
+#[rustfmt::skip]
+static TINTING: [At; 27] = [
+    At((3, 3, 35, 9), Text("Tint Layer", Align::Min)),
+    At((218, 8, 144, 12), In(race::mask, "", What::File("Textures", "dds"))),
+    At((3, 14, 208, 166), In(race::layers, "", What::List(&LAYERS))),
+    At((218, 23, 144, 13), In(race::mask, "", What::Browse("Textures", "dds", "Choose Texture"))),
+    At((217, 39, 22, 17), Text("Mask Type", Align::Min)),
+    At((242, 41, 120, 12), In(race::mask_type, "", What::Value)),
+    At((333, 57, 15, 15), Own(race::color_up)),
+    At((349, 57, 15, 15), Own(race::color_down)),
+    At((287, 60, 43, 9), Text("Preset Order", Align::Min)),
+    At((217, 61, 35, 9), Text("Presets", Align::Min)),
+    At((216, 72, 148, 59), In(race::colors, "", What::Grid(&COLORS))),
+    At((252, 133, 112, 12), Own(race::default_color)),
+    At((218, 135, 27, 10), Text("Default", Align::Max)),
+    At((226, 153, 129, 9), Text("Default value for selected color preset", Align::Min)),
+    At((331, 164, 27, 12), In(race::color_value, "", What::Value)),
+    At((223, 165, 109, 13), Own(race::color_slide)),
+    At((224, 180, 8, 10), Text("0", Align::Max)),
+    At((320, 181, 8, 10), Text("1", Align::Max)),
+    At((3, 183, 15, 15), Own(race::layer_up)),
+    At((23, 183, 15, 15), Own(race::layer_down)),
+    At((45, 186, 40, 9), Text("Layer Order", Align::Min)),
+    At((300, 201, 60, 11), Own(race::copy_tints)),
+    At((6, 209, 97, 9), Text("Face Details Texture Set List", Align::Min)),
+    At((300, 216, 60, 11), Own(race::paste_tints)),
+    At((5, 221, 148, 12), In(race::face_texture, "", What::Value)),
+    At((159, 223, 30, 9), Text("Default", Align::Min)),
+    At((5, 238, 352, 68), In(race::details, "", What::Grid(&DETAILS))),
+];
+
+#[rustfmt::skip]
+static PRESET_NPCS: [At; 2] = [
+    At((4, 3, 48, 9), Text("Preset NPCs", Align::Min)),
+    At((3, 14, 162, 177), In(race::presets, "", What::Grid(&PRESETS))),
+];
+
+#[rustfmt::skip]
+static RACE_AT: [At; 17] = [
+    At((28, 5, 163, 12), Id),
+    At((241, 5, 26, 10), Text("Editing", Align::Min)),
+    At((273, 6, 31, 8), Own(race::male)),
+    At((311, 6, 39, 8), Own(race::female)),
+    At((6, 7, 12, 10), Text("ID", Align::Max)),
+    At((631, 14, 37, 10), Text("Keywords", Align::Min)),
+    At((8, 23, 378, 344), Tabs(&PAGES)),
+    At((399, 25, 213, 341), Own(portrait::place)),
+    At((625, 25, 113, 338), KEYWORDS),
+    At((9, 373, 50, 14), Press(Push::Ok)),
+    At((70, 373, 50, 14), Press(Push::Cancel)),
+    At((282, 375, 104, 12), Own(portrait::status)),
+    At((138, 376, 26, 10), Text("Preview", Align::Min)),
+    At((172, 376, 28, 11), Own(portrait::full)),
+    At((213, 376, 49, 11), Own(portrait::head)),
+    At((560, 376, 62, 11), Press(Push::All)),
+    At((688, 373, 50, 14), Press(Push::Apply)),
+];
+
+static PAGES: [Page; 11] = [
+    Page { name: "General Data", cols: &[&[Place(&GENERAL)]] },
+    Page { name: "Body Data", cols: &[&[Place(&BODY)]] },
+    Page { name: "Blood", cols: &[&[Place(&BLOOD)]] },
+    Page { name: "Text Data", cols: &[&[Place(&TEXT)]] },
+    Page { name: "Move Data", cols: &[&[Place(&MOVE)]] },
+    Page { name: "Attack Data", cols: &[&[Place(&ATTACK)]] },
+    Page { name: "Combat Data", cols: &[&[Place(&COMBAT)]] },
+    Page { name: "Phoneme Mapping", cols: &[&[Place(&PHONEMES)]] },
+    Page { name: "Face Data", cols: &[&[Place(&FACE)]] },
+    Page { name: "Tinting", cols: &[&[Place(&TINTING)]] },
+    Page { name: "Preset NPCs", cols: &[&[Place(&PRESET_NPCS)]] },
+];
+
+pub static RACE: Layout = Layout { sig: b"RACE", size: [749.0, 394.0], top: &[&[Place(&RACE_AT)]], pages: &[] };
