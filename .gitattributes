@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+# A copy of what the Creation Kit writes, built into the program byte for byte: CRLF.
+/crates/openck-dialogue/src/quest/view_empty.xml -text

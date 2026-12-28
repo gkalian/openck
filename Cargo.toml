@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/*"]
+# egui with the MFRCS patches (docs/decisions/0015-interface.md): not members, only [patch.crates-io].
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0" # docs/decisions/0011-license.md; openck-defs is MPL-2.0
+publish = false
+repository = "https://github.com/gkalian/openck"
+
+[workspace.dependencies]
+bcdec_rs = "0.2"
+bytes = "1.12"
+chardetng = "0.1"
+encoding_rs = "0.8"
+# Stock zlib (libz-sys, built from source - needs MSVC): level 9 gives exactly the CK bytes,
+# miniz_oxide does not (docs/formats/plugin.md#сжатие).
+flate2 = { version = "1.1", default-features = false, features = ["zlib"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["frame", "std"] }
+lz4-sys = "1.11"
+# Exact number text (f32 without double rounding) and key order as written - openck-json.
+serde = "1.0"
+serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
+thiserror = "2.0"
+# Navmesh generation (docs/decisions/0008); glam provides its types, same version.
+rerecast = { version = "1.0.0", default-features = false, features = ["std"] }
+glam = "0.33"
+openck-testdata = { path = "crates/openck-testdata" }
+openck-data = { path = "crates/openck-data" }
+openck-mesh = { path = "crates/openck-mesh" }
+openck-papyrus = { path = "crates/openck-papyrus" }
+openck-world = { path = "crates/openck-world" }
+openck-dialogue = { path = "crates/openck-dialogue" }
+openck-lod = { path = "crates/openck-lod" }
+openck-ops = { path = "crates/openck-ops" }
+openck-edit = { path = "crates/openck-edit" }
+openck-session = { path = "crates/openck-session" }
+openck-esp = { path = "crates/openck-esp" }
+openck-json = { path = "crates/openck-json" }
+openck-defs = { path = "crates/openck-defs" }
+openck-model = { path = "crates/openck-model" }
+openck-plugins = { path = "crates/openck-plugins" }
+
+# UI (docs/decisions/0015-interface.md): the stack and versions of MFRCS.
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+egui_extras = { version = "0.31", default-features = false }
+rfd = { version = "0.15", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[patch.crates-io]
+# MFRCS patches: a double click needs the same spot, modifier snapshot, colour picker translation (vendor/README.md).
+egui = { path = "vendor/egui" }
+# OpenCK patch: sharp text (vendor/README.md).
+epaint = { path = "vendor/epaint" }
+egui-winit = { path = "vendor/egui-winit" }
+
+[profile.test]
+opt-level = 2 # tests read hundreds of megabytes of real data
+
+# Fuzzing (tools/openck-fuzz): release speed, but with overflow checks.
+[profile.fuzz]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true
+debug = 1

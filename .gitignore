@@ -1,0 +1,16 @@
+/target
+/dist
+# Links to the agent's local skills - nobody else has them.
+/.claude/skills/
+/.claude/settings.local.json
+AGENTS.md
+CLAUDE.md
+# Game plugins and archives never go into the repository.
+*.esp
+*.esm
+*.esl
+*.bsa
+# Python bytecode.
+__pycache__/
+# Design documentation (formats, ADRs, research notes): not published for now.
+/docs/
