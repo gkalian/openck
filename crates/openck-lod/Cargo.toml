@@ -1,0 +1,20 @@
+[package]
+name = "openck-lod"
+description = "LOD: files (LOD, LST, BTT), checks, block fingerprints, running AnvilLOD / xLODGen / DynDOLOD"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+openck-data.workspace = true
+openck-esp.workspace = true
+openck-mesh.workspace = true
+openck-plugins.workspace = true
+openck-world.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-testdata.workspace = true

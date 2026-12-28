@@ -1,0 +1,18 @@
+[package]
+name = "openck-calc"
+description = "What the CK calculates: MODT from the model, NPC stats, spell cost, leveled list order"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-esp.workspace = true
+openck-mesh.workspace = true
+openck-plugins.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-data.workspace = true
+openck-testdata.workspace = true

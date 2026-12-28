@@ -1,0 +1,21 @@
+[package]
+name = "openck-world"
+description = "World over a plugin set: worldspaces, cells, references, transforms, moving references between cells; land (Landscape: LAND (heights, normals, colors, texture layers), brushes, LTEX/GRAS checks), region (Regions: REGN (areas, weather, sounds), editing areas from cell XCLR, checks), navmesh (Navmesh: NAVM (NVNM geometry), navmesh info map NAVI (NVMI), checks and NAVI rebuild), collision (Cell collision in world coordinates: reference models and landscape, finding the floor under a point)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-data.workspace = true
+openck-defs.workspace = true
+openck-esp.workspace = true
+openck-history = { path = "../openck-history" }
+openck-mesh.workspace = true
+openck-model.workspace = true
+openck-plugins.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-testdata.workspace = true

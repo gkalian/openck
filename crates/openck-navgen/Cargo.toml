@@ -1,0 +1,21 @@
+[package]
+name = "openck-navgen"
+description = "Cell navmesh generation: Recast (rerecast port) over collision"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam.workspace = true
+openck-world.workspace = true
+openck-esp.workspace = true
+openck-plugins.workspace = true
+rerecast.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-data.workspace = true
+openck-history = { path = "../openck-history" }
+openck-testdata.workspace = true
