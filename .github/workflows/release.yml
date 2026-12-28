@@ -1,6 +1,7 @@
 name: Release
 
-# Release on a vX.Y.Z tag: the tag version must match version in Cargo.toml (docs/releasing.md).
+# On a vX.Y.Z tag: the version of the programs is that of the tag, CHANGELOG.md gets the commits after the previous tag.
+# After the release both are committed to main (docs/releasing.md).
 on:
   push:
     tags: ["v*"]
@@ -8,28 +9,40 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
 jobs:
   release:
     name: Build and publish
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The changelog needs the history and the tags.
+          fetch-depth: 0
+
+      - name: The tag is in main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG is not in main: push main first"
+            exit 1
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Tag version = workspace version
+      - name: Version and changelog
         id: ver
-        shell: bash
-        run: |
-          tag="${GITHUB_REF_NAME#v}"
-          ver=$(python -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])")
-          if [ "$tag" != "$ver" ]; then
-            echo "::error::tag is v$tag, but Cargo.toml has version = $ver"
-            exit 1
-          fi
-          echo "version=$ver" >> "$GITHUB_OUTPUT"
-          # A version with a suffix (0.2.0-beta.1) is published as a pre-release.
-          case "$ver" in *-*) echo "prerelease=--prerelease" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=" >> "$GITHUB_OUTPUT" ;; esac
+        run: python .github/scripts/release.py "$TAG" "$RUNNER_TEMP/notes.md"
 
       - name: Tests
         run: cargo test --workspace --locked
@@ -38,7 +51,6 @@ jobs:
         run: cargo build --release --locked -p openck-cli -p openck-editor -p esp-diff -p esp-json
 
       - name: Archive
-        shell: bash
         run: |
           name="openck-${{ steps.ver.outputs.version }}-windows-x64"
           mkdir -p "dist/$name"
@@ -48,10 +60,31 @@ jobs:
           sha256sum "$name.zip" > "$name.zip.sha256"
 
       - name: GitHub release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 \
-            --title "OpenCK ${{ steps.ver.outputs.version }}" \
-            --generate-notes ${{ steps.ver.outputs.prerelease }}
+          # The job may be run again after a failure further on.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber
+          else
+            gh release create "$TAG" dist/*.zip dist/*.sha256 --verify-tag \
+              --title "OpenCK ${{ steps.ver.outputs.version }}" \
+              --notes-file "$RUNNER_TEMP/notes.md" ${{ steps.ver.outputs.prerelease }}
+          fi
+
+      - name: Commit the version and the changelog to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Main may have gone on during the build: the files are made again on top of it.
+          for try in 1 2 3; do
+            git fetch origin main
+            git checkout -f -B main origin/main
+            python .github/scripts/release.py "$TAG"
+            git add Cargo.toml Cargo.lock CHANGELOG.md
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "chore(release): $TAG"
+            if git push origin main; then exit 0; fi
+          done
+          echo "::error::the release is out, but main did not take the version and the changelog"
+          exit 1
