@@ -1,0 +1,19 @@
+[package]
+name = "openck-data"
+description = "Data file system: loose files + archives in game order, ini settings, strings of localized plugins; bsa (BSA v105 archives (Skyrim SE): reading and writing), stringtable (String tables of localized plugins (.STRINGS/.DLSTRINGS/.ILSTRINGS))"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+lz4-sys.workspace = true
+lz4_flex.workspace = true
+openck-plugins.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-esp.workspace = true
+openck-model.workspace = true
+openck-testdata.workspace = true

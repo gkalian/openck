@@ -1,0 +1,16 @@
+[package]
+name = "openck-esp"
+description = "Skyrim SE plugin container (ESP/ESM/ESL): lossless reading and writing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+flate2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-testdata.workspace = true

@@ -1,0 +1,9 @@
+[package]
+name = "openck-defs"
+description = "Skyrim SE record schema generated from the xEdit definitions"
+version.workspace = true
+edition.workspace = true
+# Derived from xEdit Core/wbDefinitions*.pas (MPL-2.0) - docs/decisions/0012-record-model-xedit.md.
+license = "MPL-2.0"
+repository.workspace = true
+publish.workspace = true

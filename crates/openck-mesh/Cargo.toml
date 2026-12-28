@@ -1,0 +1,17 @@
+[package]
+name = "openck-mesh"
+description = "Models, physics and textures: NIF, Havok HKX, DDS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bcdec_rs.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+openck-data.workspace = true
+openck-testdata.workspace = true

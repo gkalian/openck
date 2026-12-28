@@ -1,0 +1,17 @@
+[package]
+name = "openck-model"
+description = "Skyrim SE record model on the openck-defs schema: lossless parsing and writing"
+version.workspace = true
+edition.workspace = true
+license = "(MIT OR Apache-2.0) AND MPL-2.0" # src/callbacks.rs is derived from xEdit
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-defs.workspace = true
+openck-esp.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-plugins.workspace = true
+openck-testdata.workspace = true

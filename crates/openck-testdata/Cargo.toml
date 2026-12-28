@@ -1,0 +1,10 @@
+[package]
+name = "openck-testdata"
+description = "Locating real game data for tests (OPENCK_SKYRIM_DIR, OPENCK_CK_SAMPLES)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
