@@ -1,0 +1,17 @@
+[package]
+name = "openck-conditions"
+description = "CTDA conditions: byte-exact parsing, CK-style text and back, AND/OR groups, parameter checks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-defs.workspace = true
+openck-esp.workspace = true
+openck-plugins.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-testdata.workspace = true

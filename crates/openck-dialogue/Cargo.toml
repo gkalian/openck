@@ -1,0 +1,20 @@
+[package]
+name = "openck-dialogue"
+description = "Dialogue and quests: Story Manager, dialogue views, SEQ, voice files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-conditions = { path = "../openck-conditions" }
+openck-data.workspace = true
+openck-esp.workspace = true
+openck-papyrus.workspace = true
+openck-plugins.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+openck-testdata.workspace = true

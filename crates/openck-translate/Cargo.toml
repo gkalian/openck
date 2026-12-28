@@ -1,0 +1,23 @@
+[package]
+name = "openck-translate"
+description = "Translation: plugin string export, xTranslator JSON and XML, checks, applying to the plugin and string tables"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+openck-data.workspace = true
+openck-defs.workspace = true
+openck-esp.workspace = true
+openck-history = { path = "../openck-history" }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+openck-model.workspace = true
+openck-plugins.workspace = true
+openck-testdata.workspace = true

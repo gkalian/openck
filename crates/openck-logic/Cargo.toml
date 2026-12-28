@@ -1,0 +1,18 @@
+[package]
+name = "openck-logic"
+description = "Typed editing of conditions, perks (entry points) and packages (inputs)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-conditions = { path = "../openck-conditions" }
+openck-defs.workspace = true
+openck-esp.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-plugins.workspace = true
+openck-testdata.workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "openck-papyrus"
+description = "PapyrusCompiler as a process: default paths, running, parsing errors and results; psc (Papyrus sources: parsing, types, checks, go to definition and references), pex (PEX: compiled Papyrus scripts - byte-exact parsing, properties and inheritance, script lookup in Data), vmad (VMAD: record scripts, properties and fragments - byte-exact parsing, checks of scripts in Data and forms in properties), fragments (Papyrus fragments: script names, CK-style PSC parsing and generation, VMAD cross-check)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+openck-conditions = { path = "../openck-conditions" }
+openck-data.workspace = true
+openck-esp.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+openck-plugins.workspace = true
+openck-testdata.workspace = true
