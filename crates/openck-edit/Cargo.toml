@@ -1,0 +1,26 @@
+[package]
+name = "openck-edit"
+description = "Plugin editing: form operations, Text Finder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+openck-conditions = { path = "../openck-conditions" }
+openck-data.workspace = true
+openck-defs.workspace = true
+openck-esp.workspace = true
+openck-history = { path = "../openck-history" }
+openck-model.workspace = true
+openck-ops.workspace = true
+openck-papyrus.workspace = true
+openck-plugins.workspace = true
+openck-world.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+openck-testdata.workspace = true

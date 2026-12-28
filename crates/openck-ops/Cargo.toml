@@ -1,0 +1,24 @@
+[package]
+name = "openck-ops"
+description = "Whole-plugin operations: save checks, cleaning, merging, ESL, Use Report, assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+openck-data.workspace = true
+openck-defs.workspace = true
+openck-dialogue.workspace = true
+openck-esp.workspace = true
+openck-mesh.workspace = true
+openck-model.workspace = true
+openck-papyrus.workspace = true
+openck-plugins.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+openck-testdata.workspace = true
