@@ -11,6 +11,7 @@ publish.workspace = true
 encoding_rs.workspace = true
 openck-data.workspace = true
 openck-esp.workspace = true
+openck-lang.workspace = true
 openck-mesh.workspace = true
 openck-plugins.workspace = true
 openck-world.workspace = true

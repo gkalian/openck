@@ -12,3 +12,4 @@ encoding_rs.workspace = true
 openck-data.workspace = true
 openck-esp.workspace = true
 openck-json.workspace = true
+openck-lang.workspace = true

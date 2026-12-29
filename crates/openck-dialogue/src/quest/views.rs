@@ -3,6 +3,7 @@
 //! This is a serialization of a MindFusion FlowChart diagram (`flowchartx64.dll`). We need node rectangles, table rows
 //! and links. The file is kept whole as is: an edit replaces only the needed piece, the other bytes do not change.
 
+use openck_lang::pick;
 use std::ops::Range;
 
 use crate::quest::{Error, Result};
@@ -209,10 +210,11 @@ impl View {
         };
         // The closing tag is not looked for: in the Dawnguard file (020142A6.xml) the CK did not write the last
         // character.
-        let start = s.find("<Diagram").ok_or(Error::View("нет элемента Diagram"))?;
+        let start = s.find("<Diagram").ok_or(Error::View(pick("no Diagram element", "нет элемента Diagram")))?;
         let root = start..s.len();
-        let nodes_at = inner(s, root.clone(), "Nodes").ok_or(Error::View("нет элемента Nodes"))?;
-        let links_at = inner(s, nodes_at.end..root.end, "Links").ok_or(Error::View("нет элемента Links"))?;
+        let nodes_at = inner(s, root.clone(), "Nodes").ok_or(Error::View(pick("no Nodes element", "нет элемента Nodes")))?;
+        let links_at = inner(s, nodes_at.end..root.end, "Links").ok_or(Error::View(pick("no Links element",
+            "нет элемента Links")))?;
         let mut nodes = Vec::new();
         for (head, body) in each(s, nodes_at, "Node") {
             let whole = head.start..body.end + "</Node>".len();
@@ -223,7 +225,8 @@ impl View {
                 Some("std:TableNode") => NodeKind::Topic,
                 _ => NodeKind::Other,
             };
-            let bounds_at = inner(s, body.clone(), "Bounds").ok_or(Error::View("узел без Bounds"))?;
+            let bounds_at = inner(s, body.clone(), "Bounds").ok_or(Error::View(pick("a node without Bounds",
+                "узел без Bounds")))?;
             let mut rows = Vec::new();
             if let Some(cells) = inner(s, body.clone(), "Cells") {
                 let texts: Vec<String> = cell_texts(s, cells);
@@ -232,9 +235,11 @@ impl View {
                 }
             }
             nodes.push(Node {
-                id: attr(head, "Id").and_then(|x| x.parse().ok()).ok_or(Error::View("узел без Id"))?,
+                id: attr(head, "Id").and_then(|x| x.parse().ok()).ok_or(Error::View(pick("a node without Id",
+                    "узел без Id")))?,
                 kind,
-                bounds: bounds(&s[bounds_at.clone()]).ok_or(Error::View("Bounds — не четыре числа"))?,
+                bounds: bounds(&s[bounds_at.clone()]).ok_or(Error::View(pick("Bounds is not four numbers",
+                    "Bounds — не четыре числа")))?,
                 title: text(if kind == NodeKind::Topic { "Caption" } else { "Text" }),
                 form: form(&text("ToolTip")),
                 rows,
@@ -279,7 +284,7 @@ impl View {
             return Ok(false);
         };
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::View("координаты — не числа"));
+            return Err(Error::View(pick("coordinates are not numbers", "координаты — не числа")));
         }
         let new = format!("{x:.6}, {y:.6}, {:.6}, {:.6}", n.bounds[2], n.bounds[3]);
         let mut data = self.data.clone();
@@ -331,7 +336,8 @@ impl View {
     }
 
     fn text(&self) -> Result<&str> {
-        std::str::from_utf8(&self.data).map_err(|_| Error::View("файл вида не в UTF-8 — правка невозможна"))
+        std::str::from_utf8(&self.data).map_err(|_| Error::View(pick("the view file is not in UTF-8: it cannot be edited",
+            "файл вида не в UTF-8 — правка невозможна")))
     }
 
     fn next_id(&self) -> Result<u32> {
@@ -347,7 +353,7 @@ impl View {
         let (at, new) = match s.find(&empty) {
             Some(i) => (i..i + empty.len(), format!("<{list}>{element}{close}")),
             None => {
-                let i = s.find(&close).ok_or(Error::View("нет конца списка"))?;
+                let i = s.find(&close).ok_or(Error::View(pick("the list has no end", "нет конца списка")))?;
                 (i..i, element.to_string())
             }
         };
@@ -357,8 +363,8 @@ impl View {
     /// The number of a brush of this colour; a new one if there is none.
     fn brush(&mut self, color: &str) -> Result<u32> {
         let s = self.text()?;
-        let at = s.rfind("</Brushes>").ok_or(Error::View("нет кистей"))?;
-        let from = s[..at].rfind("<Brushes>").ok_or(Error::View("нет кистей"))?;
+        let at = s.rfind("</Brushes>").ok_or(Error::View(pick("no brushes", "нет кистей")))?;
+        let from = s[..at].rfind("<Brushes>").ok_or(Error::View(pick("no brushes", "нет кистей")))?;
         let mut free = 0;
         for (i, _) in s[from..at].match_indices("<Brush ") {
             let e = &s[from + i..at];
@@ -422,7 +428,8 @@ impl View {
     }
 
     pub fn add_link(&mut self, from: u32, row: i32, to: u32) -> Result<()> {
-        let Some(way) = self.way(from, row, to) else { return Err(Error::View("нет узла связи")) };
+        let Some(way) = self.way(from, row, to) else { return Err(Error::View(pick("the node of the link is missing",
+            "нет узла связи"))) };
         let (white, id) = (self.brush("#FFFFFFFF")?, self.next_id()?);
         let link = LINK
             .replace("{ID}", &id.to_string())

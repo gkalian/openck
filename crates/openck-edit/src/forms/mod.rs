@@ -18,6 +18,7 @@ pub use create::{Place, create, default_record, duplicate, duplicate_topic};
 pub use delete::{Deleted, delete};
 pub use edid::{Names, check_edid, set_edid, next_edid, require_free, unique_edid};
 pub use masters::{add_master, remove_unused_masters, set_form_id};
+use openck_lang::tr;
 pub use overrides::{NewString, override_form, parent};
 
 use openck_esp::{Field, FormId, Plugin, Record, Sig};
@@ -35,27 +36,28 @@ pub enum Error {
     World(#[from] openck_world::Error),
     #[error(transparent)]
     Esl(#[from] openck_ops::esl::Error),
-    #[error("тип {0} не создаётся")]
+    #[error("{}", tr!("type {_0} cannot be created", "тип {_0} не создаётся"))]
     Type(Sig),
-    #[error("тип {0} так не размещается")]
+    #[error("{}", tr!("type {_0} is not placed this way", "тип {_0} так не размещается"))]
     BadPlace(Sig),
-    #[error("свободных номеров форм в плагине нет")]
+    #[error("{}", tr!("the plugin has no free form numbers", "свободных номеров форм в плагине нет"))]
     NoIds,
-    #[error("формы {0} в плагине нет")]
+    #[error("{}", tr!("form {_0} is not in the plugin", "формы {_0} в плагине нет"))]
     NotFound(FormId),
-    #[error("форма {0} не из этого плагина")]
+    #[error("{}", tr!("form {_0} does not belong to this plugin", "форма {_0} не из этого плагина"))]
     NotOwn(FormId),
-    #[error("номер {0} занят или вне диапазона плагина")]
+    #[error("{}", tr!("number {_0} is taken or outside the range of the plugin", "номер {_0} занят или вне диапазона плагина"))]
     BadFormId(FormId),
     #[error("editor ID «{0}»: {1}")]
     Edid(String, &'static str),
-    #[error("файл «{0}» мастером сделать нельзя: {1}")]
+    #[error("{}", tr!("file '{_0}' cannot be made a master: {_1}", "файл «{_0}» мастером сделать нельзя: {_1}"))]
     Master(String, &'static str),
-    #[error("{sig} {id}: подзапись {sub} не разобрана по схеме — операция испортила бы её")]
+    #[error("{}", tr!("{sig} {id}: subrecord {sub} is not decoded by the schema; the operation would damage it",
+        "{sig} {id}: подзапись {sub} не разобрана по схеме — операция испортила бы её"))]
     Raw { sig: Sig, id: FormId, sub: Sig },
     #[error("{0} {1}: {2}")]
     Upgrade(Sig, FormId, String),
-    #[error("регулярное выражение не поддержано: {0}")]
+    #[error("{}", tr!("the regular expression is not supported: {_0}", "регулярное выражение не поддержано: {_0}"))]
     Query(String),
 }
 

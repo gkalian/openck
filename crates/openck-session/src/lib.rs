@@ -74,6 +74,7 @@ use std::sync::Arc;
 use openck_data::{DataFs, PluginStrings};
 use openck_esp::{FormId, RecordFlags, Sig};
 use openck_history::History;
+use openck_lang::tr;
 use openck_plugins::{GlobalId, PluginSet};
 use openck_world::World;
 
@@ -290,7 +291,7 @@ impl Session {
             }
             // The engine makes the player's reference itself.
             None if g.0 == 0x14 => format!("PlayerRef [{g}]"),
-            None => format!("[{g}] — нет формы"),
+            None => tr!("[{g}]: no form", "[{g}] — нет формы"),
         }
     }
 

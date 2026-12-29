@@ -8,6 +8,7 @@
 //! quadrants. The position in VTXT is `row * 17 + col` within the quadrant.
 
 use openck_esp::{Field, Sig};
+use openck_lang::tr;
 
 /// Points per cell side.
 pub const SIDE: usize = 33;
@@ -60,7 +61,8 @@ pub fn ck_step(z: f32) -> i32 {
 /// attempted" (from the CK code), so heights after this point drift. We refuse.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error(
-    "перепад высот в точке ({row}, {col}) — {delta} шагов, больше, чем помещается в VHGT (±127)"
+    "{}", tr!("the height difference at point ({row}, {col}) is {delta} steps, more than VHGT holds (±127)",
+        "перепад высот в точке ({row}, {col}) — {delta} шагов, больше, чем помещается в VHGT (±127)")
 )]
 pub struct TooSteep {
     pub row: usize,

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use openck_esp::{FormId, RecordFlags, Sig};
+use openck_lang::{pick, tr};
 use openck_navgen::{Built, Extras};
 use openck_plugins::{GlobalId, PluginSet};
 use openck_world::navmesh::edit::{Edge, Editor, NavmeshEdit, apply};
@@ -264,7 +265,8 @@ impl Session {
         for id in &emptied {
             // One made and emptied at once has no record.
             if world.navmeshes.contains_key(id) && self.set.chain(*id).first() != Some(&p) {
-                return other(format!("последний треугольник навмеша {id} удалить нельзя: навмеш из мастера, а без него игра падает"));
+                return other(tr!("the last triangle of navmesh {id} cannot be deleted: the navmesh is from a master and the game crashes without it",
+                    "последний треугольник навмеша {id} удалить нельзя: навмеш из мастера, а без него игра падает"));
             }
             ed.forget(*id);
         }
@@ -319,10 +321,11 @@ impl Session {
         self.build_world()?;
         let theirs: BTreeSet<GlobalId> = corners.iter().filter_map(|c| match c { NavCorner::At(n, _) => Some(*n), _ => None }).collect();
         if theirs.len() > 1 {
-            return other("вершины из разных навмешей: треугольник может быть только в одном");
+            return other(pick("the vertices are from different navmeshes: a triangle can be in one only",
+                "вершины из разных навмешей: треугольник может быть только в одном"));
         }
         let nav = theirs.first().copied().or_else(|| self.navmeshes_of(cell).first().copied());
-        self.nav_edit("Новый треугольник навмеша", &[nav.unwrap_or(cell)], |ed, _, _| {
+        self.nav_edit(pick("New Navmesh Triangle", "Новый треугольник навмеша"), &[nav.unwrap_or(cell)], |ed, _, _| {
             let nav = match nav {
                 Some(n) => n,
                 None => ed.create(cell)?,
@@ -347,7 +350,7 @@ impl Session {
             by.entry(*n).or_default().push((*v, *p));
         }
         let near: Vec<GlobalId> = by.keys().copied().collect();
-        self.nav_edit("Сдвиг вершин навмеша", &near, |ed, _, _| {
+        self.nav_edit(pick("Move Navmesh Vertices", "Сдвиг вершин навмеша"), &near, |ed, _, _| {
             for (n, m) in &by {
                 ed.move_vertices(*n, m)?;
             }
@@ -357,7 +360,7 @@ impl Session {
 
     /// Join vertices to `keep`, which stays in its place. Returns its number: the joined ones are gone.
     pub fn nav_merge(&mut self, nav: GlobalId, keep: usize, gone: &[usize]) -> Result<NavDone<usize>> {
-        self.nav_edit("Слияние вершин навмеша", &[nav], |ed, _, _| {
+        self.nav_edit(pick("Merge Navmesh Vertices", "Слияние вершин навмеша"), &[nav], |ed, _, _| {
             let mut loose = ed.geometry(nav)?.loose();
             loose.retain(|v| !gone.contains(&usize::from(*v)));
             ed.merge(nav, keep, gone)?;
@@ -371,7 +374,7 @@ impl Session {
 
     /// Turn the shared edge of two triangles; returns the new shared edge.
     pub fn nav_swap(&mut self, nav: GlobalId, triangle: usize, edge: usize) -> Result<NavDone<(usize, usize)>> {
-        self.nav_edit("Поворот ребра навмеша", &[nav], |ed, _, _| {
+        self.nav_edit(pick("Flip Navmesh Edge", "Поворот ребра навмеша"), &[nav], |ed, _, _| {
             let e = ed.swap_edge(nav, triangle, edge)?;
             Ok((e.triangle, e.edge))
         })
@@ -380,13 +383,14 @@ impl Session {
     /// A ledge between two free edges, or away with it. `true` if there is one now.
     pub fn nav_ledge(&mut self, a: (GlobalId, usize, usize), b: (GlobalId, usize, usize)) -> Result<NavDone<bool>> {
         let edge = |(navmesh, triangle, edge)| Edge { navmesh, triangle, edge };
-        self.nav_edit("Уступ навмеша", &[a.0, b.0], |ed, _, _| Ok(ed.toggle_ledge(edge(a), edge(b))?))
+        self.nav_edit(pick("Navmesh Ledge", "Уступ навмеша"), &[a.0, b.0], |ed, _, _| Ok(ed.toggle_ledge(edge(a), edge(b))?))
     }
 
     /// Turn a flag of each triangle over.
     pub fn nav_flag(&mut self, triangles: &[(GlobalId, usize)], flag: NavFlag) -> Result<NavDone<()>> {
         let near: BTreeSet<GlobalId> = triangles.iter().map(|t| t.0).collect();
-        self.nav_edit("Флаг треугольников навмеша", &near.into_iter().collect::<Vec<_>>(), |ed, _, _| {
+        self.nav_edit(pick("Navmesh Triangle Flag",
+            "Флаг треугольников навмеша"), &near.into_iter().collect::<Vec<_>>(), |ed, _, _| {
             for (n, t) in triangles {
                 let on = ed.geometry(*n)?.live(*t).map_err(navmesh::Error::from)?.flags & flag.bit() == 0;
                 ed.set_flags(*n, *t, flag.bit(), on)?;
@@ -400,7 +404,7 @@ impl Session {
     pub fn nav_delete(&mut self, triangles: &[(GlobalId, usize)], vertices: &[(GlobalId, usize)]) -> Result<NavDone<()>> {
         let near: BTreeSet<GlobalId> = triangles.iter().chain(vertices).map(|t| t.0).collect();
         let near: Vec<GlobalId> = near.into_iter().collect();
-        self.nav_edit("Удаление из навмеша", &near, |ed, _, _| {
+        self.nav_edit(pick("Delete from Navmesh", "Удаление из навмеша"), &near, |ed, _, _| {
             for &n in &near {
                 let own = |l: &[(GlobalId, usize)]| l.iter().filter(|x| x.0 == n).map(|x| x.1).collect::<BTreeSet<_>>();
                 let (mut tris, points) = (own(triangles), own(vertices));
@@ -428,7 +432,7 @@ impl Session {
         if has(self) != Some(true) || self.base_version(nav).is_none() {
             return Ok(());
         }
-        self.nav_edit("Дверь навмеша", &[nav], |ed, _, _| Ok(ed.remove_door(nav, door)?))?;
+        self.nav_edit(pick("Navmesh Door", "Дверь навмеша"), &[nav], |ed, _, _| Ok(ed.remove_door(nav, door)?))?;
         Ok(())
     }
 
@@ -438,9 +442,9 @@ impl Session {
         self.build_world()?;
         let list = self.navmeshes_of(cell);
         if list.is_empty() {
-            return other("в ячейке нет навмеша");
+            return other(pick("there is no navmesh in the cell", "в ячейке нет навмеша"));
         }
-        self.nav_edit("Завершение навмешей ячейки", &list, |ed, w, set| {
+        self.nav_edit(pick("Finalize Navmeshes of the Cell", "Завершение навмешей ячейки"), &list, |ed, w, set| {
             let mut out = NavFinal::default();
             for n in &list {
                 ed.touch_changed(*n)?;
@@ -458,13 +462,13 @@ impl Session {
         self.build_world()?;
         let list = self.navmeshes_of(cell);
         if list.is_empty() {
-            return other("в ячейке нет навмеша");
+            return other(pick("there is no navmesh in the cell", "в ячейке нет навмеша"));
         }
         let world = self.world.as_ref().unwrap();
         let col = openck_world::collision::Collider::new(&self.set, &self.fs, world);
         let (soup, ..) = openck_navgen::cell(&col, world, &self.set, cell)?;
         drop(col);
-        self.nav_edit("Укрытия навмеша", &list, |ed, _, _| {
+        self.nav_edit(pick("Navmesh Cover", "Укрытия навмеша"), &list, |ed, _, _| {
             let mut n = 0;
             for id in &list {
                 n += openck_navgen::find_cover(ed, *id, &soup)?;
@@ -476,9 +480,10 @@ impl Session {
     /// Mark the triangles that lie under the water of the cell. Returns how many were not marked before.
     pub fn nav_water(&mut self, cell: GlobalId) -> Result<NavDone<usize>> {
         self.build_world()?;
-        let Some(level) = openck_navgen::water(self.world.as_ref().unwrap(), &self.set, cell) else { return other("в ячейке нет воды") };
+        let Some(level) = openck_navgen::water(self.world.as_ref().unwrap(), &self.set, cell) else { return other(pick("there is no water in the cell",
+            "в ячейке нет воды")) };
         let list = self.navmeshes_of(cell);
-        self.nav_edit("Вода в навмеше", &list, |ed, _, _| {
+        self.nav_edit(pick("Water in the Navmesh", "Вода в навмеше"), &list, |ed, _, _| {
             let mut n = 0;
             for id in &list {
                 let g = ed.geometry(*id)?;
@@ -514,7 +519,7 @@ impl Session {
         let (soup, area, seeds) = openck_navgen::cell(&col, world, &self.set, cell)?;
         drop(col);
         let mesh = if how.own { openck_navgen::build_cut(&soup, area, &seeds, &how.cut)? } else { openck_navgen::build_ck(&soup, area, &how.recast)? };
-        self.nav_edit("Генерация навмеша", &[cell], |ed, w, set| {
+        self.nav_edit(pick("Generate Navmesh", "Генерация навмеша"), &[cell], |ed, w, set| {
             let b = openck_navgen::place(ed, w, set, cell, &mesh, Extras { soup: Some(&soup), ..Default::default() })?;
             if auto {
                 ed.set_auto(b.navmesh, true)?;
@@ -532,14 +537,14 @@ impl Session {
             .add_some(refs.iter().copied(), &mut soup, &mut report)
             .map_err(openck_navgen::Error::from)?;
         if soup.triangles.is_empty() {
-            return other("у выделенных объектов нет коллизии");
+            return other(pick("the selected objects have no collision", "у выделенных объектов нет коллизии"));
         }
         let area = match world.cells.get(&cell).map(|c| c.kind) {
             Some(openck_world::CellKind::Exterior { x, y, .. }) => openck_navgen::Area::Cell { x, y },
             _ => openck_navgen::Area::All,
         };
         let mesh = openck_navgen::build_cut(&soup, area, &[], &how.cut)?;
-        self.nav_edit("Генерация навмеша по объектам", &[cell], |ed, w, set| {
+        self.nav_edit(pick("Generate Navmesh from Objects", "Генерация навмеша по объектам"), &[cell], |ed, w, set| {
             Ok(openck_navgen::place(ed, w, set, cell, &mesh, Extras { soup: Some(&soup), beside: true, ..Default::default() })?)
         })
     }
@@ -563,7 +568,7 @@ impl Session {
             return Ok(());
         }
         self.build_world()?;
-        self.placing("Пересборка NAVI", |s| {
+        self.placing(pick("Rebuild NAVI", "Пересборка NAVI"), |s| {
             if first != p {
                 s.ensure_masters([first])?;
             }

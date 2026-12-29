@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use openck_data::DataFs;
+use openck_lang::tr;
 use openck_mesh::dds::{Dds, Format, Image};
 use openck_esp::{Field, Record};
 use openck_plugins::{GlobalId, PluginSet};
@@ -24,13 +25,13 @@ pub const BLOCK_TOLERANCE: f32 = 24.0;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TintError {
-    #[error("формы {0} нет в наборе или это не NPC_")]
+    #[error("{}", tr!("form {_0} is not in the loaded plugins or is not an NPC_", "формы {_0} нет в наборе или это не NPC_"))]
     NotNpc(GlobalId),
-    #[error("у NPC {0} нет расы")]
+    #[error("{}", tr!("NPC {_0} has no race", "у NPC {_0} нет расы"))]
     NoRace(GlobalId),
-    #[error("маски {0} нет")]
+    #[error("{}", tr!("no mask {_0}", "маски {_0} нет"))]
     MaskMissing(String),
-    #[error("маска {path}: {source}")]
+    #[error("{}", tr!("mask {path}: {source}", "маска {path}: {source}"))]
     Mask {
         path: String,
         source: openck_mesh::dds::Error,
@@ -39,7 +40,7 @@ pub enum TintError {
     Esp(#[from] openck_esp::Error),
     #[error(transparent)]
     Data(#[from] openck_data::Error),
-    #[error("размер картинки {0} × {1} не подходит")]
+    #[error("{}", tr!("image size {_0} × {_1} does not fit", "размер картинки {_0} × {_1} не подходит"))]
     Size(u32, u32),
 }
 

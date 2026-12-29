@@ -10,14 +10,16 @@
 use std::path::{Path, PathBuf};
 
 use openck_esp::{FormId, Plugin, RecordFlags, Sig};
+use openck_lang::tr;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
     Esp(#[from] openck_esp::Error),
-    #[error("SEQ: длина {0} не кратна 4")]
+    #[error("{}", tr!("SEQ: length {_0} is not a multiple of 4", "SEQ: длина {_0} не кратна 4"))]
     Length(usize),
-    #[error("SEQ: QUST {0} без DNAM или DNAM короче 2 байт")]
+    #[error("{}", tr!("SEQ: QUST {_0} has no DNAM or its DNAM is shorter than 2 bytes",
+        "SEQ: QUST {_0} без DNAM или DNAM короче 2 байт"))]
     BadDnam(FormId),
     #[error(transparent)]
     Io(#[from] std::io::Error),

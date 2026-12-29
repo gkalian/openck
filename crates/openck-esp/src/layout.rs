@@ -15,6 +15,7 @@
 //! target group is checked here, so that bulk insertion is not quadratic.
 
 use crate::{Entry, Error, FormId, Group, GroupHeader, GroupType, Plugin, Record, Result, Sig};
+use openck_lang::pick;
 
 /// Skyrim placed reference types (they live in cell G8/G9).
 pub const REF_TYPES: [Sig; 10] = [
@@ -102,7 +103,7 @@ pub fn cell_grid(cell: &Record) -> Result<Option<(i32, i32)>> {
     if f.data.len() < 8 {
         return Err(Error::BadField {
             offset: 0,
-            message: "XCLC короче 8 байт",
+            message: pick("XCLC is shorter than 8 bytes", "XCLC короче 8 байт"),
         });
     }
     let x = i32::from_le_bytes(f.data[0..4].try_into().unwrap());
@@ -256,7 +257,7 @@ impl Plugin {
         if is_nested_type(rec.sig()) {
             return Err(wrong_place(
                 &rec,
-                "запись этого типа лежит во вложенной группе",
+                pick("records of this type lie in a nested group", "запись этого типа лежит во вложенной группе"),
             ));
         }
         let top = self.top_group_mut(rec.sig());
@@ -274,13 +275,13 @@ impl Plugin {
         place: CellPlace,
     ) -> Result<()> {
         if cell.sig() != CELL {
-            return Err(wrong_place(&cell, "ожидалась CELL"));
+            return Err(wrong_place(&cell, pick("a CELL is expected", "ожидалась CELL")));
         }
         if let Some(g) = &children
             && (g.header.group_type != GroupType::CellChildren
                 || g.header.label_form_id() != cell.form_id())
         {
-            return Err(wrong_place(&cell, "группа-дети не от этой ячейки"));
+            return Err(wrong_place(&cell, pick("the child group belongs to another cell", "группа-дети не от этой ячейки")));
         }
         match place {
             CellPlace::Interior => {
@@ -312,7 +313,8 @@ impl Plugin {
             CellPlace::WorldPersistent { world } => {
                 let g1 = self.world_children_mut(world)?;
                 if g1.entries.iter().any(|e| matches!(e, Entry::Record(_))) {
-                    return Err(wrong_place(&cell, "у мира уже есть постоянная ячейка"));
+                    return Err(wrong_place(&cell, pick("the world already has a persistent cell",
+                        "у мира уже есть постоянная ячейка")));
                 }
                 g1.entries.insert(0, Entry::Record(cell));
                 if let Some(g) = children {
@@ -394,7 +396,7 @@ impl Plugin {
         if !(REF_TYPES.contains(&sig) || sig == LAND || sig == NAVM) {
             return Err(wrong_place(
                 &rec,
-                "в ячейку кладутся только ссылки, LAND и NAVM",
+                pick("only references, LAND and NAVM go into a cell", "в ячейку кладутся только ссылки, LAND и NAVM"),
             ));
         }
         let g = self.cell_refs_mut(cell, kind)?;
@@ -416,7 +418,7 @@ impl Plugin {
     /// end. ⚠ In Skyrim the response order is also set by PNAM ("previous response"); the model maintains it.
     pub fn insert_info(&mut self, dial: FormId, info: Record, after: Option<FormId>) -> Result<()> {
         if info.sig() != INFO {
-            return Err(wrong_place(&info, "ожидалась INFO"));
+            return Err(wrong_place(&info, pick("an INFO is expected", "ожидалась INFO")));
         }
         let not_found = Error::ParentNotFound {
             sig: DIAL,

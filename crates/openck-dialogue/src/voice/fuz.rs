@@ -1,6 +1,7 @@
 //! FUZ (lip + sound in one file) and the RIFF header of the sound (WAV, xWMA).
 
 use crate::voice::Error;
+use openck_lang::pick;
 
 /// FUZ signature.
 pub const FUZE: [u8; 4] = *b"FUZE";
@@ -36,9 +37,9 @@ impl Fuz {
         if b.get(..4) != Some(&FUZE[..]) {
             return Err(Error::NotFuz);
         }
-        let version = u32_at(b, 4).ok_or(Error::Eof("заголовок FUZ"))?;
-        let size = u32_at(b, 8).ok_or(Error::Eof("заголовок FUZ"))? as usize;
-        let lip = b.get(12..12 + size).ok_or(Error::Eof("lip в FUZ"))?;
+        let version = u32_at(b, 4).ok_or(Error::Eof(pick("FUZ header", "заголовок FUZ")))?;
+        let size = u32_at(b, 8).ok_or(Error::Eof(pick("FUZ header", "заголовок FUZ")))? as usize;
+        let lip = b.get(12..12 + size).ok_or(Error::Eof(pick("lip in the FUZ", "lip в FUZ")))?;
         Ok(Fuz {
             version,
             lip: lip.to_vec(),
@@ -110,9 +111,9 @@ impl Audio {
             }
             at += 8 + size + (size & 1);
         }
-        let fmt = fmt.ok_or(Error::Eof("чанк fmt"))?;
-        let get16 = |o| u16_at(fmt, o).ok_or(Error::Eof("чанк fmt"));
-        let get32 = |o| u32_at(fmt, o).ok_or(Error::Eof("чанк fmt"));
+        let fmt = fmt.ok_or(Error::Eof(pick("fmt chunk", "чанк fmt")))?;
+        let get16 = |o| u16_at(fmt, o).ok_or(Error::Eof(pick("fmt chunk", "чанк fmt")));
+        let get32 = |o| u32_at(fmt, o).ok_or(Error::Eof(pick("fmt chunk", "чанк fmt")));
         Ok(Audio {
             kind,
             format: get16(0)?,
@@ -121,7 +122,7 @@ impl Audio {
             bytes_per_sec: get32(8)?,
             block_align: get16(12)?,
             bits: get16(14)?,
-            data_len: data_len.ok_or(Error::Eof("чанк data"))?,
+            data_len: data_len.ok_or(Error::Eof(pick("data chunk", "чанк data")))?,
             decoded_len,
         })
     }

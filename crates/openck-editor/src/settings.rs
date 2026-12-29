@@ -64,7 +64,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             game: PathBuf::new(),
-            ru: windows_is_russian(),
+            ru: openck_lang::system_is_russian(),
             dark: false,
             objects: true,
             cell_view: true,
@@ -191,28 +191,6 @@ impl Settings {
     }
 }
 
-/// The display language of Windows is Russian.
-#[cfg(windows)]
-fn windows_is_russian() -> bool {
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetUserDefaultUILanguage() -> u16;
-    }
-    // SAFETY: the function takes nothing and only returns a number.
-    is_russian(unsafe { GetUserDefaultUILanguage() })
-}
-
-#[cfg(not(windows))]
-fn windows_is_russian() -> bool {
-    false
-}
-
-/// The low ten bits of a LANGID are the language, the rest is the country.
-#[cfg(any(windows, test))]
-fn is_russian(langid: u16) -> bool {
-    langid & 0x3FF == 0x19
-}
-
 /// The game folder: `OPENCK_SKYRIM_DIR`, then the Bethesda registry key (Steam writes it on install).
 pub fn find_game() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("OPENCK_SKYRIM_DIR") {
@@ -239,12 +217,9 @@ mod tests {
 
     #[test]
     fn language_of_windows() {
-        // Russian (Russia), Russian (Moldova); English (US), German, Ukrainian.
-        assert!([0x0419, 0x0819].into_iter().all(is_russian));
-        assert!(![0x0409, 0x0407, 0x0422].into_iter().any(is_russian));
         // The language chosen in the menu is above that of Windows; without a choice it is the one of Windows.
         assert_eq!((Settings::parse("lang=ru\n").ru, Settings::parse("lang=en\n").ru), (true, false));
-        assert_eq!(Settings::parse("dark=1\n").ru, windows_is_russian());
+        assert_eq!(Settings::parse("dark=1\n").ru, openck_lang::system_is_russian());
     }
 
     #[test]

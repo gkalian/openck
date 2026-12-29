@@ -2,6 +2,7 @@
 
 use openck_esp::{Field, FormId, Plugin, RecordFlags, Sig};
 use openck_history::History;
+use openck_lang::pick;
 use openck_model::Item;
 use openck_plugins::PluginSet;
 
@@ -181,7 +182,7 @@ pub fn delete(
         return Err(e);
     }
     out.users = edits.iter().map(|e| e.0).collect();
-    step(plugin, h, "Удаление формы", |plugin, h| {
+    step(plugin, h, pick("Delete Form", "Удаление формы"), |plugin, h| {
         if clear {
             for (user, fields) in edits {
                 h.modify(plugin, user, |r| {

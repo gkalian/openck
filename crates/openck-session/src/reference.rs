@@ -2,6 +2,7 @@
 //! new place, what others start pointing at (docs/ck/form-windows.md#ссылка).
 
 use openck_esp::{FormId, Sig};
+use openck_lang::{pick, tr};
 use openck_mesh::nif::Nif;
 use openck_model::Path;
 use openck_plugins::GlobalId;
@@ -113,16 +114,18 @@ impl Session {
     /// Why a door cannot be the other side of `of`.
     pub fn no_teleport(&self, of: GlobalId, door: GlobalId) -> Option<String> {
         if of == door {
-            return Some("дверь не может вести сама в себя".into());
+            return Some(pick("a door cannot lead to itself", "дверь не может вести сама в себя").into());
         }
         if self.base_sig(door).is_none_or(|t| &t.0 != b"DOOR") {
-            return Some(format!("{} — не дверь", self.describe(door)));
+            return Some(tr!("{} is not a door", "{} — не дверь", self.describe(door)));
         }
         if self.is_random_door(door) {
-            return Some(format!("дверь {} ведёт в случайное место", self.describe(door)));
+            return Some(tr!("door {} leads to a random place",
+                "дверь {} ведёт в случайное место", self.describe(door)));
         }
         let to = self.open_form(door).ok()?.teleport()?.door?;
-        (to != of).then(|| format!("у двери {} уже есть телепорт", self.describe(door)))
+        (to != of).then(|| tr!("door {} already has a teleport",
+            "у двери {} уже есть телепорт", self.describe(door)))
     }
 
     /// What both doors of a teleport have, though one of them is enough: the CK takes it off the other side when the
@@ -158,7 +161,8 @@ impl Session {
         let mut forms = Vec::new();
         for (g, t) in arrivals {
             let mut f = self.open_form(*g)?;
-            let Some(old) = f.teleport() else { return other(format!("у двери {} нет телепорта", self.describe(*g))) };
+            let Some(old) = f.teleport() else { return other(tr!("door {} has no teleport",
+                "у двери {} нет телепорта", self.describe(*g))) };
             f.set_teleport(Some(Teleport { at: *t, ..old }))?;
             if f.is_changed() {
                 forms.push(f);
@@ -167,7 +171,7 @@ impl Session {
         if moves.is_empty() && forms.is_empty() {
             return Ok(false);
         }
-        self.placing("Перемещение ссылок", |s| {
+        self.placing(pick("Move References", "Перемещение ссылок"), |s| {
             for f in &forms {
                 s.apply_items(f)?;
                 s.reread(&[f.form])?;
@@ -283,9 +287,10 @@ impl Session {
             return Ok(false);
         }
         if on && of == g {
-            return other("ссылка не может указывать на саму себя");
+            return other(pick("a reference cannot point to itself", "ссылка не может указывать на саму себя"));
         }
-        let to_water = |s: &Session| if s.is_water(g) { Ok(()) } else { other(format!("{} — не вода", s.describe(g))) };
+        let to_water = |s: &Session| if s.is_water(g) { Ok(()) } else { other(tr!("{} is not water",
+            "{} — не вода", s.describe(g))) };
         match how {
             Hold::Bound if on => f.set_link(b"XMBR", Some(g))?,
             Hold::Bound => f.set_link(b"XMBR", None)?,
@@ -293,10 +298,11 @@ impl Session {
                 to_water(self)?;
                 let light = self.base_sig(of).is_some_and(|t| &t.0 == b"LIGH");
                 if how == Hold::Light && !light {
-                    return other(format!("{} — не свет", self.describe(of)));
+                    return other(tr!("{} is not a light", "{} — не свет", self.describe(of)));
                 }
                 let l = list(f.value.def, if how == Hold::Light { b"XLTW" } else { b"XPWR" });
-                let Some(l) = l else { return other(format!("{} не может отражаться в воде", self.describe(of))) };
+                let Some(l) = l else { return other(tr!("{} cannot be reflected in water",
+                    "{} не может отражаться в воде", self.describe(of))) };
                 push(&mut f, &l, &g.0.to_le_bytes())?;
             }
             _ => {

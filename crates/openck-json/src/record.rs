@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use openck_esp::{Field, FormId, Record, RecordFlags, RecordHeader, Sig};
+use openck_lang::{pick, tr};
 use openck_model::defs::{MemberDef, RecordDef, SubRecordDef};
 use openck_model::{FormLookup, Item, Options, RawReason, decode_opts, encode_value, sub_def};
 use serde_json::{Map, Value as Json};
@@ -59,8 +60,9 @@ pub(crate) fn sig_parse(s: &str) -> Res<[u8; 4]> {
     } else if let Ok(a) = <[u8; 4]>::try_from(s.as_bytes()) {
         return Ok(a);
     }
-    Err(format!(
-        "«{s}» — не сигнатура (4 символа или 0x и 8 hex-цифр)"
+    Err(tr!(
+        "'{s}' is not a signature (4 characters, or 0x and 8 hex digits)",
+            "«{s}» — не сигнатура (4 символа или 0x и 8 hex-цифр)"
     ))
 }
 
@@ -271,28 +273,29 @@ pub(crate) fn why_raw_body(
     let def = openck_model::defs::record(rec.sig().0);
     let (fields, _) = match fields_to_json(codec, rec, def, lookup) {
         Ok(x) => x,
-        Err(e) => return Some(format!("разбор: {e}")),
+        Err(e) => return Some(tr!("decoding: {e}", "разбор: {e}")),
     };
     let mut m = header_to_json(codec, &rec.header, def);
     m.insert("fields".into(), Json::Array(fields));
     let j = Json::Object(m);
     match record_from_json(codec, &j) {
-        Err(e) => Some(format!("обратно: {e}")),
+        Err(e) => Some(tr!("back: {e}", "обратно: {e}")),
         Ok(back) if !same_bytes(&back, rec) => {
             let (a, b) = (
                 rec.fields().unwrap_or_default(),
                 back.fields().unwrap_or_default(),
             );
             if a == b {
-                return Some("подзаписи те же, байты записи другие (сжатие?)".into());
+                return Some(pick("the subrecords are the same, the bytes of the record differ (compression?)",
+                    "подзаписи те же, байты записи другие (сжатие?)").into());
             }
             let i = a
                 .iter()
                 .zip(&b)
                 .position(|(x, y)| x != y)
                 .unwrap_or(a.len().min(b.len()));
-            Some(format!(
-                "подзапись {i} ({}) другая: {} vs {}",
+            Some(tr!(
+                "subrecord {i} ({}) differs: {} vs {}", "подзапись {i} ({}) другая: {} vs {}",
                 a.get(i).map_or("-".into(), |f| sig_str(f.sig.0)),
                 a.get(i).map_or("-".into(), |f| hex(&f.data)),
                 b.get(i).map_or("-".into(), |f| hex(&f.data)),
@@ -354,12 +357,13 @@ fn same_bytes(a: &Record, b: &Record) -> bool {
 
 fn why(r: &RawReason) -> String {
     match r {
-        RawReason::Short => "мало данных".into(),
-        RawReason::Trailing => "лишние байты в конце".into(),
-        RawReason::Mismatch => "не кодируется в те же байты".into(),
-        RawReason::Callback(c) => format!("нет коллбэка {c}"),
-        RawReason::NoFormLookup => "нужен тип записи по FormID".into(),
-        RawReason::CountPath(p) => format!("счётчик по пути {p}"),
+        RawReason::Short => pick("not enough data", "мало данных").into(),
+        RawReason::Trailing => pick("extra bytes at the end", "лишние байты в конце").into(),
+        RawReason::Mismatch => pick("does not encode to the same bytes", "не кодируется в те же байты").into(),
+        RawReason::Callback(c) => tr!("no callback {c}", "нет коллбэка {c}"),
+        RawReason::NoFormLookup => pick("the type of the record is needed by its FormID",
+            "нужен тип записи по FormID").into(),
+        RawReason::CountPath(p) => tr!("counter at path {p}", "счётчик по пути {p}"),
     }
 }
 
@@ -390,13 +394,13 @@ fn fields_to_json(
     };
     let v = decode_opts(rec, &opts)
         .map_err(|e| e.to_string())?
-        .ok_or("нет в схеме")?;
+        .ok_or(pick("not in the schema", "нет в схеме"))?;
     let mut out = Vec::with_capacity(v.items.len());
     let mut raw = 0;
     for it in &v.items {
         out.push(match it {
             Item::Sub { path, value } => {
-                let sd = sub_def(def, path).ok_or("путь вне схемы")?;
+                let sd = sub_def(def, path).ok_or(pick("the path is outside the schema", "путь вне схемы"))?;
                 let here = Here {
                     rec: def.sig,
                     sub: sd.sig,
@@ -412,7 +416,7 @@ fn fields_to_json(
                     let p = ps
                         .iter()
                         .find(|p| Some(&p.template) == t.as_ref())
-                        .ok_or("место вне схемы")?;
+                        .ok_or(pick("the place is outside the schema", "место вне схемы"))?;
                     m.insert("$in".into(), Json::String(p.label.clone()));
                 }
                 Json::Object(m)
@@ -438,34 +442,34 @@ fn num<T: TryFrom<u64>>(m: &Map<String, Json>, key: &str, default: T) -> Res<T> 
         Some(Json::Number(n)) => n
             .as_u64()
             .and_then(|x| T::try_from(x).ok())
-            .ok_or_else(|| format!("«{key}»: {n} вне диапазона")),
-        Some(x) => Err(format!("«{key}»: ждём число, а не {x}")),
+            .ok_or_else(|| tr!("'{key}': {n} is out of range", "«{key}»: {n} вне диапазона")),
+        Some(x) => Err(tr!("'{key}': expected a number, not {x}", "«{key}»: ждём число, а не {x}")),
     }
 }
 
 pub(crate) fn header_from_json(codec: &Codec, m: &Map<String, Json>) -> Res<RecordHeader> {
     let sig = match m.get("type") {
         Some(Json::String(s)) => sig_parse(s)?,
-        _ => return Err("нет «type» (сигнатура записи)".into()),
+        _ => return Err(pick("no 'type' (the signature of the record)", "нет «type» (сигнатура записи)").into()),
     };
     let form_id = match m.get("formId") {
         Some(j) => codec
             .form_from_json(j)
             .map_err(|e| format!("«formId»: {e}"))?,
-        None => return Err("нет «formId»".into()),
+        None => return Err(pick("no 'formId'", "нет «formId»").into()),
     };
     let flags = match m.get("flags") {
         None => 0,
         Some(Json::Number(n)) => n
             .as_u64()
             .and_then(|x| u32::try_from(x).ok())
-            .ok_or_else(|| format!("«flags»: {n} — не u32"))?,
+            .ok_or_else(|| tr!("'flags': {n} is not u32", "«flags»: {n} — не u32"))?,
         Some(j) => {
             let f = openck_model::defs::record(sig)
                 .and_then(|d| d.flags)
                 .unwrap_or(&NO_FLAGS);
             let b = flags_from_json(f, j).map_err(|e| format!("«flags»: {e}"))?;
-            u32::try_from(b).map_err(|_| "«flags»: бит старше 31".to_string())?
+            u32::try_from(b).map_err(|_| pick("'flags': a bit above 31", "«flags»: бит старше 31").to_string())?
         }
     };
     Ok(RecordHeader {
@@ -501,22 +505,23 @@ pub(crate) fn record_from_json(codec: &Codec, j: &Json) -> Res<Record> {
     });
     let j = migrated.as_ref().unwrap_or(j);
     let Json::Object(m) = j else {
-        return Err(format!("запись: ждём объект, а не {j}"));
+        return Err(tr!("record: expected an object, not {j}", "запись: ждём объект, а не {j}"));
     };
     if let Some(k) = m.keys().find(|k| !RECORD_KEYS.contains(&k.as_str())) {
-        return Err(format!("лишний ключ «{k}» в записи"));
+        return Err(tr!("extra key '{k}' in a record", "лишний ключ «{k}» в записи"));
     }
     let header = header_from_json(codec, m)?;
     if let Some(b) = m.get("$body") {
         if m.contains_key("fields") {
-            return Err("у записи и «fields», и «$body» — нужно что-то одно".into());
+            return Err(pick("the record has both 'fields' and '$body': only one is allowed",
+                "у записи и «fields», и «$body» — нужно что-то одно").into());
         }
         return Ok(Record::from_raw(header, unhex_json(b)?.into()));
     }
     let fields = match m.get("fields") {
         None => &[][..],
         Some(Json::Array(a)) => a.as_slice(),
-        Some(x) => return Err(format!("«fields»: ждём массив, а не {x}")),
+        Some(x) => return Err(tr!("'fields': expected an array, not {x}", "«fields»: ждём массив, а не {x}")),
     }
     .iter()
     .enumerate()
@@ -528,9 +533,10 @@ pub(crate) fn record_from_json(codec: &Codec, j: &Json) -> Res<Record> {
             let level = l
                 .as_u64()
                 .filter(|&l| l <= 9)
-                .ok_or_else(|| format!("«zlibLevel»: ждём 0…9, а не {l}"))?;
+                .ok_or_else(|| tr!("'zlibLevel': expected 0…9, not {l}", "«zlibLevel»: ждём 0…9, а не {l}"))?;
             if !header.flags.has(RecordFlags::COMPRESSED) {
-                return Err("«zlibLevel» у записи без флага Compressed".into());
+                return Err(pick("'zlibLevel' in a record without the Compressed flag",
+                    "«zlibLevel» у записи без флага Compressed").into());
             }
             Ok(Record::from_raw(
                 header,
@@ -542,11 +548,13 @@ pub(crate) fn record_from_json(codec: &Codec, j: &Json) -> Res<Record> {
 
 fn field_from_json(codec: &Codec, h: &RecordHeader, j: &Json) -> Res<Field> {
     let Json::Object(m) = j else {
-        return Err(format!("подзапись: ждём {{\"SIG\": значение}}, а не {j}"));
+        return Err(tr!("subrecord: expected {{\"SIG\": value}}, not {j}",
+            "подзапись: ждём {{\"SIG\": значение}}, а не {j}"));
     };
     let mut keys = m.keys().filter(|k| k.as_str() != "$in");
     let (Some(key), None) = (keys.next(), keys.next()) else {
-        return Err("подзапись: ровно один ключ-сигнатура (и, может быть, «$in»)".into());
+        return Err(pick("subrecord: exactly one key, the signature (and maybe '$in')",
+            "подзапись: ровно один ключ-сигнатура (и, может быть, «$in»)").into());
     };
     let sig = sig_parse(key)?;
     let v = &m[key];
@@ -554,7 +562,7 @@ fn field_from_json(codec: &Codec, h: &RecordHeader, j: &Json) -> Res<Field> {
         && r.contains_key("$raw")
     {
         if let Some(k) = r.keys().find(|k| *k != "$raw" && *k != "$why") {
-            return Err(format!("{key}: лишний ключ «{k}» рядом с «$raw»"));
+            return Err(tr!("{key}: extra key '{k}' next to '$raw'", "{key}: лишний ключ «{k}» рядом с «$raw»"));
         }
         return Ok(Field::new(
             Sig(sig),
@@ -562,8 +570,9 @@ fn field_from_json(codec: &Codec, h: &RecordHeader, j: &Json) -> Res<Field> {
         ));
     }
     let def = openck_model::defs::record(h.sig.0).ok_or_else(|| {
-        format!(
-            "{key}: типа {} нет в схеме — только «$raw»",
+        tr!(
+            "{key}: type {} is not in the schema: only '$raw' is possible",
+                "{key}: типа {} нет в схеме — только «$raw»",
             sig_str(h.sig.0)
         )
     })?;
@@ -584,21 +593,23 @@ fn place_def(
 ) -> Res<&'static SubRecordDef> {
     let ps = places(def)
         .get(&sig)
-        .ok_or_else(|| format!("в схеме {} нет такой подзаписи — только «$raw»", def.name))?;
+        .ok_or_else(|| tr!("the schema of {} has no such subrecord: only '$raw' is possible",
+            "в схеме {} нет такой подзаписи — только «$raw»", def.name))?;
     let p = match (ps.as_slice(), at) {
         ([one], None) => one,
         (_, Some(Json::String(l))) => ps.iter().find(|p| &p.label == l).ok_or_else(|| {
             let all: Vec<&str> = ps.iter().map(|p| p.label.as_str()).collect();
-            format!("«$in»: нет места «{l}»; есть: {}", all.join("; "))
+            tr!("'$in': no place '{l}'; there are: {}", "«$in»: нет места «{l}»; есть: {}", all.join("; "))
         })?,
         (_, None) => {
             let all: Vec<&str> = ps.iter().map(|p| p.label.as_str()).collect();
-            return Err(format!(
-                "подзапись есть в схеме в нескольких местах — укажите «$in»: {}",
+            return Err(tr!(
+                "the subrecord is in several places of the schema: give '$in': {}",
+                    "подзапись есть в схеме в нескольких местах — укажите «$in»: {}",
                 all.join("; ")
             ));
         }
-        (_, Some(x)) => return Err(format!("«$in»: ждём строку, а не {x}")),
+        (_, Some(x)) => return Err(tr!("'$in': expected a string, not {x}", "«$in»: ждём строку, а не {x}")),
     };
-    sub_def(def, &p.template).ok_or_else(|| "место вне схемы".into())
+    sub_def(def, &p.template).ok_or_else(|| pick("the place is outside the schema", "место вне схемы").into())
 }

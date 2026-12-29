@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use openck_dialogue::quest::views::{BranchKind, FRAME, NewTopic, NodeKind, View, path, topic_size};
 use openck_esp::{Backups, FormId, Sig, save_atomic};
 use openck_edit::forms::Deleted;
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::folders::{find, u32_at};
@@ -204,7 +205,7 @@ impl Session {
         }
         self.views.written.entry(view).or_insert_with(|| old.clone());
         self.views.now.insert(view, new.clone());
-        self.history.outside("Вид диалогов", VIEW | self.views.edits.len() as u64);
+        self.history.outside(pick("Dialogue View", "Вид диалогов"), VIEW | self.views.edits.len() as u64);
         self.views.edits.push((view, old, new));
     }
 
@@ -212,7 +213,7 @@ impl Session {
     pub(crate) fn view_drop(&mut self, view: GlobalId) -> Result<Deleted> {
         // Where the file is, the record says.
         let old = self.view_picture(view);
-        self.placing("Удаление вида диалогов", |s| {
+        self.placing(pick("Delete Dialogue View", "Удаление вида диалогов"), |s| {
             let d = s.delete_form(view)?;
             s.view_turn(view, old, None);
             Ok(d)
@@ -221,12 +222,13 @@ impl Session {
 
     fn view_open(&self, view: GlobalId) -> Result<GlobalId> {
         if !self.view_own(view) {
-            return other(format!("{} лежит в мастере: править можно только вид, созданный в активном плагине", self.describe(view)));
+            return other(tr!("{} is in a master: only a view created in the active plugin can be edited",
+                "{} лежит в мастере: править можно только вид, созданный в активном плагине", self.describe(view)));
         }
         let quest = self.set.winner(view).and_then(|(p, r)| Some((p, u32_at(&find(&r.fields().ok()?, b"QNAM")?.data, 0)?)));
         match quest {
             Some((p, q)) => Ok(self.set.to_global(p, FormId(q))),
-            None => other("у вида нет квеста"),
+            None => other(pick("the view has no quest", "у вида нет квеста")),
         }
     }
 
@@ -256,12 +258,12 @@ impl Session {
         let quest = self.view_open(view)?;
         let link = |sig| self.set.winner(form).and_then(|(p, r)| Some(self.set.to_global(p, FormId(u32_at(&find(&r.fields().ok()?, sig)?.data, 0).filter(|x| *x != 0)?))));
         if link(b"QNAM") != Some(quest) {
-            return other(format!("{} — не из этого квеста", self.describe(form)));
+            return other(tr!("{} is not of this quest", "{} — не из этого квеста", self.describe(form)));
         }
         let (list, form) = match self.sig_of(form) {
             Some(Sig(x)) if x == *b"DLBR" => ("Branches", form),
             Some(Sig(x)) if x == *b"DIAL" => link(b"BNAM").map_or(("Topics", form), |b| ("Branches", b)),
-            _ => return other("в вид добавляются ветки и темы"),
+            _ => return other(pick("branches and topics are added to a view", "в вид добавляются ветки и темы")),
         };
         let (branches, topics) = self.view_parts(view);
         if branches.contains(&form) || topics.contains(&form) {
@@ -281,7 +283,7 @@ impl Session {
         match (at(&branches), at(&topics)) {
             (Some(i), _) => self.view_change(view, |f| f.list_remove("Branches", i)),
             (_, Some(i)) => self.view_change(view, |f| f.list_remove("Topics", i)),
-            _ => other("тема входит в вид вместе с веткой"),
+            _ => other(pick("a topic goes into a view together with its branch", "тема входит в вид вместе с веткой")),
         }
     }
 
@@ -294,10 +296,11 @@ impl Session {
     pub fn view_set_kind(&mut self, view: GlobalId, kind: u8) -> Result<()> {
         self.view_open(view)?;
         if self.view_parts(view) != (vec![], vec![]) {
-            return other("тип диалога задаётся только пустому виду");
+            return other(pick("the dialogue type is set only for an empty view",
+                "тип диалога задаётся только пустому виду"));
         }
         if kind > 7 {
-            return other(format!("типа диалога {kind} нет"));
+            return other(tr!("no dialogue type {kind}", "типа диалога {kind} нет"));
         }
         self.view_change(view, |f| f.set_bytes(b"ENAM", Some(&u32::from(kind).to_le_bytes())))
     }
@@ -325,13 +328,14 @@ impl Session {
     /// «Remove branch from current view»: with all that are joined to it.
     pub fn view_take_joined(&mut self, view: GlobalId, branch: GlobalId) -> Result<()> {
         let all = self.view_joined(view, branch);
-        self.placing("Ветка убрана из вида", |s| all.into_iter().try_for_each(|b| s.view_take(view, b)))
+        self.placing(pick("Remove Branch from View",
+            "Ветка убрана из вида"), |s| all.into_iter().try_for_each(|b| s.view_take(view, b)))
     }
 
     /// «Delete branch»: the ones joined to it leave the view, their records stay.
     pub fn view_erase_branch(&mut self, view: GlobalId, branch: GlobalId) -> Result<()> {
         let all = self.view_joined(view, branch);
-        self.placing("Удаление ветки", |s| {
+        self.placing(pick("Delete Branch", "Удаление ветки"), |s| {
             all.into_iter().filter(|b| *b != branch).try_for_each(|b| s.view_take(view, b))?;
             s.view_erase(view, branch)
         })
@@ -340,7 +344,7 @@ impl Session {
     /// «Copy info» of a view.
     pub fn view_copy_info(&mut self, view: GlobalId, info: GlobalId) -> Result<GlobalId> {
         self.view_open(view)?;
-        self.placing("Копия реплики", |s| {
+        self.placing(pick("Copy Response", "Копия реплики"), |s| {
             let g = s.talk_copy_info(info)?;
             s.view_refresh(view)?;
             Ok(g)
@@ -350,7 +354,7 @@ impl Session {
     /// «Move to topic» of a view.
     pub fn view_move_info(&mut self, view: GlobalId, info: GlobalId, to: GlobalId) -> Result<()> {
         self.view_open(view)?;
-        self.placing("Перенос реплики", |s| {
+        self.placing(pick("Move Response", "Перенос реплики"), |s| {
             s.talk_move_info(info, to)?;
             s.view_refresh(view)
         })
@@ -368,7 +372,7 @@ impl Session {
     /// A new branch of the quest of a view with its starting topic, put into the view: one step.
     pub fn view_new_branch(&mut self, view: GlobalId, edid: &str) -> Result<GlobalId> {
         let quest = self.view_open(view)?;
-        self.placing(&format!("Новая ветка {edid}"), |s| {
+        self.placing(&tr!("New Branch {edid}", "Новая ветка {edid}"), |s| {
             let (b, _) = s.talk_new_branch(quest, edid, &format!("{edid}Topic"), 0)?;
             s.view_put(view, b)?;
             Ok(b)
@@ -394,7 +398,7 @@ impl Session {
         let quest = self.view_open(view)?;
         let (branch, category) = self.view_at(view, near);
         let subtype = subtype.unwrap_or_else(|| crate::SUBTYPES.iter().position(|x| x.1 == category).unwrap_or(0) as u16);
-        self.placing(&format!("Новая тема {edid}"), |s| {
+        self.placing(&tr!("New Topic {edid}", "Новая тема {edid}"), |s| {
             let t = s.talk_topic(quest, branch, edid, subtype, category)?;
             if let Some(info) = from {
                 let mut f = s.open_form(info)?;
@@ -411,9 +415,9 @@ impl Session {
     pub fn view_link(&mut self, view: GlobalId, info: GlobalId, topic: GlobalId, on: bool) -> Result<()> {
         self.view_open(view)?;
         if self.sig_of(info) != Some(Sig(*b"INFO")) || self.sig_of(topic) != Some(Sig(*b"DIAL")) {
-            return other("связь ведёт от реплики к теме");
+            return other(pick("a link goes from a response to a topic", "связь ведёт от реплики к теме"));
         }
-        self.placing("Связь реплики с темой", |s| {
+        self.placing(pick("Link Response to Topic", "Связь реплики с темой"), |s| {
             let mut f = s.open_form(info)?;
             let at = f.links("Link To").iter().position(|g| *g == topic);
             match (at, on) {
@@ -429,7 +433,7 @@ impl Session {
     /// A new info of a topic of a view, after another one of it or the last: one step.
     pub fn view_new_info(&mut self, view: GlobalId, topic: GlobalId, after: Option<GlobalId>) -> Result<GlobalId> {
         self.view_open(view)?;
-        self.placing("Новая реплика", |s| {
+        self.placing(pick("New Response", "Новая реплика"), |s| {
             let g = s.talk_new_info(topic, after)?;
             s.view_refresh(view)?;
             Ok(g)
@@ -439,7 +443,7 @@ impl Session {
     /// Delete a branch, a topic or an info that is seen in a view: one step.
     pub fn view_erase(&mut self, view: GlobalId, form: GlobalId) -> Result<()> {
         self.view_open(view)?;
-        self.placing("Удаление на картинке", |s| {
+        self.placing(pick("Delete on the View", "Удаление на картинке"), |s| {
             let (branches, topics) = s.view_parts(view);
             if branches.contains(&form) || topics.contains(&form) {
                 s.view_take(view, form)?;
@@ -468,7 +472,7 @@ impl Session {
 
     fn view_mark(&mut self, view: GlobalId, info: GlobalId, bit: u8, on: bool, rest: impl FnOnce(&mut crate::Form) -> Result<()>) -> Result<()> {
         self.view_open(view)?;
-        self.placing("Пометка связи", |s| {
+        self.placing(pick("Mark Link", "Пометка связи"), |s| {
             let mut f = s.open_form(info)?;
             // The flags and the hours until reset.
             let mut b = f.bytes(b"ENAM").filter(|b| b.len() == 4).unwrap_or_else(|| vec![0; 4]);
@@ -481,7 +485,7 @@ impl Session {
     }
 
     fn view_change(&mut self, view: GlobalId, change: impl FnOnce(&mut crate::Form) -> Result<()>) -> Result<()> {
-        self.placing("Вид диалогов", |s| {
+        self.placing(pick("Dialogue View", "Вид диалогов"), |s| {
             let mut f = s.open_form(view)?;
             change(&mut f)?;
             s.apply_items(&f)?;

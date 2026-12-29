@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use openck_esp::{Field, FormId, Plugin, RecordFlags, Sig};
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::PluginSet;
 
 use crate::forms::{Error, Result};
@@ -48,18 +49,18 @@ pub fn add_master(set: &PluginSet, p: usize, plugin: &mut Plugin, h: &mut Histor
         return Ok(());
     }
     if set.plugins[p].entry.name.eq_ignore_ascii_case(name) {
-        return bad("это сам плагин");
+        return bad(pick("it is the plugin itself", "это сам плагин"));
     }
     match set.position(name) {
-        None => return bad("его нет в наборе"),
-        Some(q) if q > p => return bad("он грузится после плагина"),
+        None => return bad(pick("it is not loaded", "его нет в наборе")),
+        Some(q) if q > p => return bad(pick("it loads after the plugin", "он грузится после плагина")),
         Some(q) if set.plugins[p].entry.master && !set.plugins[q].entry.master => {
-            return bad("мастер не может зависеть от обычного плагина");
+            return bad(pick("a master cannot depend on an ordinary plugin", "мастер не может зависеть от обычного плагина"));
         }
         _ => {}
     }
     if masters.len() >= 253 {
-        return bad("мастеров уже 253");
+        return bad(pick("there are 253 masters already", "мастеров уже 253"));
     }
     let own = masters.len() as u32;
     // An index larger than the number of masters occurs in old Bethesda files and means "this file".
@@ -85,7 +86,7 @@ pub fn add_master(set: &PluginSet, p: usize, plugin: &mut Plugin, h: &mut Histor
     hdr.insert(at, Field::new(MAST, [name.as_bytes(), &[0]].concat()));
     hdr.insert(at + 1, Field::new(DATA, vec![0; 8]));
     new.header.set_fields(hdr);
-    replace_all(plugin, h, new, "Новый мастер");
+    replace_all(plugin, h, new, pick("New Master", "Новый мастер"));
     Ok(())
 }
 
@@ -149,7 +150,7 @@ pub fn remove_unused_masters(plugin: &mut Plugin, h: &mut History) -> Result<Vec
         i += 1;
     }
     new.header.set_fields(hdr);
-    replace_all(plugin, h, new, "Лишние мастера");
+    replace_all(plugin, h, new, pick("Unused Masters", "Лишние мастера"));
     Ok(dead.iter().map(|d| masters[*d as usize].clone()).collect())
 }
 
@@ -177,7 +178,7 @@ pub fn set_form_id(
         return Err(Error::BadFormId(new));
     }
     let n = openck_ops::esl::renumber(plugin, &HashMap::from([(old.0, new.0)]))?;
-    replace_all(plugin, h, n, "Номер формы");
+    replace_all(plugin, h, n, pick("Form ID", "Номер формы"));
     h.reserve_id(plugin, new);
     let g = set.to_global(p, old);
     let mut out = Vec::new();

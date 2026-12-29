@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use glam::{UVec3, Vec3, Vec3A};
+use openck_lang::pick;
 use openck_world::collision::Soup;
 use rerecast::{
     Aabb3d, AreaType, BuildContoursFlags, CompactHeightfield, HeightfieldBuilder, TriMesh,
@@ -21,7 +22,7 @@ const MAX_CELLS: usize = 36_000_000;
 pub fn build(soup: &Soup, area: Area, seeds: &[[f32; 3]], p: &Params) -> Result<Mesh> {
     let range = |v: f32, lo: f32, hi: f32| v >= lo && v <= hi;
     if !range(p.cell, 1.0, 256.0) || !range(p.cell_height, 0.5, 64.0) {
-        return Err(Error::Params("клетка: сторона 1…256, высота 0,5…64"));
+        return Err(Error::Params(pick("cell: side 1…256, height 0.5…64", "клетка: сторона 1…256, высота 0,5…64")));
     }
     if !range(p.height, 1.0, 900.0)
         || !range(p.radius, 0.0, 512.0)
@@ -29,12 +30,13 @@ pub fn build(soup: &Soup, area: Area, seeds: &[[f32; 3]], p: &Params) -> Result<
         || !range(p.slope, 1.0, 89.0)
     {
         return Err(Error::Params(
-            "высота 1…900, отступ и ступень 0…512, уклон 1…89°",
+            pick("height 1…900, margin and step 0…512, slope 1…89°", "высота 1…900, отступ и ступень 0…512, уклон 1…89°"),
         ));
     }
     if !range(p.error, 0.0, 64.0) || !range(p.off, 1.0, 1024.0) || !range(p.edge, 16.0, 4096.0) {
         return Err(Error::Params(
-            "отклонение контура 0…64, от пола 1…1024, ребро 16…4096",
+            pick("deviation of the outline 0…64, from the floor 1…1024, edge 16…4096",
+                "отклонение контура 0…64, от пола 1…1024, ребро 16…4096"),
         ));
     }
     let Some((mesh, aabb, border)) = input(soup, area, p.cell, p.cell_height, p.radius, p.height, false)?
@@ -45,7 +47,7 @@ pub fn build(soup: &Soup, area: Area, seeds: &[[f32; 3]], p: &Params) -> Result<
     let seeds = seeds.to_vec();
     // The port has assertions inside: on broken data, an error rather than a program crash.
     std::panic::catch_unwind(move || run(mesh, aabb, border, &seeds, &params))
-        .unwrap_or_else(|_| Err(Error::Recast("внутренняя ошибка".into())))
+        .unwrap_or_else(|_| Err(Error::Recast(pick("internal error", "внутренняя ошибка").into())))
         .map(|mut m| {
             snap(&mut m, soup, p.cell_height * 4.0);
             manifold(&mut m);
@@ -68,7 +70,7 @@ fn input(
     let border = match area {
         Area::All => 0,
         Area::Cell { .. } if CELL % cell != 0.0 => {
-            return Err(Error::Params("4096 должно делиться на клетку"));
+            return Err(Error::Params(pick("4096 must be divisible by the cell", "4096 должно делиться на клетку")));
         }
         // The current CK: Recast has no border, collision has a "radius + 64" margin, the mesh is then cut at the cell
         // boundary.
@@ -153,7 +155,7 @@ pub fn build_ck(soup: &Soup, area: Area, s: &crate::ck::Settings) -> Result<Mesh
     // Buried triangles are pruned only by the current CK's cut along the cell.
     let ground = cell.filter(|_| clip).and_then(|(lo, _)| crate::finish::ground_of(soup, lo));
     std::panic::catch_unwind(move || crate::ck::run(mesh, aabb, border, &s, cell, ground))
-        .unwrap_or_else(|_| Err(Error::Recast("внутренняя ошибка".into())))
+        .unwrap_or_else(|_| Err(Error::Recast(pick("internal error", "внутренняя ошибка").into())))
         .map(|mut m| {
             manifold(&mut m);
             m

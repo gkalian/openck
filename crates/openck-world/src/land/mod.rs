@@ -11,6 +11,7 @@ pub mod map;
 pub mod normals;
 pub mod terrain;
 
+use openck_lang::tr;
 pub use format::{Heights, Land, Layer, LayerHeader};
 
 #[derive(Debug, thiserror::Error)]
@@ -23,27 +24,28 @@ pub enum Error {
     History(#[from] openck_history::Error),
     #[error(transparent)]
     TooSteep(#[from] format::TooSteep),
-    #[error("у ячейки {0} нет LAND")]
+    #[error("{}", tr!("cell {_0} has no LAND", "у ячейки {_0} нет LAND"))]
     NoLand(openck_plugins::GlobalId),
-    #[error("в мире {world} нет ячейки ({x}, {y})")]
+    #[error("{}", tr!("world {world} has no cell ({x}, {y})", "в мире {world} нет ячейки ({x}, {y})"))]
     NoCell {
         world: openck_plugins::GlobalId,
         x: i32,
         y: i32,
     },
-    #[error("в ячейке ({x}, {y}) уже есть LAND {land}")]
+    #[error("{}", tr!("cell ({x}, {y}) already has LAND {land}", "в ячейке ({x}, {y}) уже есть LAND {land}"))]
     HasLand {
         x: i32,
         y: i32,
         land: openck_plugins::GlobalId,
     },
-    #[error("мир {0} берёт ландшафт родительского мира (флаг Use Land Data)")]
+    #[error("{}", tr!("world {_0} takes the landscape of its parent world (the Use Land Data flag)",
+        "мир {_0} берёт ландшафт родительского мира (флаг Use Land Data)"))]
     ParentLand(openck_plugins::GlobalId),
-    #[error("ячейку ({x}, {y}) не видно из плагина {plugin}")]
+    #[error("{}", tr!("cell ({x}, {y}) is not visible from plugin {plugin}", "ячейку ({x}, {y}) не видно из плагина {plugin}"))]
     HiddenCell { plugin: String, x: i32, y: i32 },
-    #[error("в плагине {0} кончились object ID")]
+    #[error("{}", tr!("plugin {_0} has no object IDs left", "в плагине {_0} кончились object ID"))]
     NoObjectIds(String),
-    #[error("у LAND {0} нет высот")]
+    #[error("{}", tr!("LAND {_0} has no heights", "у LAND {_0} нет высот"))]
     NoHeights(openck_plugins::GlobalId),
 }
 

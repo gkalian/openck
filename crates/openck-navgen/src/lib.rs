@@ -12,6 +12,7 @@ mod seeds;
 
 pub use build::{build, build_ck};
 pub use cut::build_cut;
+use openck_lang::tr;
 pub use refine::refine;
 pub use place::{Built, Doors, Extras, find_cover, link_doors, place, water};
 pub use seeds::{cell, seeds};
@@ -71,17 +72,17 @@ pub enum Error {
     Navmesh(#[from] openck_world::navmesh::Error),
     #[error(transparent)]
     Collision(#[from] openck_world::collision::Error),
-    #[error("ячейки {0} нет в наборе")]
+    #[error("{}", tr!("cell {_0} is not in the loaded plugins", "ячейки {_0} нет в наборе"))]
     NoCell(openck_plugins::GlobalId),
-    #[error("в ячейке уже есть навмеш {0}")]
+    #[error("{}", tr!("the cell already has navmesh {_0}", "в ячейке уже есть навмеш {_0}"))]
     Exists(openck_plugins::GlobalId),
-    #[error("ходить негде: сетка пуста")]
+    #[error("{}", tr!("there is nowhere to walk: the mesh is empty", "ходить негде: сетка пуста"))]
     Empty,
-    #[error("ячейка слишком велика: {0} × {1} клеток")]
+    #[error("{}", tr!("the cell is too large: {_0} × {_1} squares", "ячейка слишком велика: {_0} × {_1} клеток"))]
     Size(usize, usize),
-    #[error("параметры: {0}")]
+    #[error("{}", tr!("parameters: {_0}", "параметры: {_0}"))]
     Params(&'static str),
-    #[error("в сетке {0} вершин, а навмеш вмещает 65 535")]
+    #[error("{}", tr!("the mesh has {_0} vertices, but a navmesh holds 65,535", "в сетке {_0} вершин, а навмеш вмещает 65 535"))]
     Many(usize),
     #[error("Recast: {0}")]
     Recast(String),

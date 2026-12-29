@@ -10,23 +10,25 @@ mod objects;
 mod spline;
 pub mod tables;
 
+use openck_lang::{pick, tr};
 pub use objects::{Behavior, Binding, Character, Skeleton, animations, behaviors, bindings, characters, projects, skeletons};
 
 pub const MAGIC: [u32; 2] = [0x57E0_E057, 0x10C0_C010];
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
-    #[error("не контейнер Havok")]
+    #[error("{}", tr!("not a Havok container", "не контейнер Havok"))]
     Magic,
-    #[error("тегфайл Havok: не поддерживается")]
+    #[error("{}", tr!("Havok tagfiles are not supported", "тегфайл Havok: не поддерживается"))]
     TagFile,
-    #[error("версия {0}, раскладка {1:?}: поддерживается только Skyrim SE")]
+    #[error("{}", tr!("version {_0}, layout {_1:?}: only Skyrim SE is supported",
+        "версия {_0}, раскладка {_1:?}: поддерживается только Skyrim SE"))]
     Version(u32, [u8; 4]),
-    #[error("данные кончились: {0}")]
+    #[error("{}", tr!("the data ended: {_0}", "данные кончились: {_0}"))]
     Eof(&'static str),
-    #[error("поле: {0}")]
+    #[error("{}", tr!("field: {_0}", "поле: {_0}"))]
     Field(&'static str),
-    #[error("анимация: {0}")]
+    #[error("{}", tr!("animation: {_0}", "анимация: {_0}"))]
     Animation(&'static str),
 }
 
@@ -67,7 +69,8 @@ pub struct Object {
 }
 
 fn u32_at(b: &[u8], at: usize) -> Result<u32> {
-    b.get(at..at.wrapping_add(4)).map(|x| u32::from_le_bytes(x.try_into().unwrap())).ok_or(Error::Eof("число"))
+    b.get(at..at.wrapping_add(4)).map(|x| u32::from_le_bytes(x.try_into().unwrap())).ok_or(Error::Eof(pick("number",
+        "число")))
 }
 
 /// Triples (or pairs) of numbers; padding is 0xFF.
@@ -93,18 +96,18 @@ impl Hkx {
         }
         let n = u32_at(b, 20)? as usize;
         if n > 16 {
-            return Err(Error::Eof("разделы"));
+            return Err(Error::Eof(pick("sections", "разделы")));
         }
         let mut sections = Vec::with_capacity(n);
         for i in 0..n {
-            let h = b.get(64 + 48 * i..112 + 48 * i).ok_or(Error::Eof("заголовок раздела"))?;
+            let h = b.get(64 + 48 * i..112 + 48 * i).ok_or(Error::Eof(pick("section header", "заголовок раздела")))?;
             let start = u32_at(h, 20)? as usize;
             let mut off = [0usize; 6];
             for (k, o) in off.iter_mut().enumerate() {
                 *o = u32_at(h, 24 + 4 * k)? as usize;
             }
-            let body = b.get(start..).ok_or(Error::Eof("раздел"))?;
-            let part = |a: usize, z: usize| body.get(a..z).ok_or(Error::Eof("таблица раздела"));
+            let body = b.get(start..).ok_or(Error::Eof(pick("section", "раздел")))?;
+            let part = |a: usize, z: usize| body.get(a..z).ok_or(Error::Eof(pick("section table", "таблица раздела")));
             sections.push(Section {
                 tag: h[..20].try_into().unwrap(),
                 data: part(0, off[0])?.to_vec(),
@@ -185,8 +188,8 @@ impl<'a> View<'a> {
     }
 
     pub fn bytes(&self, off: usize, n: usize) -> Result<&'a [u8]> {
-        let a = self.at.checked_add(off).ok_or(Error::Eof("место"))?;
-        self.data().get(a..a.checked_add(n).ok_or(Error::Eof("место"))?).ok_or(Error::Eof("объект"))
+        let a = self.at.checked_add(off).ok_or(Error::Eof(pick("place", "место")))?;
+        self.data().get(a..a.checked_add(n).ok_or(Error::Eof(pick("place", "место")))?).ok_or(Error::Eof(pick("object", "объект")))
     }
 
     pub fn u16(&self, off: usize) -> Result<u16> {
@@ -219,7 +222,7 @@ impl<'a> View<'a> {
 
     pub fn text(&self, off: usize) -> Result<String> {
         let Some(p) = self.ptr(off) else { return Ok(String::new()) };
-        let d = p.data().get(p.at..).ok_or(Error::Eof("строка"))?;
+        let d = p.data().get(p.at..).ok_or(Error::Eof(pick("string", "строка")))?;
         Ok(String::from_utf8_lossy(&d[..d.iter().position(|b| *b == 0).unwrap_or(d.len())]).into_owned())
     }
 
@@ -230,7 +233,7 @@ impl<'a> View<'a> {
             None => Ok((*self, 0)),
             Some(p) => {
                 // A broken element count must not take up memory.
-                p.bytes(0, n.checked_mul(size).ok_or(Error::Eof("массив"))?)?;
+                p.bytes(0, n.checked_mul(size).ok_or(Error::Eof(pick("array", "массив")))?)?;
                 Ok((p, n))
             }
         }

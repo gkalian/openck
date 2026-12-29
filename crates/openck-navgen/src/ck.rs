@@ -6,6 +6,7 @@
 //! The rules are in docs/formats/navmesh.md#по-коду-ck; the implementation is our own (ADR-0014).
 
 use glam::{U16Vec3, Vec3};
+use openck_lang::pick;
 use rerecast::{
     Aabb3d, AreaType, BuildContoursFlags, CompactHeightfield, Contour, Heightfield,
     HeightfieldBuilder, RegionId, RegionVertexId, TriMesh,
@@ -113,7 +114,7 @@ impl Settings {
         if ok {
             Ok(())
         } else {
-            Err(Error::Params("параметры Recast вне пределов"))
+            Err(Error::Params(pick("the Recast parameters are out of bounds", "параметры Recast вне пределов")))
         }
     }
 }
@@ -522,7 +523,7 @@ impl<'a> Regions<'a> {
                 id = id
                     .checked_add(1)
                     .filter(|x| *x < BORDER)
-                    .ok_or_else(|| Error::Recast("областей больше 32 767".into()))?;
+                    .ok_or_else(|| Error::Recast(pick("more than 32,767 areas", "областей больше 32 767").into()))?;
             }
         }
         Ok(id)

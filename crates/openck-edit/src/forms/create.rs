@@ -5,6 +5,7 @@ use openck_esp::{
     CellPlace, Field, FormId, GroupType, Plugin, REF_TYPES, Record, RecordFlags, RecordHeader, RefGroup, Sig,
 };
 use openck_history::History;
+use openck_lang::pick;
 use openck_model::{Context, Item, RawReason, encode_value, zero_value};
 use openck_plugins::{GlobalId, PluginSet};
 
@@ -226,7 +227,7 @@ pub fn create(
         }
         rec.set_fields(f);
     }
-    step(plugin, h, "Новая форма", |plugin, h| {
+    step(plugin, h, pick("New Form", "Новая форма"), |plugin, h| {
         insert(plugin, h, rec, place)?;
         if let Place::Topic(t, _) = place {
             link_info(plugin, h, t, id)?;
@@ -381,7 +382,7 @@ pub fn duplicate(
         f[i].data = vec![0; f[i].data.len()].into();
         rec.set_fields(f);
     }
-    step(plugin, h, "Дубль формы", |plugin, h| insert(plugin, h, rec, place))?;
+    step(plugin, h, pick("Duplicate Form", "Дубль формы"), |plugin, h| insert(plugin, h, rec, place))?;
     Ok(id)
 }
 
@@ -433,7 +434,7 @@ pub fn duplicate_topic(
         let name = (!name.is_empty()).then(|| unique_edid(names, plugin, &name));
         copies.push(renamed(plugin, i, *n, name.as_deref(), &map)?);
     }
-    step(plugin, h, "Дубль темы", |plugin, h| {
+    step(plugin, h, pick("Duplicate Topic", "Дубль темы"), |plugin, h| {
         insert(plugin, h, copy, Place::Top)?;
         for c in copies {
             insert(plugin, h, c, Place::Topic(new, None))?;

@@ -3,6 +3,7 @@
 use crate::psc::ast::*;
 use crate::psc::lexer::{Tok, Token, lex};
 use crate::psc::{Error, Kind};
+use openck_lang::{pick, tr};
 
 /// Words that are never names.
 const KEYWORDS: [&str; 40] = [
@@ -90,11 +91,12 @@ impl Parser<'_> {
 
     fn fail<T>(&mut self, what: &str) -> Res<T> {
         let got = match self.tok() {
-            Tok::Newline => "конец строки".into(),
-            Tok::End => "конец файла".into(),
+            Tok::Newline => pick("the end of the line", "конец строки").into(),
+            Tok::End => pick("the end of the file", "конец файла").into(),
             _ => format!("«{}»", String::from_utf8_lossy(self.text(self.span()))),
         };
-        let e = Error::new(Kind::Syntax, self.span(), &format!("ждали {what}, а здесь {got}"));
+        let e = Error::new(Kind::Syntax, self.span(), &tr!("expected {what}, found {got}",
+            "ждали {what}, а здесь {got}"));
         self.errors.push(e);
         Err(Fail)
     }
@@ -124,13 +126,13 @@ impl Parser<'_> {
                 Ok(())
             }
             Tok::End => Ok(()),
-            _ => self.fail("конец строки"),
+            _ => self.fail(pick("the end of the line", "конец строки")),
         }
     }
 
     fn any_name(&mut self) -> Res<Name> {
         if self.tok() != Tok::Ident {
-            return self.fail("имя");
+            return self.fail(pick("a name", "имя"));
         }
         let span = self.next().span;
         Ok(Name { text: String::from_utf8_lossy(self.text(span)).into_owned(), span })
@@ -138,7 +140,7 @@ impl Parser<'_> {
 
     fn name(&mut self) -> Res<Name> {
         if KEYWORDS.contains(&&*self.word(0)) {
-            return self.fail("имя");
+            return self.fail(pick("a name", "имя"));
         }
         self.any_name()
     }
@@ -261,7 +263,8 @@ impl Parser<'_> {
                         let value = if self.eat_op("=") { Some(self.expr()?) } else { None };
                         let flags = self.flags();
                         if let Some(f) = flags.iter().find(|f| KEYWORDS.contains(&&*f.key())) {
-                            self.errors.push(Error::new(Kind::Syntax, f.span, "у переменной этого слова не бывает"));
+                            self.errors.push(Error::new(Kind::Syntax, f.span, pick("a variable cannot have this word",
+                                "у переменной этого слова не бывает")));
                         }
                         s.variables.push(Variable { ty, name, value, flags });
                         self.end_line()
@@ -297,7 +300,8 @@ impl Parser<'_> {
                     self.next();
                 }
                 _ => {
-                    let r = self.type_name().and_then(|t| if self.is("function") { self.function(Some(t)) } else { self.fail("функцию") });
+                    let r = self.type_name().and_then(|t| if self.is("function") { self.function(Some(t)) } else { self.fail(pick("a function",
+                        "функцию")) });
                     match r {
                         Ok(f) => self.state_function(&mut st, f),
                         Err(_) => self.skip_line(),
@@ -309,7 +313,8 @@ impl Parser<'_> {
 
     fn state_function(&mut self, st: &mut State, f: Function) {
         if f.global {
-            self.errors.push(Error::new(Kind::Syntax, f.name.span, "функция состояния не бывает Global"));
+            self.errors.push(Error::new(Kind::Syntax, f.name.span, pick("a function of a state cannot be Global",
+                "функция состояния не бывает Global")));
         }
         st.functions.push(f);
     }
@@ -321,7 +326,8 @@ impl Parser<'_> {
         for f in self.flags() {
             match &*f.key() {
                 "auto" | "autoreadonly" if p.auto != Auto::No || !p.flags.is_empty() => {
-                    self.errors.push(Error::new(Kind::Syntax, f.span, "Auto пишут один раз и до флагов"));
+                    self.errors.push(Error::new(Kind::Syntax, f.span, pick("Auto is written once and before the flags",
+                        "Auto пишут один раз и до флагов")));
                 }
                 "auto" => p.auto = Auto::Auto,
                 "autoreadonly" => p.auto = Auto::ReadOnly,
@@ -329,7 +335,8 @@ impl Parser<'_> {
             }
         }
         if p.auto == Auto::ReadOnly && p.value.is_none() {
-            self.errors.push(Error::new(Kind::Syntax, p.name.span, "у свойства AutoReadOnly должно быть значение"));
+            self.errors.push(Error::new(Kind::Syntax, p.name.span, pick("an AutoReadOnly property must have a value",
+                "у свойства AutoReadOnly должно быть значение")));
         }
         p.doc = self.doc();
         if p.doc.is_none() {
@@ -355,10 +362,12 @@ impl Parser<'_> {
                 continue;
             }
             let ty = if self.is("function") { Ok(None) } else { self.type_name().map(Some) };
-            match ty.and_then(|t| if self.is("function") { self.function(t) } else { self.fail("Get, Set или EndProperty") }) {
+            match ty.and_then(|t| if self.is("function") { self.function(t) } else { self.fail(pick("Get, Set or EndProperty",
+                "Get, Set или EndProperty")) }) {
                 Ok(f) if f.name.key() == "get" => p.get = Some(f),
                 Ok(f) if f.name.key() == "set" => p.set = Some(f),
-                Ok(f) => self.errors.push(Error::new(Kind::Syntax, f.name.span, "в свойстве бывают только Get и Set")),
+                Ok(f) => self.errors.push(Error::new(Kind::Syntax, f.name.span, pick("a property has only Get and Set",
+                    "в свойстве бывают только Get и Set"))),
                 Err(_) => self.skip_line(),
             }
         }
@@ -388,16 +397,18 @@ impl Parser<'_> {
                 break;
             }
             if self.op(")") {
-                return self.fail("аргумент после запятой");
+                return self.fail(pick("an argument after the comma", "аргумент после запятой"));
             }
         }
         self.want_op(")")?;
         for x in self.flags() {
             match &*x.key() {
-                "global" if event => self.errors.push(Error::new(Kind::Syntax, x.span, "событие не бывает Global")),
+                "global" if event => self.errors.push(Error::new(Kind::Syntax, x.span, pick("an event cannot be Global",
+                    "событие не бывает Global"))),
                 "global" if !f.global => f.global = true,
                 "native" if !f.native => f.native = true,
-                "global" | "native" => self.errors.push(Error::new(Kind::Syntax, x.span, "флаг уже есть")),
+                "global" | "native" => self.errors.push(Error::new(Kind::Syntax, x.span, pick("the flag is already there",
+                    "флаг уже есть"))),
                 _ => f.flags.push(x),
             }
         }
@@ -435,7 +446,7 @@ impl Parser<'_> {
                 break;
             }
             if self.depth > MAX_DEPTH {
-                let _ = self.fail::<()>("меньшую вложенность");
+                let _ = self.fail::<()>(pick("less nesting", "меньшую вложенность"));
                 self.i = self.t.len() - 1;
                 break;
             }
@@ -517,8 +528,10 @@ impl Parser<'_> {
                     Tok::Op(o) if ops.contains(&o) => {
                         self.next();
                         let bad = match &e.kind {
-                            ExprKind::Member(_, n) if n.key() == "length" => Some("длину массива не меняют"),
-                            ExprKind::Index(..) if o != "=" => Some("с элементом массива — только «=»"),
+                            ExprKind::Member(_, n) if n.key() == "length" => Some(pick("the length of an array cannot be changed",
+                                "длину массива не меняют")),
+                            ExprKind::Index(..) if o != "=" => Some(pick("an element of an array takes only '='",
+                                "с элементом массива — только «=»")),
                             _ => None,
                         };
                         if let Some(t) = bad {
@@ -575,7 +588,7 @@ impl Parser<'_> {
                 Tok::Op(o) if LEVELS[level].contains(&o) => {
                     n += 1;
                     if n > 4 * MAX_DEPTH {
-                        return self.fail("выражение короче");
+                        return self.fail(pick("a shorter expression", "выражение короче"));
                     }
                     let at = self.next().span;
                     let b = self.binary(level + 1)?;
@@ -603,7 +616,7 @@ impl Parser<'_> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             self.depth -= 1;
-            return self.fail("меньшую вложенность");
+            return self.fail(pick("less nesting", "меньшую вложенность"));
         }
         Ok(())
     }
@@ -625,7 +638,7 @@ impl Parser<'_> {
         loop {
             n += 1;
             if n > 4 * MAX_DEPTH {
-                return self.fail("выражение короче");
+                return self.fail(pick("a shorter expression", "выражение короче"));
             }
             if self.eat_op(".") {
                 let name = if self.is("length") { self.any_name()? } else { self.name()? };
@@ -676,7 +689,7 @@ impl Parser<'_> {
                 break;
             }
             if self.op(")") {
-                return self.fail("аргумент после запятой");
+                return self.fail(pick("an argument after the comma", "аргумент после запятой"));
             }
         }
         self.want_op(")")?;
@@ -749,7 +762,7 @@ impl Parser<'_> {
                     Ok(simple(ExprKind::Ident(n)))
                 }
             },
-            _ => self.fail("выражение"),
+            _ => self.fail(pick("an expression", "выражение")),
         }
     }
 }

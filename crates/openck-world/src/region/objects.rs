@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use openck_esp::{Field, FormId, Plugin, Record, RecordHeader, RefGroup, Sig};
 use openck_history::History;
 use crate::land::Land;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 use crate::edit::{CellCopies, StringLookup, apply_cell, plan_cell, visible_version};
 use crate::transform::Transform;
@@ -141,15 +142,15 @@ impl Object {
     fn check(&self, i: usize) -> Result<()> {
         let numbers = [self.density, self.height[0], self.height[1], self.sink[0], self.sink[1], self.size];
         let bad = if numbers.iter().any(|v| !v.is_finite()) {
-            "не число"
+            pick("not a number", "не число")
         } else if !(0.0..=100.0).contains(&self.density) {
-            "плотность не 0…100 %"
+            pick("the density is not 0…100 %", "плотность не 0…100 %")
         } else if self.slope[0] > self.slope[1] || self.height[0] > self.height[1] {
-            "наименьшее больше наибольшего"
+            pick("the smallest is larger than the largest", "наименьшее больше наибольшего")
         } else if !(0.0..1.0).contains(&self.size) {
-            "разброс размера не 0…1"
+            pick("the variation of the size is not 0…1", "разброс размера не 0…1")
         } else if self.parent != NO_PARENT && usize::from(self.parent) >= i {
-            "родитель должен стоять раньше"
+            pick("a parent must stand before its children", "родитель должен стоять раньше")
         } else {
             return Ok(());
         };
@@ -662,7 +663,7 @@ pub fn scatter_within(set: &PluginSet, world: &World, p: usize, region: &Region,
     rows.iter().enumerate().try_for_each(|(i, o)| o.check(i))?;
     let Some(space) = region.world.filter(|w| *w != 0).map(|w| set.to_global(p, FormId(w))) else { return Err(Error::NoWorld) };
     if avoid.roads.is_some_and(|r| !(0.0..=CELL_SIZE).contains(&r)) {
-        return Err(Error::Object(0, "расстояние до дорог не 0…4096"));
+        return Err(Error::Object(0, pick("the distance to roads is not 0…4096", "расстояние до дорог не 0…4096")));
     }
     let mut cells: Vec<(i32, i32)> = world
         .cells
@@ -761,7 +762,7 @@ pub fn plan(set: &PluginSet, world: &World, p: usize, rows: &[Object], placed: &
 /// Put it in one history step: undo removes everything placed at once.
 pub fn apply(history: &mut History, plugin: &mut Plugin, edit: Edit) -> Result<()> {
     let own = !history.is_open();
-    history.begin("Расстановка объектов региона");
+    history.begin(pick("Place Region Objects", "Расстановка объектов региона"));
     let go = |history: &mut History, plugin: &mut Plugin| -> Result<()> {
         for c in edit.copies {
             apply_cell(history, plugin, c)?;

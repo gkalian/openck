@@ -1,5 +1,6 @@
 //! The light of a placed lamp: what is added to that of its base (docs/ck/render-window.md#лампа).
 
+use openck_lang::pick;
 use openck_plugins::GlobalId;
 
 use crate::folders::{find, u32_at};
@@ -29,7 +30,7 @@ impl Session {
     /// except the bias. Those that are not lamps stay as they are.
     pub fn scale_lamps(&mut self, refs: &[GlobalId], part: LampPart, k: f32) -> Result<bool> {
         if !k.is_finite() || k <= 0.0 {
-            return other("множитель света должен быть больше нуля");
+            return other(pick("the light multiplier must be above zero", "множитель света должен быть больше нуля"));
         }
         self.build_world()?;
         let mut lamps = Vec::new();
@@ -50,7 +51,7 @@ impl Session {
             return Ok(false);
         }
         let ids: Vec<GlobalId> = lamps.iter().map(|l| l.0).collect();
-        self.placing("Свет лампы", |s| {
+        self.placing(pick("Lamp Light", "Свет лампы"), |s| {
             s.edit_fields(&ids, |_, g, fields| {
                 let own = lamps.iter().find(|l| l.0 == g).map_or(0.0, |l| l.1);
                 if part == LampPart::Radius {

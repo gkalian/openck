@@ -5,6 +5,7 @@
 //! repacking an archive without changes gives exactly the original file (same principle as for plugins, ADR-0006).
 //! New files ([`Payload::Data`]) are compressed with liblz4 HC level 9, as Bethesda does ([`lz4`]).
 
+use openck_lang::pick;
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -301,7 +302,8 @@ impl<'a> ArchiveBuilder<'a> {
                         let b = read()?;
                         if b.len() != *len as usize {
                             return Err(Error::Corrupt(
-                                "Payload::Stored вернул не столько байт, сколько заявлено",
+                                pick("Payload::Stored returned a different number of bytes than declared",
+                                    "Payload::Stored вернул не столько байт, сколько заявлено"),
                             ));
                         }
                         out.write_all(&b)?;

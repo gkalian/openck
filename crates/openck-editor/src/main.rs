@@ -103,6 +103,8 @@ mod world_tools;
 use eframe::egui;
 
 fn main() {
+    let st = settings::Settings::load();
+    i18n::set_ru(st.ru);
     let args = match app::Args::parse(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
@@ -112,7 +114,6 @@ fn main() {
     };
     crash::install(args.screenshot.is_some());
     crash::crumb("start");
-    let st = settings::Settings::load();
     i18n::set_ru(args.lang.unwrap_or(st.ru));
     egui::widgets::color_picker::set_translator(i18n::color_tr);
     let opts = eframe::NativeOptions {

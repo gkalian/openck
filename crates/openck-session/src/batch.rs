@@ -3,6 +3,7 @@
 
 use openck_edit::forms::{Names, check_edid, unique_edid};
 use openck_esp::Sig;
+use openck_lang::{pick, tr};
 use openck_model::defs::{MemberDef, RecordDef};
 use openck_model::{Addable, Item, Path, encode_value, sub_def};
 use openck_papyrus::pex::Library;
@@ -135,7 +136,7 @@ pub(crate) fn list(def: &'static RecordDef, sig: &[u8; 4]) -> Option<Path> {
 }
 
 fn unfit(form: &Form, sig: &[u8; 4]) -> Error {
-    Error::Other(format!("у {} нет поля {}", form.sig, Sig(*sig)))
+    Error::Other(tr!("{} has no field {}", "у {} нет поля {}", form.sig, Sig(*sig)))
 }
 
 /// The bytes of the subrecord at `path` (FormIDs global, as in the form).
@@ -148,7 +149,8 @@ pub(crate) fn bytes_at(form: &Form, path: &[u16]) -> Result<Option<Vec<u8>>> {
             Ok(Some(out))
         }
         // Its FormIDs were not mapped: such bytes cannot be edited.
-        Some(_) => other("подзапись записи не разбирается по схеме"),
+        Some(_) => other(pick("a subrecord of the record is not decoded by the schema",
+            "подзапись записи не разбирается по схеме")),
         None => Ok(None),
     }
 }
@@ -225,24 +227,29 @@ impl Session {
         let kind = action.target();
         let target = target.filter(|_| kind != Target::Unused);
         if kind == Target::Required && target.is_none() {
-            return other("действию нужна целевая ссылка");
+            return other(pick("the action needs a target reference", "действию нужна целевая ссылка"));
         }
         if let Some(t) = target {
             if !self.world.as_ref().unwrap().refs.get(&t).is_some_and(|r| !r.deleted) {
-                return other(format!("ссылки {t} нет ни в одной ячейке"));
+                return other(tr!("reference {t} is not in any cell", "ссылки {t} нет ни в одной ячейке"));
             }
             if self.base_version(t).is_none() {
-                return other(format!("ссылка {t} есть только в плагинах после активного"));
+                return other(tr!("reference {t} is only in the plugins after the active one",
+                    "ссылка {t} есть только в плагинах после активного"));
             }
         }
         match action {
             BatchAction::ReflectedBy if !target.is_some_and(|t| self.is_water(t)) => {
-                return other("отражать может только активатор с типом воды");
+                return other(pick("only an activator with a water type can reflect",
+                    "отражать может только активатор с типом воды"));
             }
-            BatchAction::AttachScript(name) if name.trim().is_empty() => return other("не указан скрипт"),
-            BatchAction::ReplaceEditorIds { find, .. } if find.is_empty() => return other("не указано, что искать"),
+            BatchAction::AttachScript(name) if name.trim().is_empty() => return other(pick("no script is given",
+                "не указан скрипт")),
+            BatchAction::ReplaceEditorIds { find, .. } if find.is_empty() => return other(pick("nothing to search for is given",
+                "не указано, что искать")),
             BatchAction::ActivateRef { min, max, .. } if !(min.is_finite() && max.is_finite() && *min >= 0.0) => {
-                return other("задержка должна быть неотрицательным числом");
+                return other(pick("the delay must be a number, zero or larger",
+                    "задержка должна быть неотрицательным числом"));
             }
             _ => {}
         }
@@ -260,7 +267,7 @@ impl Session {
                 order.push(g);
             }
         }
-        self.placing("Пакетное действие над ссылками", |s| {
+        self.placing(pick("Batch Action on References", "Пакетное действие над ссылками"), |s| {
             let mut report = BatchReport::default();
             if let BatchAction::Align { position, rotation } = *action {
                 s.align(&order, target.unwrap(), position, rotation, &mut report)?;
@@ -335,21 +342,24 @@ impl Session {
         let skip = |s: &str| Some(s.to_string());
         match self.world.as_ref().unwrap().refs.get(&g) {
             Some(r) if !r.deleted => {}
-            _ => return skip("ссылки нет ни в одной ячейке"),
+            _ => return skip(pick("the reference is not in any cell", "ссылки нет ни в одной ячейке")),
         }
         if self.base_version(g).is_none() {
-            return skip("есть только в плагинах после активного");
+            return skip(pick("it is only in the plugins after the active one", "есть только в плагинах после активного"));
         }
-        let Some(base) = self.base_sig(g) else { return skip("нет базового объекта") };
+        let Some(base) = self.base_sig(g) else { return skip(pick("no base object", "нет базового объекта")) };
         let actor = &base.0 == b"NPC_";
         match action {
-            ReflectedBy | AutoWater(_) if actor => skip("не для актёров"),
-            Owner { .. } if actor || &base.0 == b"STAT" => skip("у актёров и статики нет владельца"),
-            PersistLocation(_) if !actor => skip("только для актёров"),
-            LeveledItemBase(_) if Some(base) != lead => skip("тип базового объекта не как у первой ссылки"),
-            LightingTemplate(_) if self.base_of(g) != Some(ROOM_MARKER) => skip("только для маркера комнаты"),
+            ReflectedBy | AutoWater(_) if actor => skip(pick("not for actors", "не для актёров")),
+            Owner { .. } if actor || &base.0 == b"STAT" => skip(pick("actors and statics have no owner",
+                "у актёров и статики нет владельца")),
+            PersistLocation(_) if !actor => skip(pick("only for actors", "только для актёров")),
+            LeveledItemBase(_) if Some(base) != lead => skip(pick("the type of the base object is not that of the first reference",
+                "тип базового объекта не как у первой ссылки")),
+            LightingTemplate(_) if self.base_of(g) != Some(ROOM_MARKER) => skip(pick("only for a room marker",
+                "только для маркера комнаты")),
             AttachRef if !matches!(&base.0, b"ACTI" | b"CONT" | b"DOOR" | b"STAT" | b"MSTT" | b"TREE" | b"FLOR") => {
-                skip("такой объект не прикрепить")
+                skip(pick("such an object cannot be attached", "такой объект не прикрепить"))
             }
             _ => None,
         }
@@ -485,9 +495,10 @@ impl Session {
                 check_edid(&new)?;
                 let plugin = &self.set.plugins[self.active].plugin;
                 if !new.eq_ignore_ascii_case(&old) && names.is_some_and(|n| unique_edid(n, plugin, &new) != new) {
-                    return other(format!("Editor ID {new} уже занят"));
+                    return other(tr!("Editor ID {new} is already taken", "Editor ID {new} уже занят"));
                 }
-                let mut data = self.encoding.encode(&new).map_err(|c| Error::Other(format!("{new}: буквы «{c}» нет в кодировке")))?;
+                let mut data = self.encoding.encode(&new).map_err(|c| Error::Other(tr!("{new}: the encoding has no letter '{c}'",
+                    "{new}: буквы «{c}» нет в кодировке")))?;
                 data.push(0);
                 set(form, b"EDID", Some(&data))
             }

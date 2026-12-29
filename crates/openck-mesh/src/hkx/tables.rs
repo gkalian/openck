@@ -2,6 +2,7 @@
 //! events and movement, and the clips of attacks by what is in the hands (docs/formats/hkx.md#таблицы-клипов).
 
 use crate::hkx::{Error, Result};
+use openck_lang::pick;
 
 pub const CLIPS: &str = "meshes/animationdatasinglefile.txt";
 pub const SETS: &str = "meshes/animationsetdatasinglefile.txt";
@@ -101,11 +102,12 @@ struct Lines<'a>(std::str::Lines<'a>);
 
 impl<'a> Lines<'a> {
     fn text(&mut self) -> Result<&'a str> {
-        self.0.next().ok_or(Error::Animation("таблица клипов обрывается"))
+        self.0.next().ok_or(Error::Animation(pick("the clip table is cut off", "таблица клипов обрывается")))
     }
 
     fn number<T: std::str::FromStr>(&mut self) -> Result<T> {
-        self.text()?.trim().parse().map_err(|_| Error::Animation("в таблице клипов нет числа"))
+        self.text()?.trim().parse().map_err(|_| Error::Animation(pick("a number is missing in the clip table",
+            "в таблице клипов нет числа")))
     }
 
     /// As many lines as the first one says.
@@ -150,7 +152,8 @@ fn movements(block: &[&str]) -> Result<Vec<Movement>> {
     let mut l = Lines(text.lines());
     let mut out = Vec::new();
     while let Some(id) = l.0.next().filter(|n| !n.is_empty()) {
-        let id = id.trim().parse().map_err(|_| Error::Animation("в таблице клипов нет числа"))?;
+        let id = id.trim().parse().map_err(|_| Error::Animation(pick("a number is missing in the clip table",
+            "в таблице клипов нет числа")))?;
         let duration = l.number()?;
         let numbers = |s: &str| s.split_whitespace().filter_map(number).collect::<Vec<f32>>();
         let places = l.list()?.into_iter().map(numbers).filter(|n| n.len() == 4).map(|n| (n[0], [n[1], n[2], n[3]])).collect();
@@ -185,7 +188,7 @@ pub fn sets_of(text: &str, name: &str) -> Result<Vec<EquipSet>> {
         let mut out = Vec::new();
         for file in l.list()? {
             if l.text()?.trim() != "V3" {
-                return Err(Error::Animation("неизвестная версия набора клипов"));
+                return Err(Error::Animation(pick("unknown version of the clip set", "неизвестная версия набора клипов")));
             }
             // Events that take the things out, and what variables have to be.
             l.list()?;

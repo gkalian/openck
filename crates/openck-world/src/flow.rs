@@ -5,6 +5,7 @@
 //! picture's own axes), blue is the scale of the waves, alpha the speed. Which way green goes is checked on the rivers of
 //! the game: they run to the cells with lower water.
 
+use openck_lang::tr;
 use openck_mesh::dds::Dds;
 use openck_plugins::GlobalId;
 
@@ -21,7 +22,7 @@ const DDS_HEADER: usize = 128;
 pub enum Error {
     #[error(transparent)]
     Dds(#[from] openck_mesh::dds::Error),
-    #[error("карта течения {0} × {1}, а нужна 64 × 64")]
+    #[error("{}", tr!("the flow map is {_0} × {_1}, but 64 × 64 is needed", "карта течения {_0} × {_1}, а нужна 64 × 64"))]
     Size(u32, u32),
 }
 

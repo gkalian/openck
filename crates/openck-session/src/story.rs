@@ -3,6 +3,7 @@
 use openck_dialogue::quest::story::StoryManager;
 use openck_edit::forms::{Names, Place, create};
 use openck_esp::Sig;
+use openck_lang::{pick, tr};
 use openck_model::defs::{IntFormat, MemberDef, ValueDef};
 use openck_plugins::GlobalId;
 
@@ -56,14 +57,14 @@ impl Session {
                 return Ok(());
             }
         }
-        other("порядок узлов не сошёлся")
+        other(pick("the order of the nodes did not match", "порядок узлов не сошёлся"))
     }
 
     fn story_children(&self, parent: GlobalId) -> Result<Vec<GlobalId>> {
         match self.story()?.nodes.get(&parent) {
             Some(n) if n.sig.0 != *b"SMQN" => Ok(n.children.clone()),
-            Some(_) => other("у узла квестов не бывает вложенных узлов"),
-            None => other(format!("узла {parent} нет")),
+            Some(_) => other(pick("a quest node has no nested nodes", "у узла квестов не бывает вложенных узлов")),
+            None => other(tr!("no node {parent}", "узла {parent} нет")),
         }
     }
 
@@ -71,7 +72,7 @@ impl Session {
     pub fn story_add(&mut self, parent: GlobalId, sig: &[u8; 4], edid: &str, event: Option<[u8; 4]>) -> Result<GlobalId> {
         openck_edit::forms::check_edid(edid)?;
         let was = self.story_children(parent)?;
-        self.placing(&format!("Новый узел {edid}"), |s| {
+        self.placing(&tr!("New Node {edid}", "Новый узел {edid}"), |s| {
             let p = s.active;
             let names = Names::build(&s.set, p);
             let id = create(&names, &mut s.set.plugins[p].plugin, &mut s.history, Sig(*sig), edid, Place::Top);
@@ -99,15 +100,16 @@ impl Session {
         let mut up = Some(parent);
         for _ in 0..=sm.nodes.len() {
             if up == Some(node) {
-                return other("узел не может лежать сам в себе");
+                return other(pick("a node cannot lie inside itself", "узел не может лежать сам в себе"));
             }
             up = up.and_then(|g| sm.nodes.get(&g)?.parent);
         }
         let was = self.story_children(parent)?;
         let mut want: Vec<GlobalId> = was.iter().copied().filter(|g| *g != node).collect();
         want.insert(at.min(want.len()), node);
-        let Some(old) = sm.nodes.get(&node).map(|n| n.parent) else { return other(format!("узла {node} нет")) };
-        self.placing("Перенос узла", |s| {
+        let Some(old) = sm.nodes.get(&node).map(|n| n.parent) else { return other(tr!("no node {node}",
+            "узла {node} нет")) };
+        self.placing(pick("Move Node", "Перенос узла"), |s| {
             s.story_order(parent, &was, &want)?;
             if let Some(o) = old.filter(|o| *o != parent) {
                 // The one after it hangs on the node before now.
@@ -129,10 +131,11 @@ impl Session {
             k += 1;
         }
         if let Some(g) = all.iter().find(|g| self.set.chain(**g) != [self.active]) {
-            return other(format!("{} лежит в мастере: его узлы не удаляются", self.describe(*g)));
+            return other(tr!("{} is in a master: its nodes cannot be deleted",
+                "{} лежит в мастере: его узлы не удаляются", self.describe(*g)));
         }
         let parent = sm.nodes.get(&node).and_then(|n| n.parent);
-        self.placing("Удаление узла", |s| {
+        self.placing(pick("Delete Node", "Удаление узла"), |s| {
             if let Some(o) = parent.and_then(|o| Some((o, sm.nodes.get(&o)?))) {
                 let want: Vec<GlobalId> = o.1.children.iter().copied().filter(|g| *g != node).collect();
                 // While the node is still there: the others only step over it.

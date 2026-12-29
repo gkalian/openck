@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 glam.workspace = true
+openck-lang.workspace = true
 openck-world.workspace = true
 openck-esp.workspace = true
 openck-plugins.workspace = true

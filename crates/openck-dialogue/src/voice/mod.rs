@@ -12,6 +12,8 @@ pub mod tools;
 #[cfg(test)]
 mod tests;
 
+use openck_lang::tr;
+
 pub use fuz::{Audio, FUZE, Fuz, RiffKind};
 pub use path::{EXTENSIONS, VOICE_DIR, VoicePath, file_stem, stem_prefix, voice_path};
 pub use report::{Line, Missing, Report};
@@ -20,10 +22,10 @@ pub use speakers::{Candidate, InfoVoices, Speakers, VOICE_ALLOW_DEFAULT, VoiceTy
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("не FUZ: нет сигнатуры FUZE")]
+    #[error("{}", tr!("not a FUZ: no FUZE signature", "не FUZ: нет сигнатуры FUZE"))]
     NotFuz,
-    #[error("не RIFF WAVE/XWMA")]
+    #[error("{}", tr!("not a RIFF WAVE/XWMA", "не RIFF WAVE/XWMA"))]
     NotRiff,
-    #[error("данные кончились: {0}")]
+    #[error("{}", tr!("the data ended: {_0}", "данные кончились: {_0}"))]
     Eof(&'static str),
 }

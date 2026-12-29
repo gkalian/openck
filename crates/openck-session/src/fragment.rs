@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use openck_esp::{FormId, Sig};
+use openck_lang::{pick, tr};
 use openck_model::defs::MemberDef;
 use openck_model::{Path, Value as Field, member_at};
 use openck_papyrus::fragments::{AliasProperty, Autocast, Slot, Source, bind, script_name_n, unbind};
@@ -113,7 +114,8 @@ impl Session {
         let mut src = match &at {
             Some(p) => read(p)?,
             None if named.is_some() && v.fragments.as_ref().is_some_and(|f| !f.functions().is_empty()) => {
-                return other(format!("нет исходника {script}.psc: остальные фрагменты пропали бы"));
+                return other(tr!("no source {script}.psc: the other fragments would be lost",
+                    "нет исходника {script}.psc: остальные фрагменты пропали бы"));
             }
             None => Source::new(kind, &script),
         };
@@ -121,11 +123,13 @@ impl Session {
         for l in code.replace("\r\n", "\n").split('\n') {
             // These would end the fragment before its time.
             if l.trim_start().get(..5).is_some_and(|x| x.eq_ignore_ascii_case(";END ")) {
-                return other(format!("строка «{l}» — служебная, в коде её быть не может"));
+                return other(tr!("the line '{l}' is a service one and cannot be in the code",
+                    "строка «{l}» — служебная, в коде её быть не может"));
             }
             match self.encoding.encode(l) {
                 Ok(b) => lines.push(b.iter().map(|&c| c as char).collect::<String>()),
-                Err(c) => return other(format!("в кодовой странице нет знака «{c}»")),
+                Err(c) => return other(tr!("the code page has no character '{c}'",
+                    "в кодовой странице нет знака «{c}»")),
             }
         }
         let cast = (!cast.is_empty()).then(|| Autocast::quest(cast));
@@ -158,17 +162,20 @@ impl Session {
     /// name; the script is to be compiled.
     pub fn rename_fragments(&self, form: &mut Form, name: &str) -> Result<String> {
         let mut v = form.vmad()?;
-        let Some(old) = v.fragments.as_ref().map(|f| show(f.file())).filter(|f| !f.is_empty()) else { return other("у формы нет скрипта фрагментов") };
+        let Some(old) = v.fragments.as_ref().map(|f| show(f.file())).filter(|f| !f.is_empty()) else { return other(pick("the form has no fragment script",
+            "у формы нет скрипта фрагментов")) };
         if !crate::papyrus::is_name(name) {
-            return other(format!("«{name}» — не имя скрипта: нужны латинские буквы, цифры и _, первой не цифра"));
+            return other(tr!("'{name}' is not a script name: Latin letters, digits and _ are needed, the first is not a digit",
+                "«{name}» — не имя скрипта: нужны латинские буквы, цифры и _, первой не цифра"));
         }
         if name.eq_ignore_ascii_case(&old) {
             return Ok(old);
         }
         if self.source_of(name).is_some() || self.fs.exists(&format!("scripts\\{name}.pex")) {
-            return other(format!("скрипт {name} уже есть"));
+            return other(tr!("script {name} already exists", "скрипт {name} уже есть"));
         }
-        let Some(at) = self.source_of(&old) else { return other(format!("нет исходника {old}.psc")) };
+        let Some(at) = self.source_of(&old) else { return other(tr!("no source {old}.psc",
+            "нет исходника {old}.psc")) };
         let mut src = read(&at)?;
         src.script = name.into();
         let path = at.with_file_name(format!("{name}.psc"));
@@ -185,7 +192,8 @@ impl Session {
 
     /// Regenerate: the code of the slot goes to a new function; the old one stays in the source, where nothing calls it.
     pub fn renew_fragment(&self, form: &mut Form, slot: Slot) -> Result<String> {
-        let Some(f) = self.fragment(form, slot)?.filter(|f| f.source.is_some()) else { return other("исходника фрагмента нет") };
+        let Some(f) = self.fragment(form, slot)?.filter(|f| f.source.is_some()) else { return other(pick("the fragment has no source",
+            "исходника фрагмента нет")) };
         self.drop_fragment(form, slot)?;
         self.set_fragment(form, slot, &f.code, &f.cast)
     }

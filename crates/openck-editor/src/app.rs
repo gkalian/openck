@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers, RichText};
 use openck_esp::Sig;
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_session::{Active, BatchAction, Export, Form, Kept, OpenOptions, Report, Session};
 
@@ -76,7 +77,28 @@ pub struct Args {
 }
 
 /// Command-line help, shown in a message box (the window has no console).
-pub const USAGE: &str = "openck-editor [ключи]
+const USAGE: &str = "openck-editor [options]
+  --game FOLDER         the game folder (else from OpenCK.ini, OPENCK_SKYRIM_DIR or the registry)
+  --plugins A.esm,B.esp plugins to load (masters are added by themselves)
+  --active NAME         the active plugin, one of the loaded
+  --new NAME            a new active plugin
+  --type SIG            open a type in the Object Window (WEAP)
+  --folder PATH         a model folder of the type in the tree (Architecture\\WhiteRun)
+  --form HEX            open a form by FormID
+  --use-info HEX        the Use Info window of a form
+  --cell HEX            Cell View on a cell or on the cell of a reference
+  --preview HEX[/N]     the model of a form or an actor in the Preview Window, N is the line of the animation list, 0 for none
+  --render HEX          a cell or a reference in the Render Window
+  --camera Y,P,D        the camera of the Render Window: turn and tilt in degrees, distance
+  --hour H              time of day in the Render Window (0–24)
+  --filter TEXT         the filter of the Object Window
+  --lang en|ru          language of the interface
+  --strings LANGUAGE    language of plugin strings (english, russian…)
+  --data                open the Data dialog
+  --tool about|preferences|hotkeys|launch|validate|archive|scripts|compile|clean|esl|find:TEXT|batch:N|land|flow|navmesh|height:WORLD|lod|regions:WORLD/REGION/TAB|dialogue:QUEST/TAB|story:TEXT|form:FORMID/TAB|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:NAME|show:TOGGLE|menu:ITEM|ITEM|do:ITEM  a tool window after loading
+  --screenshot FILE.png a picture of the window after loading, then exit";
+
+const USAGE_RU: &str = "openck-editor [ключи]
   --game ПАПКА          папка игры (иначе из OpenCK.ini, OPENCK_SKYRIM_DIR или реестра)
   --plugins A.esm,B.esp плагины набора (мастера добавляются сами)
   --active ИМЯ          активный плагин из набора
@@ -97,11 +119,15 @@ pub const USAGE: &str = "openck-editor [ключи]
   --tool about|preferences|hotkeys|launch|validate|archive|scripts|compile|clean|esl|find:ТЕКСТ|batch:N|land|flow|navmesh|height:МИР|lod|regions:МИР/РЕГИОН/ВКЛАДКА|dialogue:КВЕСТ/ВКЛАДКА|story:ТЕКСТ|form:FORMID/ВКЛАДКА|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:ИМЯ|show:ПЕРЕКЛЮЧАТЕЛЬ|menu:ПУНКТ|ПУНКТ|do:ПУНКТ  окно инструмента после загрузки
   --screenshot ФАЙЛ.png снимок окна после загрузки и выход";
 
+fn usage() -> &'static str {
+    pick(USAGE, USAGE_RU)
+}
+
 impl Args {
     pub fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         let mut a = Args::default();
         while let Some(k) = it.next() {
-            let mut v = || it.next().ok_or(format!("{k}: нет значения"));
+            let mut v = || it.next().ok_or(tr!("{k}: no value", "{k}: нет значения"));
             match k.as_str() {
                 "--game" => a.game = Some(PathBuf::from(v()?)),
                 "--plugins" => a.plugins = v()?.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
@@ -109,7 +135,8 @@ impl Args {
                 "--new" => a.active = Some(Active::New(v()?)),
                 "--type" => {
                     let t = v()?;
-                    let b: [u8; 4] = t.as_bytes().try_into().map_err(|_| format!("--type {t}: нужно 4 символа"))?;
+                    let b: [u8; 4] = t.as_bytes().try_into().map_err(|_| tr!("--type {t}: 4 characters are needed",
+                        "--type {t}: нужно 4 символа"))?;
                     a.sig = Some(Sig(b));
                 }
                 "--form" => {
@@ -137,7 +164,8 @@ impl Args {
                 "--camera" => {
                     let t = v()?;
                     let n: Vec<f32> = t.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-                    a.camera = Some(n.try_into().map_err(|_| format!("--camera {t}: нужно три числа"))?);
+                    a.camera = Some(n.try_into().map_err(|_| tr!("--camera {t}: three numbers are needed",
+                        "--camera {t}: нужно три числа"))?);
                 }
                 "--hour" => {
                     let t = v()?;
@@ -150,8 +178,8 @@ impl Args {
                 "--data" => a.data = true,
                 "--tool" => a.tool = Some(v()?),
                 "--screenshot" => a.screenshot = Some(PathBuf::from(v()?)),
-                "--help" | "-h" | "/?" => return Err(USAGE.to_string()),
-                _ => return Err(format!("неизвестный ключ {k}\n\n{USAGE}")),
+                "--help" | "-h" | "/?" => return Err(usage().to_string()),
+                _ => return Err(tr!("unknown option {k}\n\n{}", "неизвестный ключ {k}\n\n{}", usage())),
             }
         }
         Ok(a)
@@ -644,7 +672,7 @@ impl App {
             return;
         }
         let made = self.renderer.get_or_insert_with(|| {
-            let gl = frame.gl().ok_or("нет OpenGL")?;
+            let gl = frame.gl().ok_or(pick("no OpenGL", "нет OpenGL"))?;
             Renderer::new(gl.clone())
         });
         if let Ok(r) = made {
@@ -1209,7 +1237,7 @@ impl App {
             ("launch", _) => self.ask = Some(Ask::Launch),
             ("regions", world) => self.regions.get_or_insert_with(|| RegionWin::new(world)).open = true,
             ("height", world) => self.height.get_or_insert_with(|| HeightWin::new(world)).open = true,
-            _ => self.ask = Some(Ask::Message(tl("Error").into(), format!("--tool {t}\n\n{USAGE}"))),
+            _ => self.ask = Some(Ask::Message(tl("Error").into(), format!("--tool {t}\n\n{}", usage()))),
         }
     }
 

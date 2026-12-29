@@ -1,6 +1,7 @@
 //! Compilation to PEX. Instruction layout, temporary variables and debug lines are as in PapyrusCompiler without `-op`
 //! (docs/formats/papyrus.md#свой-компилятор).
 
+use openck_lang::pick;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
@@ -35,7 +36,8 @@ pub fn compile_with(lib: &Library, name: &str, stamp: &Stamp, optimize: bool) ->
     if !errors.is_empty() {
         return Err(errors);
     }
-    let src = lib.get(name).ok_or_else(|| vec![Error::new(Kind::MissingScript, Span::default(), "нет скрипта")])?;
+    let src = lib.get(name).ok_or_else(|| vec![Error::new(Kind::MissingScript, Span::default(), pick("no script",
+        "нет скрипта"))])?;
     let mut starts = vec![0u32];
     for (i, b) in src.text.iter().enumerate() {
         if *b == b'\n' || (*b == b'\r' && src.text.get(i + 1) != Some(&b'\n')) {
@@ -364,7 +366,8 @@ impl Gen<'_> {
         let user = vec![UserFlag { name: self.strings.id(b"hidden"), bit: 0 }, UserFlag { name: self.strings.id(b"conditional"), bit: 1 }];
         let file = self.src.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if self.strings.list.len() > usize::from(u16::MAX) {
-            self.too_big = Some(Error::new(Kind::Other, s.name.span, "в скрипте больше 65 535 строк таблицы"));
+            self.too_big = Some(Error::new(Kind::Other, s.name.span, pick("the script has more than 65,535 strings in its table",
+                "в скрипте больше 65 535 строк таблицы")));
         }
         Pex {
             major: 3,
@@ -459,7 +462,8 @@ impl Gen<'_> {
         let lines = ops.iter().map(|o| o.line).collect();
         let code: Vec<Instruction> = ops.iter().map(|o| Instruction { op: o.op, args: o.args.iter().map(|a| self.data(a)).collect() }).collect();
         if code.len() > usize::from(u16::MAX) || locals.len() > usize::from(u16::MAX) {
-            self.too_big = Some(Error::new(Kind::Other, f.name.span, "функция слишком велика"));
+            self.too_big = Some(Error::new(Kind::Other, f.name.span, pick("the function is too large",
+                "функция слишком велика")));
         }
         let doc = self.doc(f.doc);
         let flags = u8::from(f.global) | (u8::from(f.native) << 1);

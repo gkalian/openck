@@ -3,26 +3,31 @@
 
 mod decode;
 
+use openck_lang::tr;
 pub use decode::Image;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("размеры или число уровней в заголовке DDS невозможны")]
+    #[error("{}", tr!("the sizes or the number of levels in the DDS header are impossible",
+        "размеры или число уровней в заголовке DDS невозможны"))]
     BadHeader,
-    #[error("не DDS")]
+    #[error("{}", tr!("not a DDS", "не DDS"))]
     NotDds,
-    #[error("файл короче заголовка")]
+    #[error("{}", tr!("the file is shorter than its header", "файл короче заголовка"))]
     Truncated,
-    #[error("уровня {mip} грани {face} нет: в файле {mips} мипов, {faces} граней")]
+    #[error("{}", tr!("no level {mip} of face {face}: the file has {mips} mips and {faces} faces",
+        "уровня {mip} грани {face} нет: в файле {mips} мипов, {faces} граней"))]
     NoLevel {
         face: u32,
         mip: u32,
         mips: u32,
         faces: u32,
     },
-    #[error("данных меньше, чем нужно уровню: надо до {need} байт, в файле {have}")]
+    #[error("{}", tr!("less data than the level needs: {need} bytes are needed, the file has {have}",
+        "данных меньше, чем нужно уровню: надо до {need} байт, в файле {have}"))]
     DataTruncated { need: usize, have: usize },
-    #[error("неподдерживаемый формат: FourCC {fourcc:?}, DXGI {dxgi}, bitcount {bits}")]
+    #[error("{}", tr!("unsupported format: FourCC {fourcc:?}, DXGI {dxgi}, bitcount {bits}",
+        "неподдерживаемый формат: FourCC {fourcc:?}, DXGI {dxgi}, bitcount {bits}"))]
     UnsupportedFormat {
         fourcc: [u8; 4],
         dxgi: u32,

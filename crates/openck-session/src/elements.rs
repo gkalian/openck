@@ -1,5 +1,6 @@
 //! Whole elements of a repeating member: they change places and are copied to another list of the same kind.
 
+use openck_lang::pick;
 use openck_model::{Addable, Item, Path};
 
 use crate::{Form, Result, other};
@@ -80,7 +81,7 @@ impl Form {
             }
         }
         if new.elements_at(list) != *all {
-            return other("данные не подошли этому списку");
+            return other(pick("the data do not suit this list", "данные не подошли этому списку"));
         }
         *self = new;
         Ok(())

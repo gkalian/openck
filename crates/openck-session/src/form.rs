@@ -3,6 +3,7 @@
 
 use openck_conditions::Condition;
 use openck_esp::{Field, Sig};
+use openck_lang::{pick, tr};
 use openck_model::defs::MemberDef;
 use openck_model::{Addable, Item, Path, Value, decode_value, sub_def};
 use openck_plugins::GlobalId;
@@ -48,7 +49,8 @@ impl Form {
     /// Set a text; for an lstring the string itself, the ID is made by [`Session::apply`].
     pub fn set_text(&mut self, path: &[u16], text: Vec<u8>) -> Result<()> {
         if let Some(it) = self.value.items.iter_mut().find(|it| it.path().is_some_and(|p| p == path)) {
-            let Item::Sub { value, .. } = it else { return other("подзапись записи не разбирается по схеме") };
+            let Item::Sub { value, .. } = it else { return other(pick("a subrecord of the record is not decoded by the schema",
+                "подзапись записи не разбирается по схеме")) };
             let mut value = value;
             while let Value::Union(_, x) = value {
                 value = x;
@@ -72,14 +74,16 @@ impl Form {
 
     /// One more element at the end of a list; its path.
     pub fn list_add(&mut self, name: &str) -> Result<Path> {
-        let Some(p) = self.list(name) else { return other(format!("у {} нет списка {name}", self.sig)) };
+        let Some(p) = self.list(name) else { return other(tr!("{} has no list {name}",
+            "у {} нет списка {name}", self.sig)) };
         let n = self.value.element_count(&p) as u16;
         self.value.add(&Addable::Element(p.clone()))?;
         Ok([&p[..], &[n]].concat())
     }
 
     pub fn list_remove(&mut self, name: &str, i: usize) -> Result<()> {
-        let Some(p) = self.list(name) else { return other(format!("у {} нет списка {name}", self.sig)) };
+        let Some(p) = self.list(name) else { return other(tr!("{} has no list {name}",
+            "у {} нет списка {name}", self.sig)) };
         Ok(self.value.remove_member(&[&p[..], &[i as u16]].concat())?)
     }
 
@@ -109,7 +113,8 @@ impl Form {
 
     /// Replace the array; without elements the subrecord goes, and its counter with it.
     pub fn set_ids(&mut self, sig: &[u8; 4], ids: &[GlobalId]) -> Result<()> {
-        let Some(path) = self.path(sig) else { return other(format!("у {} нет поля {}", self.sig, Sig(*sig))) };
+        let Some(path) = self.path(sig) else { return other(tr!("{} has no field {}",
+            "у {} нет поля {}", self.sig, Sig(*sig))) };
         self.set_ids_at(&path, ids)
     }
 
@@ -154,7 +159,8 @@ impl Form {
 
     /// Replace the conditions of the record.
     pub fn set_conditions(&mut self, conds: &[Condition]) -> Result<()> {
-        let Some(list) = self.list("Conditions") else { return other(format!("у {} нет условий", self.sig)) };
+        let Some(list) = self.list("Conditions") else { return other(tr!("{} has no conditions",
+            "у {} нет условий", self.sig)) };
         self.set_conditions_at(&list, conds)
     }
 
@@ -178,7 +184,7 @@ impl Form {
                 self.value.add(&Addable::Element(list.to_vec()))?;
             }
             let Some(MemberDef::Struct(s)) = openck_model::member_at(self.value.def, &at) else {
-                return other("условие записи устроено иначе");
+                return other(pick("the condition of the record is built differently", "условие записи устроено иначе"));
             };
             let fields = c.encode();
             for (k, m) in s.members.iter().enumerate() {
@@ -187,7 +193,8 @@ impl Form {
                 match fields.iter().find(|f| f.sig.0 == sd.sig) {
                     Some(f) => {
                         let v = decode_value(&sd.value, &mut &f.data[..], &self.value.ctx);
-                        let Ok(v) = v else { return other(format!("условие {} не записывается", i + 1)) };
+                        let Ok(v) = v else { return other(tr!("condition {} cannot be written",
+                            "условие {} не записывается", i + 1)) };
                         self.value.set_path(&path, v)?;
                     }
                     None => {

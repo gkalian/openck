@@ -2,6 +2,7 @@
 //! [`openck_logic`] has them, the template and the sync with it.
 
 use openck_esp::{Field, FormId, Record, RecordHeader, Sig};
+use openck_lang::{pick, tr};
 use openck_logic::package::Package;
 use openck_model::{Options, decode_with};
 use openck_plugins::GlobalId;
@@ -63,11 +64,12 @@ impl Session {
     pub fn set_template(&self, form: &mut Form, to: Option<GlobalId>) -> Result<()> {
         let mut p = form.package()?;
         let next = match to {
-            Some(g) if g == form.form => return other("пакет не может быть своим шаблоном"),
+            Some(g) if g == form.form => return other(pick("a package cannot be its own template",
+                "пакет не может быть своим шаблоном")),
             Some(g) => {
                 let t = self.open_form(g)?.package()?;
                 if !t.is_template() {
-                    return other(format!("{} — не шаблон", self.describe(g)));
+                    return other(tr!("{} is not a template", "{} — не шаблон", self.describe(g)));
                 }
                 // The tree and the names go with the old role.
                 let mut own = note(p.tree())?;

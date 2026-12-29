@@ -1,6 +1,7 @@
 //! Scripts attached to a form (`VMAD`) for the form windows: what properties a script has and what may stand in them.
 
 use openck_esp::Sig;
+use openck_lang::{pick, tr};
 use openck_papyrus::pex::Library;
 use openck_papyrus::vmad::{Object, Value, Vmad, forms_of_type};
 use openck_plugins::GlobalId;
@@ -57,15 +58,17 @@ impl PropInfo {
 impl Form {
     /// The scripts of the form, with FormIDs global; empty if there are none.
     pub fn vmad(&self) -> Result<Vmad> {
-        let Some(path) = self.path(b"VMAD") else { return other(format!("у {} не бывает скриптов", self.sig)) };
+        let Some(path) = self.path(b"VMAD") else { return other(tr!("{} cannot have scripts",
+            "у {} не бывает скриптов", self.sig)) };
         let here = self.value.items.iter().any(|it| it.path().is_some_and(|p| *p == path));
         match self.bytes(b"VMAD") {
             Some(b) => match Vmad::decode(&b, self.sig) {
                 Ok(v) if v.encode() == b => Ok(v),
-                Ok(_) => other("скрипты записаны не так, как их пишет CK"),
+                Ok(_) => other(pick("the scripts are not written the way the CK writes them",
+                    "скрипты записаны не так, как их пишет CK")),
                 Err(e) => other(e.to_string()),
             },
-            None if here => other("подзапись VMAD не разбирается"),
+            None if here => other(pick("the VMAD subrecord is not decoded", "подзапись VMAD не разбирается")),
             None => Ok(Vmad { version: 5, object_format: 2, ..Vmad::default() }),
         }
     }

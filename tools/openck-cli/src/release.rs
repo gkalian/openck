@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use openck_conditions::{EditorIds, SetNames};
 use openck_data::PluginStrings;
 use openck_esp::{FormId, RecordFlags};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::{Args, Ctx, text, write_file};
@@ -44,45 +45,49 @@ impl Job<'_> {
     }
 }
 
-const CHECKS: &[(&str, Check)] = &[
-    ("Плагин", plugin),
-    ("Записи", records),
-    ("Чистота", clean),
-    ("Скрипты", scripts),
-    ("Квесты и диалоги", quests),
-    ("SEQ", seq),
-    ("Озвучка", voice),
-    ("Ресурсы", assets),
-    ("Ссылки мира", world),
-    ("Интерьеры", interiors),
-    ("Навмеш", navmesh),
-    ("Ландшафт", land),
-    ("FaceGen", facegen),
-    ("LOD", lod),
-    ("Логика", logic),
-    ("ESL", esl),
+/// The names in English and in Russian.
+const CHECKS: &[(&str, &str, Check)] = &[
+    ("Plugin", "Плагин", plugin),
+    ("Records", "Записи", records),
+    ("Cleanness", "Чистота", clean),
+    ("Scripts", "Скрипты", scripts),
+    ("Quests, dialogue", "Квесты и диалоги", quests),
+    ("SEQ", "SEQ", seq),
+    ("Voice", "Озвучка", voice),
+    ("Assets", "Ресурсы", assets),
+    ("World links", "Ссылки мира", world),
+    ("Interiors", "Интерьеры", interiors),
+    ("Navmesh", "Навмеш", navmesh),
+    ("Landscape", "Ландшафт", land),
+    ("FaceGen", "FaceGen", facegen),
+    ("LOD", "LOD", lod),
+    ("Logic", "Логика", logic),
+    ("ESL", "ESL", esl),
 ];
 
 fn plugin(j: &Job, s: &mut Section) -> Result<(), String> {
     let p = j.c.plugin();
     let ver = p.hedr().map_or(0.0, |h| h.version());
-    s.info.push(format!("файл {}", j.c.path.display()));
-    s.info.push(format!("HEDR {ver:.2}, master {}, light {}, записей {}", p.is_master(), p.is_light(), p.records().len()));
+    s.info.push(tr!("file {}", "файл {}", j.c.path.display()));
+    s.info.push(tr!("HEDR {ver:.2}, master {}, light {}, {} records",
+        "HEDR {ver:.2}, master {}, light {}, записей {}", p.is_master(), p.is_light(), p.records().len()));
     let h = j.c.set.header_changes(j.c.p);
     if h.any() {
-        s.warnings.push(format!("заголовок устарел: {h:?}"));
+        s.warnings.push(tr!("the header is out of date: {h:?}", "заголовок устарел: {h:?}"));
     }
     let mut copy = p.clone();
     let gone = openck_edit::forms::remove_unused_masters(&mut copy, &mut openck_history::History::new()).map_err(text)?;
     if !gone.is_empty() {
-        s.warnings.push(format!("мастера не используются: {}", gone.join(", ")));
+        s.warnings.push(tr!("masters not used: {}", "мастера не используются: {}", gone.join(", ")));
     }
     let old = p.records().iter().filter(|r| r.header.form_version < 44).count();
     if old > 0 {
-        s.warnings.push(format!("записей с form version меньше 44: {old}"));
+        s.warnings.push(tr!("records with a form version below 44: {old}",
+            "записей с form version меньше 44: {old}"));
     }
     if p.flags().has(RecordFlags::LOCALIZED) && j.tables.as_ref().is_some_and(|t| !t.missing.is_empty()) {
-        s.errors.push(format!("плагин локализован, нет таблиц строк языка {}", j.c.language));
+        s.errors.push(tr!("the plugin is localized, but there are no {} string tables",
+            "плагин локализован, нет таблиц строк языка {}", j.c.language));
     }
     Ok(())
 }
@@ -100,7 +105,7 @@ fn records(j: &Job, s: &mut Section) -> Result<(), String> {
             openck_ops::check::Severity::Info => {}
         }
     }
-    s.info.push(format!("сведений {}", r.count(openck_ops::check::Severity::Info)));
+    s.info.push(tr!("{} notes", "сведений {}", r.count(openck_ops::check::Severity::Info)));
     Ok(())
 }
 
@@ -112,7 +117,8 @@ fn clean(j: &Job, s: &mut Section) -> Result<(), String> {
     s.errors.extend(r.udr.iter().map(|h| format!("UDR {}", j.name(j.own(h.local)))));
     // Deleted navmeshes are shown in the "Records" section.
     let n = r.deleted_navmesh.len();
-    s.info.extend((n > 0).then(|| format!("удалённых навмешей {n}, см. «Записи»")));
+    s.info.extend((n > 0).then(|| tr!("{n} deleted navmeshes, see 'Records'",
+        "удалённых навмешей {n}, см. «Записи»")));
     Ok(())
 }
 
@@ -139,7 +145,7 @@ fn scripts(j: &Job, s: &mut Section) -> Result<(), String> {
             }
         }
     }
-    s.info.push(format!("записей со скриптами {n}"));
+    s.info.push(tr!("{n} records with scripts", "записей со скриптами {n}"));
     for (n, e) in lib.errors() {
         s.errors.push(format!("{n}.pex: {e}"));
     }
@@ -156,14 +162,16 @@ fn quests(j: &Job, s: &mut Section) -> Result<(), String> {
 
 fn seq(j: &Job, s: &mut Section) -> Result<(), String> {
     let want = openck_dialogue::seq::quests(j.c.plugin()).map_err(text)?;
-    s.info.push(format!("квестов Start Game Enabled: {}", want.len()));
+    s.info.push(tr!("Start Game Enabled quests: {}", "квестов Start Game Enabled: {}", want.len()));
     match j.c.fs.read(&openck_dialogue::seq::path(j.c.name())).map_err(text)? {
         None if want.is_empty() => {}
-        None => s.errors.push("файла SEQ нет: openck seq -o папка".into()),
+        None => s.errors.push(pick("there is no SEQ file: openck seq -o folder",
+            "файла SEQ нет: openck seq -o папка").into()),
         Some(b) => {
             let d = openck_dialogue::seq::diff(&want, &openck_dialogue::seq::decode(&b).map_err(text)?);
-            s.errors.extend(d.missing.iter().map(|x| format!("в SEQ нет {}", j.name(j.own(*x)))));
-            s.warnings.extend(d.extra.iter().map(|x| format!("в SEQ лишний {}", j.name(j.own(*x)))));
+            s.errors.extend(d.missing.iter().map(|x| tr!("the SEQ lacks {}", "в SEQ нет {}", j.name(j.own(*x)))));
+            s.warnings.extend(d.extra.iter().map(|x| tr!("extra in the SEQ: {}",
+                "в SEQ лишний {}", j.name(j.own(*x)))));
         }
     }
     Ok(())
@@ -172,10 +180,11 @@ fn seq(j: &Job, s: &mut Section) -> Result<(), String> {
 fn voice(j: &Job, s: &mut Section) -> Result<(), String> {
     let sp = openck_dialogue::voice::Speakers::build(&j.c.set);
     let r = openck_dialogue::voice::Report::build(&j.c.set, &j.c.fs, &sp, Some(&[j.c.p]));
-    s.info.push(format!("реплик {}, без губ {}", r.lines.len(), r.no_lip.len()));
+    s.info.push(tr!("{} responses, {} without lip sync", "реплик {}, без губ {}", r.lines.len(), r.no_lip.len()));
     let (missing, silent) = crate::commands::split_silent(j.c, &r.missing, &r.lines)?;
-    s.info.push(format!("с пустым текстом и без файла (не нужен) {silent}, лишних файлов {}", r.extra.len()));
-    s.warnings.extend(missing.iter().map(|p| format!("нет {p}")));
+    s.info.push(tr!("{silent} with empty text and no file (not needed), {} extra files",
+        "с пустым текстом и без файла (не нужен) {silent}, лишних файлов {}", r.extra.len()));
+    s.warnings.extend(missing.iter().map(|p| tr!("missing {p}", "нет {p}")));
     // Extra files by response: one extra response is present for every voice type.
     let mut by: std::collections::BTreeMap<&str, Vec<&str>> = std::collections::BTreeMap::new();
     for p in &r.extra {
@@ -183,7 +192,7 @@ fn voice(j: &Job, s: &mut Section) -> Result<(), String> {
         let (file, voice) = (it.next().unwrap_or(p), it.next().unwrap_or(""));
         by.entry(file).or_default().push(voice);
     }
-    s.warnings.extend(by.iter().map(|(f, v)| format!("лишний {f}: {}", v.join(", "))));
+    s.warnings.extend(by.iter().map(|(f, v)| tr!("extra {f}: {}", "лишний {f}: {}", v.join(", "))));
     Ok(())
 }
 
@@ -208,12 +217,13 @@ fn assets(j: &Job, s: &mut Section) -> Result<(), String> {
             _ => false,
         };
         match m.users.iter().find(|x| !dead(x)) {
-            Some(x) => s.errors.push(format!("нет {} ← {}", m.path, user(j, x))),
-            None => s.warnings.push(format!("нет {} ← {}, который никто не называет", m.path, user(j, &m.users[0]))),
+            Some(x) => s.errors.push(tr!("missing {} ← {}", "нет {} ← {}", m.path, user(j, x))),
+            None => s.warnings.push(tr!("missing {} ← {}, which nothing names",
+                "нет {} ← {}, который никто не называет", m.path, user(j, &m.users[0]))),
         }
     }
-    s.errors.extend(u.broken.iter().map(|(p, w)| format!("повреждён {p}: {w}")));
-    s.info.push(format!("файлов мода в архивах {}", own.len()));
+    s.errors.extend(u.broken.iter().map(|(p, w)| tr!("damaged {p}: {w}", "повреждён {p}: {w}")));
+    s.info.push(tr!("{} files of the mod in archives", "файлов мода в архивах {}", own.len()));
     Ok(())
 }
 
@@ -236,15 +246,16 @@ fn interiors(j: &Job, s: &mut Section) -> Result<(), String> {
             for p in v {
                 match p {
                     openck_world::lighting::Problem::NoTemplate => bare += 1,
-                    p => s.warnings.push(format!("{at}: освещение {p:?}")),
+                    p => s.warnings.push(tr!("{at}: lighting {p:?}", "{at}: освещение {p:?}")),
                 }
             }
         }
     }
-    s.info.push(format!("без шаблона освещения {bare}"));
+    s.info.push(tr!("{bare} without a lighting template", "без шаблона освещения {bare}"));
     for c in j.world.cells.values() {
         for o in openck_world::occlusion::of_cell(&j.world, &j.c.set, c.id).into_iter().filter(|o| j.world.refs[&o.id].plugin == j.c.p && o.stale()) {
-            s.warnings.push(format!("{}: плоскость окклюзии сдвинута, а XOCP прежний: игра закроет не то место", j.name(o.id)));
+            s.warnings.push(tr!("{}: the occlusion plane was moved but its XOCP is old: the game will hide the wrong place",
+                "{}: плоскость окклюзии сдвинута, а XOCP прежний: игра закроет не то место", j.name(o.id)));
         }
     }
     Ok(())
@@ -293,24 +304,29 @@ fn logic(j: &Job, s: &mut Section) -> Result<(), String> {
         let f = r.fields().map_err(text)?;
         let at = || j.name(j.own(r.form_id()));
         match conditions::bad_counts(&f) {
-            Err(e) => s.errors.push(format!("{}: условия не читаются: {e}", at())),
-            Ok(v) => s.errors.extend(v.into_iter().map(|(_, a, b)| format!("{}: CITC {a}, условий {b}", at()))),
+            Err(e) => s.errors.push(tr!("{}: the conditions cannot be read: {e}",
+                "{}: условия не читаются: {e}", at())),
+            Ok(v) => s.errors.extend(v.into_iter().map(|(_, a, b)| tr!("{}: CITC {a}, {b} conditions",
+                "{}: CITC {a}, условий {b}", at()))),
         }
         match &r.sig().0 {
             b"PERK" => match Perk::read(&f) {
                 Err(e) => s.errors.push(format!("{}: {e}", at())),
-                Ok(p) => s.warnings.extend(p.check().into_iter().map(|(i, p)| format!("{}: эффект {i}: {p:?}", at()))),
+                Ok(p) => s.warnings.extend(p.check().into_iter().map(|(i, p)| tr!("{}: effect {i}: {p:?}",
+                    "{}: эффект {i}: {p:?}", at()))),
             },
             b"PACK" => match Package::read(&f) {
                 Err(e) => s.errors.push(format!("{}: {e}", at())),
                 Ok(p) => {
                     if !p.count_ok() {
-                        s.errors.push(format!("{}: число входных данных в PKCU неверно", at()));
+                        s.errors.push(tr!("{}: the number of input data in PKCU is wrong",
+                            "{}: число входных данных в PKCU неверно", at()));
                     }
                     let t = (!p.is_template()).then(|| j.c.set.winner(j.own(p.template))).flatten();
                     let t = t.and_then(|(_, r)| Package::read(&r.fields().ok()?).ok());
                     if let Some(t) = t.filter(|t| t.version != p.version) {
-                        s.warnings.push(format!("{}: версия шаблона {}, пакет разложен по {}", at(), t.version, p.version));
+                        s.warnings.push(tr!("{}: the template has version {}, the package was built by version {}",
+                            "{}: версия шаблона {}, пакет разложен по {}", at(), t.version, p.version));
                     }
                 }
             },
@@ -322,15 +338,19 @@ fn logic(j: &Job, s: &mut Section) -> Result<(), String> {
 
 fn esl(j: &Job, s: &mut Section) -> Result<(), String> {
     let e = openck_ops::esl::check(&j.c.set, j.c.p);
-    s.info.push(format!("своих форм {}, под light без перенумерации: {}", e.own, if e.ready() { "да" } else { "нет" }));
+    s.info.push(tr!("{} own forms, fit for light without renumbering: {}",
+        "своих форм {}, под light без перенумерации: {}", e.own, if e.ready() { pick("yes",
+        "да") } else { pick("no",
+        "нет") }));
     if e.already_light && !e.out_of_range.is_empty() {
-        s.errors.push(format!("плагин light, а форм вне диапазона {}", e.out_of_range.len()));
+        s.errors.push(tr!("the plugin is light, but {} forms are out of range",
+            "плагин light, а форм вне диапазона {}", e.out_of_range.len()));
     }
     Ok(())
 }
 
 pub fn run(a: &Args) -> Result<bool, String> {
-    let c = Ctx::load(a, &[a.arg(0, "плагин")?])?;
+    let c = Ctx::load(a, &[a.arg(0, pick("the plugin", "плагин"))?])?;
     let tables = match c.plugin().flags().has(RecordFlags::LOCALIZED) {
         true => Some(PluginStrings::load(&c.fs, c.name(), &c.language).map_err(text)?),
         false => None,
@@ -347,13 +367,14 @@ pub fn run(a: &Args) -> Result<bool, String> {
         let mut out = Vec::new();
         loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let Some((name, f)) = CHECKS.get(i) else { return out };
-            let mut s = Section { name, ..Section::default() };
+            let Some((en, ru, f)) = CHECKS.get(i) else { return out };
+            let mut s = Section { name: pick(en, ru), ..Section::default() };
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&job, &mut s)));
             s.failed = match r {
                 Ok(Ok(())) => None,
                 Ok(Err(e)) => Some(e),
-                Err(_) => Some("проверка упала (ошибка программы)".into()),
+                Err(_) => Some(pick("the check failed (an error of the program)",
+                    "проверка упала (ошибка программы)").into()),
             };
             out.push((i, s));
         }
@@ -369,33 +390,36 @@ pub fn run(a: &Args) -> Result<bool, String> {
     let warnings: usize = all.iter().map(|x| x.1.warnings.len()).sum();
     let failed = all.iter().filter(|x| x.1.failed.is_some()).count();
     let n = a.limit()?;
-    println!("{}: ошибок {errors}, предупреждений {warnings}, не выполнено проверок {failed}", c.name());
+    println!("{}", tr!("{}: {errors} errors, {warnings} warnings, {failed} checks not done",
+        "{}: ошибок {errors}, предупреждений {warnings}, не выполнено проверок {failed}", c.name()));
     for (_, s) in &all {
         let mark = if s.failed.is_some() {
-            "НЕ ВЫПОЛНЕНО"
+            pick("NOT DONE", "НЕ ВЫПОЛНЕНО")
         } else if !s.errors.is_empty() {
-            "ОШИБКИ"
+            pick("ERRORS", "ОШИБКИ")
         } else if !s.warnings.is_empty() {
-            "смотреть"
+            pick("look", "смотреть")
         } else {
-            "чисто"
+            pick("clean", "чисто")
         };
-        println!("{:<18} {mark:<13} ошибок {}, предупреждений {}. {}", s.name, s.errors.len(), s.warnings.len(), s.info.join("; "));
+        println!("{}", tr!("{:<18} {mark:<13} {} errors, {} warnings. {}",
+            "{:<18} {mark:<13} ошибок {}, предупреждений {}. {}", s.name, s.errors.len(), s.warnings.len(), s.info.join("; ")));
         if let Some(f) = &s.failed {
             println!("  {f}");
         }
-        for (kind, v) in [("ошибка", &s.errors), ("внимание", &s.warnings)] {
+        for (kind, v) in [(pick("error", "ошибка"), &s.errors), (pick("warning", "внимание"), &s.warnings)] {
             v.iter().take(n.min(if a.has("--limit") { n } else { 5 })).for_each(|x| println!("  {kind}: {x}"));
         }
     }
     if a.has("-o") {
-        let mut t = format!("# {}\n\nОшибок {errors}, предупреждений {warnings}, не выполнено проверок {failed}.\n", c.name());
+        let mut t = tr!("# {}\n\n{errors} errors, {warnings} warnings, {failed} checks not done.\n",
+            "# {}\n\nОшибок {errors}, предупреждений {warnings}, не выполнено проверок {failed}.\n", c.name());
         for (_, s) in &all {
             let _ = write!(t, "\n## {}\n\n{}\n", s.name, s.info.join("; "));
             if let Some(f) = &s.failed {
-                let _ = write!(t, "\n**Не выполнено:** {f}\n");
+                let _ = write!(t, "{}", tr!("\n**Not done:** {f}\n", "\n**Не выполнено:** {f}\n"));
             }
-            for (kind, v) in [("Ошибки", &s.errors), ("Предупреждения", &s.warnings)] {
+            for (kind, v) in [(pick("Errors", "Ошибки"), &s.errors), (pick("Warnings", "Предупреждения"), &s.warnings)] {
                 if !v.is_empty() {
                     let _ = write!(t, "\n{kind}: {}\n\n", v.len());
                     v.iter().for_each(|x| t.push_str(&format!("- {}\n", x.replace(['\r', '\n'], " "))));
@@ -405,10 +429,10 @@ pub fn run(a: &Args) -> Result<bool, String> {
         write_file(a, &a.out()?, t.as_bytes())?;
     }
     if lost {
-        return Err("часть проверок потеряна".into());
+        return Err(pick("some of the checks are lost", "часть проверок потеряна").into());
     }
     if failed > 0 {
-        return Err(format!("не выполнено проверок: {failed}"));
+        return Err(tr!("checks not done: {failed}", "не выполнено проверок: {failed}"));
     }
     Ok(errors == 0)
 }

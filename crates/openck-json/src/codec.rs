@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use encoding_rs::Encoding;
+use openck_lang::tr;
 use openck_model::defs::{EnumDef, FlagsDef, IntDef, IntFormat, IntType, ValueDef};
 use openck_model::{Context, Value};
 use serde_json::{Map, Number, Value as Json};
@@ -102,31 +103,36 @@ impl<'a> Codec<'a> {
             Json::Number(n) => n
                 .as_u64()
                 .and_then(|x| u32::try_from(x).ok())
-                .ok_or_else(|| format!("FormID {n} не помещается в u32")),
+                .ok_or_else(|| tr!("FormID {n} does not fit in u32", "FormID {n} не помещается в u32")),
             Json::String(s) => {
                 if let Some(h) = s.strip_prefix("0x") {
-                    return u32::from_str_radix(h, 16).map_err(|_| format!("FormID «{s}»: не hex"));
+                    return u32::from_str_radix(h, 16).map_err(|_| tr!("FormID '{s}': not hex",
+                        "FormID «{s}»: не hex"));
                 }
                 let (file, obj) = s
                     .rsplit_once(':')
-                    .ok_or_else(|| format!("FormID «{s}»: ждём «Файл.esm:01ABCD» или «0x…»"))?;
+                    .ok_or_else(|| tr!("FormID '{s}': expected 'File.esm:01ABCD' or '0x…'",
+                        "FormID «{s}»: ждём «Файл.esm:01ABCD» или «0x…»"))?;
                 let o = u32::from_str_radix(obj, 16)
                     .ok()
                     .filter(|&o| o <= 0x00FF_FFFF)
-                    .ok_or_else(|| format!("FormID «{s}»: номер — до 6 hex-цифр"))?;
+                    .ok_or_else(|| tr!("FormID '{s}': the number has up to 6 hex digits",
+                        "FormID «{s}»: номер — до 6 hex-цифр"))?;
                 match self.by_name.get(&file.to_lowercase()) {
                     Some(Some(i)) => Ok((*i as u32) << 24 | o),
-                    Some(None) => Err(format!(
-                        "FormID «{s}»: файл «{file}» в списке мастеров дважды — пишите «0x…»"
+                    Some(None) => Err(tr!(
+                        "FormID '{s}': file '{file}' is in the master list twice; write '0x…'",
+                            "FormID «{s}»: файл «{file}» в списке мастеров дважды — пишите «0x…»"
                     )),
-                    None => Err(format!(
-                        "FormID «{s}»: «{file}» нет среди мастеров ({}) и это не сам плагин ({})",
+                    None => Err(tr!(
+                        "FormID '{s}': '{file}' is not among the masters ({}) and is not the plugin itself ({})",
+                            "FormID «{s}»: «{file}» нет среди мастеров ({}) и это не сам плагин ({})",
                         self.masters.join(", "),
                         self.own
                     )),
                 }
             }
-            _ => Err(format!("FormID: ждём строку или null, а не {j}")),
+            _ => Err(tr!("FormID: expected a string or null, not {j}", "FormID: ждём строку или null, а не {j}")),
         }
     }
 
@@ -148,15 +154,16 @@ impl<'a> Codec<'a> {
         match j {
             Json::String(s) => self.encode_str(s),
             Json::Object(m) if m.len() == 1 && m.contains_key("$hex") => unhex_json(&m["$hex"]),
-            _ => Err(format!("ждём строку, а не {j}")),
+            _ => Err(tr!("expected a string, not {j}", "ждём строку, а не {j}")),
         }
     }
 
     fn encode_str(&self, s: &str) -> Res<Vec<u8>> {
         let (b, _, bad) = self.encoding.encode(s);
         if bad {
-            return Err(format!(
-                "строка «{s}» не представима в кодировке {} (поле \"encoding\" документа)",
+            return Err(tr!(
+                "string '{s}' cannot be written in encoding {} (field \"encoding\" of the document)",
+                    "строка «{s}» не представима в кодировке {} (поле \"encoding\" документа)",
                 self.encoding.name()
             ));
         }
@@ -203,10 +210,11 @@ impl<'a> Codec<'a> {
                 let vd = d
                     .variants
                     .get(*i as usize)
-                    .ok_or_else(|| format!("«{}»: нет варианта {i}", d.name))?;
+                    .ok_or_else(|| tr!("'{}': no variant {i}", "«{}»: нет варианта {i}", d.name))?;
                 special(&keys[*i as usize], self.value_to_json(vd, inner, here)?)
             }
-            _ => return Err(format!("«{}»: значение {v:?} не по схеме", def.name())),
+            _ => return Err(tr!("'{}': value {v:?} does not follow the schema",
+                "«{}»: значение {v:?} не по схеме", def.name())),
         })
     }
 
@@ -221,26 +229,29 @@ impl<'a> Codec<'a> {
             ValueDef::Bytes(_) => Value::Bytes(unhex_json(j).map_err(at)?),
             ValueDef::Empty(_) => match j {
                 Json::Bool(true) => Value::Empty,
-                _ => return Err(at(format!("подзапись-маркер: ждём true, а не {j}"))),
+                _ => return Err(at(tr!("marker subrecord: expected true, not {j}",
+                    "подзапись-маркер: ждём true, а не {j}"))),
             },
             ValueDef::Struct(d) => {
                 let Json::Object(m) = j else {
-                    return Err(at(format!("ждём объект с полями, а не {j}")));
+                    return Err(at(tr!("expected an object with fields, not {j}",
+                        "ждём объект с полями, а не {j}")));
                 };
                 let keys = labels(d.fields.iter().map(|f| f.name()));
                 if let Some(extra) = m.keys().find(|k| !keys.contains(k)) {
-                    return Err(at(format!(
-                        "лишнее поле «{extra}»; поля по схеме: {}",
+                    return Err(at(tr!(
+                        "extra field '{extra}'; fields of the schema: {}", "лишнее поле «{extra}»; поля по схеме: {}",
                         keys.join(", ")
                     )));
                 }
                 let n = keys.iter().take_while(|k| m.contains_key(*k)).count();
                 if n < d.optional_from as usize {
-                    return Err(at(format!("нет поля «{}»", keys[n])));
+                    return Err(at(tr!("no field '{}'", "нет поля «{}»", keys[n])));
                 }
                 if let Some(k) = keys[n..].iter().find(|k| m.contains_key(*k)) {
-                    return Err(at(format!(
-                        "есть «{k}», но нет «{}»: необязательные поля отбрасываются только с конца",
+                    return Err(at(tr!(
+                        "there is '{k}' but no '{}': optional fields are left out only from the end",
+                            "есть «{k}», но нет «{}»: необязательные поля отбрасываются только с конца",
                         keys[n]
                     )));
                 }
@@ -252,7 +263,7 @@ impl<'a> Codec<'a> {
             }
             ValueDef::Array(d) => {
                 let Json::Array(items) = j else {
-                    return Err(at(format!("ждём массив, а не {j}")));
+                    return Err(at(tr!("expected an array, not {j}", "ждём массив, а не {j}")));
                 };
                 Value::Array(
                     items
@@ -272,13 +283,14 @@ impl<'a> Codec<'a> {
                     _ => None,
                 };
                 let Some((k, inner)) = one else {
-                    return Err(at(format!(
-                        "union: ждём объект с одним ключом-вариантом ({})",
+                    return Err(at(tr!(
+                        "union: expected an object with one key, the variant ({})",
+                            "union: ждём объект с одним ключом-вариантом ({})",
                         keys.join(", ")
                     )));
                 };
                 let i = keys.iter().position(|x| x == k).ok_or_else(|| {
-                    at(format!("нет варианта «{k}»; варианты: {}", keys.join(", ")))
+                    at(tr!("no variant '{k}'; variants: {}", "нет варианта «{k}»; варианты: {}", keys.join(", ")))
                 })?;
                 Value::Union(
                     i as u16,
@@ -305,14 +317,14 @@ impl<'a> Codec<'a> {
             (_, Json::Number(n)) => n
                 .as_i64()
                 .or_else(|| n.as_u64().map(|u| u as i64))
-                .ok_or_else(|| format!("{n} — не целое")),
+                .ok_or_else(|| tr!("{n} is not an integer", "{n} — не целое")),
             (IntFormat::FormId(_), _) => Ok(self.form_from_json(j)? as i64),
             (IntFormat::Enum(e), Json::String(s)) => enum_value(e, s).ok_or_else(|| {
                 let names: Vec<&str> = e.names.iter().map(|(_, n)| *n).collect();
-                format!("нет значения «{s}»; есть: {}", names.join(", "))
+                tr!("no value '{s}'; there are: {}", "нет значения «{s}»; есть: {}", names.join(", "))
             }),
             (IntFormat::Flags(f), Json::Array(_)) => Ok(sign_extend(flags_from_json(f, j)?, d.ty)),
-            _ => Err(format!("ждём число, а не {j}")),
+            _ => Err(tr!("expected a number, not {j}", "ждём число, а не {j}")),
         }
     }
 }
@@ -333,21 +345,22 @@ pub(crate) fn flags_to_json(f: &FlagsDef, bits: u64) -> Json {
 /// An array of bit names and numbers (or a whole number) → bits.
 pub(crate) fn flags_from_json(f: &FlagsDef, j: &Json) -> Res<u64> {
     let Json::Array(items) = j else {
-        return Err(format!("флаги: ждём массив имён, а не {j}"));
+        return Err(tr!("flags: expected an array of names, not {j}", "флаги: ждём массив имён, а не {j}"));
     };
     let mut bits = 0u64;
     for it in items {
         let b = match it {
             Json::String(s) => flag_bit(f, s).ok_or_else(|| {
                 let names: Vec<&str> = f.names.iter().map(|(_, n)| *n).collect();
-                format!("нет флага «{s}»; есть: {}", names.join(", "))
+                tr!("no flag '{s}'; there are: {}", "нет флага «{s}»; есть: {}", names.join(", "))
             })?,
             Json::Number(n) => {
                 n.as_u64()
                     .filter(|&b| b < 64)
-                    .ok_or_else(|| format!("номер бита {n} — не 0…63"))? as u8
+                    .ok_or_else(|| tr!("bit number {n} is not 0…63", "номер бита {n} — не 0…63"))? as u8
             }
-            _ => return Err(format!("флаг: ждём имя или номер бита, а не {it}")),
+            _ => return Err(tr!("flag: expected a name or a bit number, not {it}",
+                "флаг: ждём имя или номер бита, а не {it}")),
         };
         bits |= 1 << b;
     }
@@ -417,16 +430,17 @@ pub(crate) fn float_from_json(j: &Json) -> Res<f32> {
         Json::Number(n) => n
             .to_string()
             .parse::<f32>()
-            .map_err(|_| format!("{n} — не f32")),
+            .map_err(|_| tr!("{n} is not f32", "{n} — не f32")),
         Json::Object(m) if m.len() == 1 && m.contains_key("$bits") => match &m["$bits"] {
             Json::String(s) => s
                 .strip_prefix("0x")
                 .and_then(|h| u32::from_str_radix(h, 16).ok())
                 .map(f32::from_bits)
-                .ok_or_else(|| format!("$bits «{s}»: ждём «0x» и 8 hex-цифр")),
-            x => Err(format!("$bits: ждём строку, а не {x}")),
+                .ok_or_else(|| tr!("$bits '{s}': expected '0x' and 8 hex digits",
+                    "$bits «{s}»: ждём «0x» и 8 hex-цифр")),
+            x => Err(tr!("$bits: expected a string, not {x}", "$bits: ждём строку, а не {x}")),
         },
-        _ => Err(format!("ждём число, а не {j}")),
+        _ => Err(tr!("expected a number, not {j}", "ждём число, а не {j}")),
     }
 }
 
@@ -435,17 +449,19 @@ fn lstring_id(j: &Json) -> Res<u32> {
         Json::Number(n) => n,
         Json::Object(m) => match m.get("$id") {
             Some(Json::Number(n)) => n,
-            _ => return Err(format!("lstring: ждём ID или {{\"$id\": …}}, а не {j}")),
+            _ => return Err(tr!("lstring: expected an ID or {{\"$id\": …}}, not {j}",
+                "lstring: ждём ID или {{\"$id\": …}}, а не {j}")),
         },
         _ => {
-            return Err(format!(
-                "плагин локализован: lstring — ID строки (число), а не {j}"
+            return Err(tr!(
+                "the plugin is localized: lstring is a string ID (a number), not {j}",
+                    "плагин локализован: lstring — ID строки (число), а не {j}"
             ));
         }
     };
     n.as_u64()
         .and_then(|x| u32::try_from(x).ok())
-        .ok_or_else(|| format!("ID строки {n} — не u32"))
+        .ok_or_else(|| tr!("string ID {n} is not u32", "ID строки {n} — не u32"))
 }
 
 /// Field labels: the schema name; an empty one becomes `#number`, a repeat `Name #2`, `Name #3`…
@@ -489,13 +505,13 @@ pub(crate) fn hex(b: &[u8]) -> String {
 pub(crate) fn unhex(s: &str) -> Res<Vec<u8>> {
     let b = s.as_bytes();
     if !b.len().is_multiple_of(2) {
-        return Err(format!("hex нечётной длины ({} символов)", b.len()));
+        return Err(tr!("hex of odd length ({} characters)", "hex нечётной длины ({} символов)", b.len()));
     }
     let d = |c: u8| (c as char).to_digit(16).map(|x| x as u8);
     b.chunks(2)
         .map(|p| match (d(p[0]), d(p[1])) {
             (Some(h), Some(l)) => Ok(h << 4 | l),
-            _ => Err(format!("«{}{}» — не hex", p[0] as char, p[1] as char)),
+            _ => Err(tr!("'{}{}' is not hex", "«{}{}» — не hex", p[0] as char, p[1] as char)),
         })
         .collect()
 }
@@ -503,6 +519,6 @@ pub(crate) fn unhex(s: &str) -> Res<Vec<u8>> {
 pub(crate) fn unhex_json(j: &Json) -> Res<Vec<u8>> {
     match j {
         Json::String(s) => unhex(s),
-        _ => Err(format!("ждём hex-строку, а не {j}")),
+        _ => Err(tr!("expected a hex string, not {j}", "ждём hex-строку, а не {j}")),
     }
 }

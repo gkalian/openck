@@ -14,25 +14,31 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use openck_lang::tr;
 use openck_plugins::{IMPLICIT_MASTERS, LoadOrder};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ToolError {
-    #[error("ввод-вывод: {0}")]
+    #[error("{}", tr!("input/output: {_0}", "ввод-вывод: {_0}"))]
     Io(#[from] std::io::Error),
-    #[error("нет файла {0}")]
+    #[error("{}", tr!("no file {}", "нет файла {}", _0.display()))]
     Missing(PathBuf),
-    #[error("папка вывода {0} внутри папки игры: генераторы перезапишут её файлы")]
+    #[error("{}", tr!("the output folder {} is inside the game folder: the generators would overwrite its files",
+        "папка вывода {} внутри папки игры: генераторы перезапишут её файлы", _0.display()))]
     InsideGame(PathBuf),
-    #[error("папка игры лежит внутри папки вывода {0}: генератор может её очистить")]
+    #[error("{}", tr!("the game folder is inside the output folder {}: a generator may clear it",
+        "папка игры лежит внутри папки вывода {}: генератор может её очистить", _0.display()))]
     AroundGame(PathBuf),
-    #[error("папка вывода {0} — папка менеджера модов или корень диска")]
+    #[error("{}", tr!("the output folder {} is the folder of a mod manager or the root of a disk",
+        "папка вывода {} — папка менеджера модов или корень диска", _0.display()))]
     Unsafe(PathBuf),
-    #[error("имя плагина {0} не записать в plugins.txt (кодировка 1252)")]
+    #[error("{}", tr!("the plugin name {_0} cannot be written to plugins.txt (encoding 1252)",
+        "имя плагина {_0} не записать в plugins.txt (кодировка 1252)"))]
     PluginName(String),
-    #[error("путь {0} с кавычкой или не из UTF-8 передать нельзя")]
+    #[error("{}", tr!("the path {} has a quote or is not UTF-8 and cannot be passed",
+        "путь {} с кавычкой или не из UTF-8 передать нельзя", _0.display()))]
     BadPath(PathBuf),
-    #[error("мир {0} не может быть аргументом")]
+    #[error("{}", tr!("the world {_0} cannot be an argument", "мир {_0} не может быть аргументом"))]
     BadWorld(String),
 }
 

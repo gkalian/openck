@@ -5,6 +5,7 @@
 
 use openck_data::{DataFs, PluginStrings, StringsKind};
 use openck_esp::RecordFlags;
+use openck_lang::tr;
 use openck_plugins::PluginSet;
 
 use crate::{Encoding, Result, Session, other};
@@ -29,7 +30,8 @@ impl Tables {
             }
             match PluginStrings::load(fs, &l.entry.name, language) {
                 Ok(s) => {
-                    warnings.extend(s.missing.iter().map(|m| format!("нет таблицы строк {m}")));
+                    warnings.extend(s.missing.iter().map(|m| tr!("no string table {m}",
+                        "нет таблицы строк {m}")));
                     plugins.push(Some(s));
                 }
                 Err(e) => {
@@ -82,7 +84,8 @@ impl Session {
     pub fn set_language(&mut self, language: &str) -> Result<()> {
         let language = language.trim().to_lowercase();
         if language.is_empty() || !language.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return other(format!("«{language}»: язык пишется латиницей, например english"));
+            return other(tr!("'{language}': a language is written in Latin letters, for example english",
+                "«{language}»: язык пишется латиницей, например english"));
         }
         if language == self.language {
             return Ok(());

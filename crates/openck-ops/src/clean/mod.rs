@@ -13,6 +13,7 @@
 use std::collections::HashMap;
 
 use openck_esp::{Entry, FormId, GroupType, Plugin, REF_TYPES, Record, RecordFlags, Sig};
+use openck_lang::pick;
 use openck_model::{Item, Options, RecordValue, decode_opts, decode_value, encode_value, sub_def};
 use openck_plugins::{GlobalId, PluginSet};
 
@@ -383,7 +384,8 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
             return Err(Error::Fix {
                 sig: h.sig,
                 id: h.local,
-                what: "Skyrim.esm не среди мастеров — enable parent на игрока не поставить",
+                what: pick("Skyrim.esm is not among the masters: the enable parent cannot be set to the player",
+                    "Skyrim.esm не среди мастеров — enable parent на игрока не поставить"),
             });
         };
         // A deleted reference's body is usually empty, so the master version is taken in this plugin's FormIDs.
@@ -391,7 +393,7 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
         let theirs = set.record(master, h.form).ok_or(Error::Fix {
             sig: h.sig,
             id: h.local,
-            what: "нет версии мастера",
+            what: pick("the version of the master is missing", "нет версии мастера"),
         })?;
         let rec = plugin.record_at_mut(path).unwrap();
         let opts = Options {
@@ -401,7 +403,7 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
         let own = decode_opts(rec, &opts)?.ok_or(Error::Fix {
             sig: h.sig,
             id: h.local,
-            what: "тип не из схемы",
+            what: pick("the type is not in the schema", "тип не из схемы"),
         })?;
         // A deleted reference's body is usually empty or has no position; then the master version is taken,
         // with its FormIDs translated to this plugin's local ones.
@@ -412,7 +414,7 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
             let mut v = decode_opts(theirs, &opts)?.ok_or(Error::Fix {
                 sig: h.sig,
                 id: h.local,
-                what: "тип не из схемы",
+                what: pick("the type is not in the schema", "тип не из схемы"),
             })?;
             let mut bad = false;
             v.map_form_ids(|id| {
@@ -426,7 +428,8 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
                 return Err(Error::Fix {
                     sig: h.sig,
                     id: h.local,
-                    what: "версия мастера ссылается на форму вне мастеров плагина",
+                    what: pick("the version of the master links to a form outside the masters of the plugin",
+                        "версия мастера ссылается на форму вне мастеров плагина"),
                 });
             }
             v
@@ -440,14 +443,14 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
             let path = top_path(&v, *b"DATA").ok_or(Error::Fix {
                 sig: h.sig,
                 id: h.local,
-                what: "нет DATA в схеме",
+                what: pick("no DATA in the schema", "нет DATA в схеме"),
             })?;
             let sd = sub_def(v.def, &path).unwrap();
             let Some(old) = v.get_path(&path) else {
                 return Err(Error::Fix {
                     sig: h.sig,
                     id: h.local,
-                    what: "нет DATA (позиции)",
+                    what: pick("no DATA (position)", "нет DATA (позиции)"),
                 });
             };
             let mut data = Vec::new();
@@ -456,7 +459,7 @@ pub fn clean(set: &PluginSet, report: &Report) -> Result<(Plugin, Cleaned)> {
                 return Err(Error::Fix {
                     sig: h.sig,
                     id: h.local,
-                    what: "DATA короче позиции",
+                    what: pick("DATA is shorter than a position", "DATA короче позиции"),
                 });
             }
             data[8..12].copy_from_slice(&UDR_Z.to_le_bytes());
@@ -486,11 +489,11 @@ fn set_raw(v: &mut RecordValue, sig: [u8; 4], bytes: &[u8], h: &Hit) -> Result<(
         id: h.local,
         what,
     };
-    let path = top_path(v, sig).ok_or(err("подзаписи нет в схеме"))?;
+    let path = top_path(v, sig).ok_or(err(pick("the subrecord is not in the schema", "подзаписи нет в схеме")))?;
     let sd = sub_def(v.def, &path).unwrap();
     let mut rest = bytes;
     let value = decode_value(&sd.value, &mut rest, &v.ctx)
-        .map_err(|_| err("байты не разбираются по схеме"))?;
+        .map_err(|_| err(pick("the bytes are not decoded by the schema", "байты не разбираются по схеме")))?;
     // If the subrecord was kept as bytes, remove the old one so there are not two.
     v.items
         .retain(|it| !matches!(it, Item::Raw { path: p, .. } if *p == path));

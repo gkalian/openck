@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use openck_esp::{Field, FormId, Plugin};
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 
 use crate::forms::{EDID, Error, Result, edid_of, step};
@@ -13,15 +14,15 @@ use crate::forms::{EDID, Error, Result, edid_of, step};
 pub fn check_edid(name: &str) -> Result<()> {
     let bad = |why| Err(Error::Edid(name.into(), why));
     match name.bytes().next() {
-        None => return bad("пустой"),
-        Some(c) if c.is_ascii_digit() => return bad("начинается с цифры"),
+        None => return bad(pick("empty", "пустой")),
+        Some(c) if c.is_ascii_digit() => return bad(pick("starts with a digit", "начинается с цифры")),
         _ => {}
     }
     if !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
-        return bad("можно только латинские буквы, цифры и «_»");
+        return bad(pick("only Latin letters, digits and '_' are allowed", "можно только латинские буквы, цифры и «_»"));
     }
     if name.len() > 255 {
-        return bad("длиннее 255 символов");
+        return bad(pick("longer than 255 characters", "длиннее 255 символов"));
     }
     Ok(())
 }
@@ -210,7 +211,7 @@ pub fn next_edid(name: &str, word: bool, taken: impl Fn(&str) -> bool) -> String
 pub fn require_free(names: &Names, plugin: &Plugin, name: &str, except: Option<FormId>) -> Result<()> {
     check_edid(name)?;
     if names.taken(plugin, name, except) {
-        return Err(Error::Edid(name.into(), "уже занят"));
+        return Err(Error::Edid(name.into(), pick("already taken", "уже занят")));
     }
     Ok(())
 }

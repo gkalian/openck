@@ -1,5 +1,6 @@
 //! Scenes of a quest: new ones, deleting, the topics of their actions.
 
+use openck_lang::{pick, tr};
 use openck_model::{Item, Value, sub_def};
 use openck_plugins::GlobalId;
 
@@ -12,7 +13,7 @@ const SCENE: u16 = 14;
 
 impl Session {
     pub fn scene_add(&mut self, quest: GlobalId, edid: &str) -> Result<GlobalId> {
-        self.placing(&format!("Новая сцена {edid}"), |s| {
+        self.placing(&tr!("New Scene {edid}", "Новая сцена {edid}"), |s| {
             let g = s.talk_form(b"SCEN", edid)?;
             let mut f = s.open_form(g)?;
             for zero in [b"FNAM", b"INAM"] {
@@ -29,12 +30,13 @@ impl Session {
     /// Only a scene of the active plugin itself. The topics of its actions stay.
     pub fn scene_delete(&mut self, scene: GlobalId) -> Result<()> {
         self.own_only(&[scene])?;
-        self.placing("Удаление сцены", |s| s.delete(scene).map(drop))
+        self.placing(pick("Delete Scene", "Удаление сцены"), |s| s.delete(scene).map(drop))
     }
 
     pub(crate) fn own_only(&self, all: &[GlobalId]) -> Result<()> {
         match all.iter().find(|g| self.set.chain(**g) != [self.active]) {
-            Some(g) => other(format!("{} лежит в мастере: удалить можно только созданное в активном плагине", self.describe(*g))),
+            Some(g) => other(tr!("{} is in a master: only what the active plugin created can be deleted",
+                "{} лежит в мастере: удалить можно только созданное в активном плагине", self.describe(*g))),
             None => Ok(()),
         }
     }
@@ -42,7 +44,7 @@ impl Session {
     /// The topic of an action of dialogue: a new one, for a copied action with copies of the infos. It has no editor ID,
     /// as all topics of scenes.
     pub fn scene_topic(&mut self, quest: GlobalId, from: Option<GlobalId>) -> Result<GlobalId> {
-        self.placing("Новая тема сцены", |s| {
+        self.placing(pick("New Scene Topic", "Новая тема сцены"), |s| {
             let infos = from.map(|t| s.infos_of(t)).unwrap_or_default();
             let t = s.talk_topic(quest, None, "", SCENE, 2)?;
             let mut last = None;

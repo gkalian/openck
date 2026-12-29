@@ -12,6 +12,7 @@ openck-data.workspace = true
 openck-defs.workspace = true
 openck-esp.workspace = true
 openck-history = { path = "../openck-history" }
+openck-lang.workspace = true
 openck-mesh.workspace = true
 openck-model.workspace = true
 openck-plugins.workspace = true

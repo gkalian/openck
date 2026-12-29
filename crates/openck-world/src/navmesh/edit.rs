@@ -12,6 +12,7 @@ use openck_esp::{
     Field, FormId, ObjectIds, Plugin, Record, RecordFlags, RecordHeader, RefGroup, Sig,
 };
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 use crate::edit::{
     CellCopies, StringLookup, apply_cell, copy_as_override, plan_cell, visible_version,
@@ -867,7 +868,7 @@ impl<'a> Editor<'a> {
 /// Put the edits into the plugin in one history step (or inside an already open step).
 pub fn apply(history: &mut History, plugin: &mut Plugin, edits: Vec<NavmeshEdit>) -> Result<()> {
     let own = !history.is_open();
-    history.begin("Правка навмеша");
+    history.begin(pick("Edit Navmesh", "Правка навмеша"));
     let go = |history: &mut History, plugin: &mut Plugin| -> Result<()> {
         for e in edits {
             if e.replace {

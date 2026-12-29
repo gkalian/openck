@@ -2,6 +2,7 @@
 //! by
 //! name and links; their fields are not parsed.
 
+use openck_lang::pick;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::hkx::{Error, Hkx, Result, View, behaviors};
@@ -153,7 +154,7 @@ impl<'a> Loader<'a> {
 
     fn state(&self, v: View) -> Result<State> {
         Ok(State {
-            object: self.id(Some(v)).ok_or(Error::Eof("состояние"))?,
+            object: self.id(Some(v)).ok_or(Error::Eof(pick("state", "состояние")))?,
             name: v.text(96)?,
             id: v.u32(104)? as i32,
             probability: v.f32(108)?,

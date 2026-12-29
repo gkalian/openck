@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use openck_esp::{Plugin, Record, Sig, is_nested_type};
+use openck_lang::{pick, tr};
 use serde_json::Value as Json;
 
 use crate::codec::Codec;
@@ -99,14 +100,16 @@ pub fn export_dir(plugin: &Plugin, opts: &ExportOptions, dir: &Path) -> Result<D
     if dir.is_dir() && !index.is_file() && std::fs::read_dir(dir)?.next().is_some() {
         return Err(err(
             dir,
-            format!("папка не пуста и в ней нет {INDEX} — не похоже на экспорт плагина, не пишу"),
+            tr!("the folder is not empty and has no {INDEX}: it does not look like an exported plugin, nothing is written",
+                "папка не пуста и в ней нет {INDEX} — не похоже на экспорт плагина, не пишу"),
         ));
     }
     if index.is_file() {
         let head = std::fs::read(&index)?;
         let head = &head[..head.len().min(200)];
         if !String::from_utf8_lossy(head).contains("\"format\"") {
-            return Err(err(&index, "это не оглавление экспорта OpenCK — не пишу"));
+            return Err(err(&index, pick("this is not the index of an OpenCK export, nothing is written",
+                "это не оглавление экспорта OpenCK — не пишу")));
         }
     }
     let recs = Records::new(plugin, opts);
@@ -194,8 +197,9 @@ fn check_rel(rel: &str) -> std::result::Result<(), String> {
         {
             Ok(())
         }
-        _ => Err(format!(
-            "«{rel}»: путь к записи — «ТИП/имя.json» внутри папки экспорта"
+        _ => Err(tr!(
+            "'{rel}': the path of a record is 'TYPE/name.json' inside the export folder",
+                "«{rel}»: путь к записи — «ТИП/имя.json» внутри папки экспорта"
         )),
     }
 }
@@ -204,7 +208,7 @@ fn read_record(path: &Path, codec: &Codec) -> Result<Record> {
     let text = std::fs::read(path).map_err(|e| err(path, e.to_string()))?;
     let j: Json = serde_json::from_slice(&text).map_err(|e| err(path, e.to_string()))?;
     crate::record::record_from_json(codec, &j)
-        .map_err(|e| err(path, format!("запись {}: {e}", record_name(&j))))
+        .map_err(|e| err(path, tr!("record {}: {e}", "запись {}: {e}", record_name(&j))))
 }
 
 /// Import a folder. Record files missing from `plugin.json` are appended to the end of their top groups
@@ -220,7 +224,7 @@ pub fn import_dir(dir: &Path) -> Result<DirImport> {
         let mut resolve = |rel: &str, codec: &Codec| -> Result<Record> {
             let r = check_rel(rel).map_err(Error::Record).and_then(|()| {
                 if !referenced.insert(rel.to_lowercase()) {
-                    return Err(Error::Record(format!("«{rel}» упомянут дважды")));
+                    return Err(Error::Record(tr!("'{rel}' is mentioned twice", "«{rel}» упомянут дважды")));
                 }
                 let (folder, file) = rel.split_once('/').expect("check_rel");
                 read_record(&dir.join(folder).join(file), codec)
@@ -262,8 +266,9 @@ pub fn import_dir(dir: &Path) -> Result<DirImport> {
         if is_nested_type(rec.sig()) {
             return Err(err(
                 &path,
-                format!(
-                    "{} лежит во вложенной группе — впишите путь «{rel}» в дерево {INDEX}",
+                tr!(
+                    "{} lies in a nested group: write the path '{rel}' into the tree of {INDEX}",
+                        "{} лежит во вложенной группе — впишите путь «{rel}» в дерево {INDEX}",
                     sig_str(rec.sig().0)
                 ),
             ));

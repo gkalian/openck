@@ -4,6 +4,7 @@
 use openck_defs::{IntFormat, MemberDef, ValueDef};
 use openck_esp::{FormId, GroupType, Plugin, Record, RecordFlags, Sig};
 use openck_history::History;
+use openck_lang::{pick, tr};
 use openck_model::{Item, RecordValue, Value, sub_def};
 
 use crate::forms::{Error, Result, edid_of, step};
@@ -169,7 +170,8 @@ fn walk(d: &ValueDef, v: &mut Value, outer: &'static str, c: &mut Ctx) {
                     c.hits.push((name, from.to_string(), to.to_string()));
                     *x = i64::from(to.0);
                 } else {
-                    c.skipped.push(format!("поле «{name}» не принимает форму типа {}", c.to_type.unwrap()));
+                    c.skipped.push(tr!("field '{name}' does not accept a form of type {}",
+                        "поле «{name}» не принимает форму типа {}", c.to_type.unwrap()));
                 }
             }
             (What::Number { field, op }, f) if field.eq_ignore_ascii_case(name) => {
@@ -182,7 +184,8 @@ fn walk(d: &ValueDef, v: &mut Value, outer: &'static str, c: &mut Ctx) {
                     false => (0.0, 2f64.powi(i.ty.size() as i32 * 8) - 1.0),
                 };
                 if !n.is_finite() || n < min || n > max {
-                    c.skipped.push(format!("«{name}»: {n} не помещается в поле"));
+                    c.skipped.push(tr!("'{name}': {n} does not fit in the field",
+                        "«{name}»: {n} не помещается в поле"));
                 } else if n as i64 != *x {
                     c.hits.push((name, x.to_string(), num(n)));
                     *x = n as i64;
@@ -196,7 +199,7 @@ fn walk(d: &ValueDef, v: &mut Value, outer: &'static str, c: &mut Ctx) {
             {
                 let n = op.apply(f64::from(*x)) as f32;
                 if !n.is_finite() {
-                    c.skipped.push(format!("«{name}»: результат — не число"));
+                    c.skipped.push(tr!("'{name}': the result is not a number", "«{name}»: результат — не число"));
                 } else if n.to_bits() != x.to_bits() {
                     c.hits.push((name, x.to_string(), n.to_string()));
                     *x = n;
@@ -306,7 +309,8 @@ fn edit(r: &Record, localized: bool, what: &What, f: &Filter, to_type: Option<Si
                     out.skipped.push(Skipped {
                         form: r.form_id(),
                         sig: r.sig(),
-                        why: format!("подзапись {} не разобрана по схеме, а номер в ней есть", field.sig),
+                        why: tr!("subrecord {} is not decoded by the schema, but the form number is in it",
+                            "подзапись {} не разобрана по схеме, а номер в ней есть", field.sig),
                     });
                 }
             }
@@ -323,7 +327,8 @@ fn edit(r: &Record, localized: bool, what: &What, f: &Filter, to_type: Option<Si
 fn run(plugin: &Plugin, what: &What, f: &Filter, to_type: Option<Sig>) -> Result<(Report, Vec<Record>)> {
     if matches!(what, What::Text { .. }) && plugin.flags().has(RecordFlags::LOCALIZED) {
         // Texts are in the string tables: that is openck-translate.
-        return Err(Error::Query("текст локализованного плагина лежит в таблицах строк".into()));
+        return Err(Error::Query(pick("the text of a localized plugin is in its string tables",
+            "текст локализованного плагина лежит в таблицах строк").into()));
     }
     let localized = plugin.flags().has(RecordFlags::LOCALIZED);
     let needle = match what {
@@ -374,7 +379,7 @@ pub fn preview(plugin: &Plugin, what: &What, f: &Filter, to_type: Option<Sig>) -
 /// Replace in one history step. `to_type` is the type of the new form: fields that do not accept it are skipped.
 pub fn replace(plugin: &mut Plugin, h: &mut History, what: &What, f: &Filter, to_type: Option<Sig>) -> Result<Report> {
     let (out, new) = run(plugin, what, f, to_type)?;
-    step(plugin, h, "Замена", |plugin, h| {
+    step(plugin, h, pick("Replace", "Замена"), |plugin, h| {
         for n in new {
             let id = n.form_id();
             h.replace(plugin, id, n)?;

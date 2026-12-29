@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use openck_esp::{Field, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::place::{PLACED, ref_type};
@@ -66,10 +67,11 @@ impl Session {
     pub fn find_swaps(&mut self, find: &str, replace: &str, scope: &Scope) -> Result<Vec<Swap>> {
         let (find, replace) = (find.trim().to_ascii_lowercase(), replace.trim().to_ascii_lowercase());
         if find.is_empty() || replace.is_empty() || find == replace {
-            return other("нужны две разные непустые строки");
+            return other(pick("two different strings are needed, neither empty", "нужны две разные непустые строки"));
         }
         if find.matches('*').count() != replace.matches('*').count() {
-            return other("в обеих строках должно быть поровну звёздочек");
+            return other(pick("both strings must have the same number of asterisks",
+                "в обеих строках должно быть поровну звёздочек"));
         }
         self.build_world()?;
         let mut bases: BTreeMap<GlobalId, usize> = BTreeMap::new();
@@ -110,11 +112,13 @@ impl Session {
         for (old, new) in pairs {
             let kind = |g: GlobalId| self.set.winner(g).and_then(|(_, r)| ref_type(r.sig()));
             if old == new || kind(*new).is_none() {
-                return other(format!("{} нельзя поставить вместо {}", self.describe(*new), self.describe(*old)));
+                return other(tr!("{} cannot be put in place of {}",
+                    "{} нельзя поставить вместо {}", self.describe(*new), self.describe(*old)));
             }
             // An actor stands in the world as a record of another type.
             if kind(*old).is_some_and(|k| Some(k) != kind(*new)) {
-                return other(format!("{} и {}: актёра и предмет друг на друга не заменить", self.describe(*old), self.describe(*new)));
+                return other(tr!("{} and {}: an actor and an item cannot replace each other",
+                    "{} и {}: актёра и предмет друг на друга не заменить", self.describe(*old), self.describe(*new)));
             }
         }
         let pairs: HashMap<GlobalId, GlobalId> = pairs.iter().copied().collect();
@@ -124,7 +128,7 @@ impl Session {
         }
         let mut list: Vec<GlobalId> = refs.keys().copied().collect();
         list.sort_unstable();
-        self.placing("Замена объектов", |s| {
+        self.placing(pick("Replace Objects", "Замена объектов"), |s| {
             for new in pairs.values() {
                 s.masters_of(*new)?;
             }

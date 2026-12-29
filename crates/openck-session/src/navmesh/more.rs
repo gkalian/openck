@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use openck_lang::{pick, tr};
 use openck_world::CellKind;
 
 use super::*;
@@ -62,9 +63,9 @@ impl Session {
         self.build_world()?;
         let list = self.navmeshes_of(cell);
         if list.is_empty() {
-            return other("в ячейке нет навмеша");
+            return other(pick("there is no navmesh in the cell", "в ячейке нет навмеша"));
         }
-        self.nav_edit("Очистка укрытий навмеша", &list, |ed, _, _| {
+        self.nav_edit(pick("Clear Navmesh Cover", "Очистка укрытий навмеша"), &list, |ed, _, _| {
             let mut n = 0;
             for id in &list {
                 let old: Vec<u16> = ed.geometry(*id)?.triangles.iter().map(|t| t.cover).collect();
@@ -83,7 +84,7 @@ impl Session {
         self.build_world()?;
         let all: Vec<(GlobalId, usize)> = self.scene_navmeshes(cell).iter().filter(|m| !auto || self.is_auto(m.form)).flat_map(|m| (0..m.triangles.len()).filter(|t| m.triangles[*t].live).map(|t| (m.form, t)).collect::<Vec<_>>()).collect();
         if all.is_empty() {
-            return other("в ячейке нет навмеша");
+            return other(pick("there is no navmesh in the cell", "в ячейке нет навмеша"));
         }
         self.nav_delete(&all, &[])
     }
@@ -94,7 +95,7 @@ impl Session {
         self.build_world()?;
         let list = self.navmeshes_of(cell);
         if list.is_empty() {
-            return other("в ячейке нет навмеша");
+            return other(pick("there is no navmesh in the cell", "в ячейке нет навмеша"));
         }
         let world = self.world.as_ref().unwrap();
         let corner = match world.cells.get(&cell).map(|c| c.kind) {
@@ -105,7 +106,7 @@ impl Session {
         let col = openck_world::collision::Collider::new(&self.set, &self.fs, self.world.as_ref().unwrap());
         let (soup, ..) = openck_navgen::cell(&col, self.world.as_ref().unwrap(), &self.set, cell)?;
         drop(col);
-        self.nav_edit("Проход по навмешу", &list, |ed, w, set| {
+        self.nav_edit(pick("Pass over the Navmesh", "Проход по навмешу"), &list, |ed, w, set| {
             let mut count = (0, 0);
             for (n, auto) in list.iter().zip(&auto) {
                 let g = ed.geometry(*n)?;
@@ -135,13 +136,16 @@ impl Session {
     pub fn nav_separate(&mut self, triangles: &[(GlobalId, usize)]) -> Result<NavDone<GlobalId>> {
         self.build_world()?;
         let from: BTreeSet<GlobalId> = triangles.iter().map(|t| t.0).collect();
-        let [from] = from.into_iter().collect::<Vec<_>>()[..] else { return other("выделите треугольники одного навмеша") };
-        let Some(cell) = self.world.as_ref().unwrap().navmeshes.get(&from).map(|n| n.cell) else { return other(format!("навмеша {from} нет")) };
+        let [from] = from.into_iter().collect::<Vec<_>>()[..] else { return other(pick("select triangles of one navmesh",
+            "выделите треугольники одного навмеша")) };
+        let Some(cell) = self.world.as_ref().unwrap().navmeshes.get(&from).map(|n| n.cell) else { return other(tr!("no navmesh {from}",
+            "навмеша {from} нет")) };
         let chosen: BTreeSet<usize> = triangles.iter().map(|t| t.1).collect();
-        self.nav_edit("Отдельный навмеш", &[from], |ed, _, _| {
+        self.nav_edit(pick("Separate Navmesh", "Отдельный навмеш"), &[from], |ed, _, _| {
             let g = ed.geometry(from)?.clone();
             if (0..g.triangles.len()).all(|t| chosen.contains(&t) || g.degenerate(&g.triangles[t])) {
-                return other("выделен весь навмеш: отделять нечего");
+                return other(pick("the whole navmesh is selected: there is nothing to separate",
+                    "выделен весь навмеш: отделять нечего"));
             }
             let new = ed.create(cell)?;
             let mut at: HashMap<u16, u16> = HashMap::new();
@@ -187,7 +191,7 @@ impl Session {
         if list.is_empty() {
             return Ok(0);
         }
-        self.placing("Флаг автогенерации навмеша", |s| {
+        self.placing(pick("Navmesh Auto-Generation Flag", "Флаг автогенерации навмеша"), |s| {
             for n in &list {
                 s.ensure_override(*n)?;
             }
@@ -272,11 +276,11 @@ impl Session {
     /// Put cover on a free edge, or take it off. For the third edge the triangle is turned, so the edge may get another
     /// number, which is returned.
     pub fn nav_set_cover(&mut self, nav: GlobalId, t: usize, e: usize, cover: Option<EdgeCover>) -> Result<NavDone<usize>> {
-        self.nav_edit("Укрытие на ребре", &[nav], |ed, _, _| {
+        self.nav_edit(pick("Cover on an Edge", "Укрытие на ребре"), &[nav], |ed, _, _| {
             let g = ed.geometry(nav)?;
             let x = *g.live(t).map_err(navmesh::Error::from)?;
             if !g.is_free(t, e) {
-                return other("укрытие ставится только на свободное ребро");
+                return other(pick("cover is set only on a free edge", "укрытие ставится только на свободное ребро"));
             }
             let mut e = e;
             if e == 2 {
@@ -284,7 +288,8 @@ impl Session {
                     return Ok(e);
                 }
                 if x.cover & HEIGHT != 0 && (x.cover >> 6) & HEIGHT != 0 {
-                    return other("у треугольника уже два укрытия, третьему места нет");
+                    return other(pick("the triangle already has two covers, there is no place for a third",
+                        "у треугольника уже два укрытия, третьему места нет"));
                 }
                 if x.cover & 0xFFF != 0 {
                     // One of the two moves with the turn, and the free place must become this edge's.

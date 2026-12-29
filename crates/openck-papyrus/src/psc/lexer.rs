@@ -1,6 +1,7 @@
 //! Tokens. The source is bytes: authors use different encodings, and outside strings and comments only ASCII matters.
 
 use crate::psc::{Error, Kind, Span};
+use openck_lang::pick;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tok {
@@ -51,7 +52,8 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
                     i += 1;
                 }
                 if i >= s.len() {
-                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: s.len() as u32 }, "комментарий не закрыт"));
+                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: s.len() as u32 }, pick("the comment is not closed",
+                        "комментарий не закрыт")));
                 }
                 i = (i + 2).min(s.len());
             }
@@ -65,7 +67,8 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
                     i += 1;
                 }
                 if i >= s.len() {
-                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: s.len() as u32 }, "скобка { не закрыта"));
+                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: s.len() as u32 }, pick("the bracket { is not closed",
+                        "скобка { не закрыта")));
                 }
                 i = (i + 1).min(s.len());
                 push(Tok::Doc, i);
@@ -82,7 +85,8 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
                     }
                 }
                 if k < s.len() && s[k] != b'\r' && s[k] != b'\n' {
-                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: from as u32 + 1 }, "после \\ ждали конец строки"));
+                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: from as u32 + 1 }, pick("the end of the line is expected after \\",
+                        "после \\ ждали конец строки")));
                     i += 1;
                     continue;
                 }
@@ -94,7 +98,8 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
                     i += if s[i] == b'\\' && i + 1 < s.len() && s[i + 1] != b'\n' && s[i + 1] != b'\r' { 2 } else { 1 };
                 }
                 if at(i) != b'"' {
-                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: i as u32 }, "строка не закрыта"));
+                    errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: i as u32 }, pick("the string is not closed",
+                        "строка не закрыта")));
                 } else {
                     i += 1;
                 }
@@ -105,7 +110,8 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
                 });
                 if let Some(k) = esc.1 {
                     let k = (from + k) as u32;
-                    errors.push(Error::new(Kind::Syntax, Span { from: k, to: k + 2 }, "после \\ в строке бывают только \\, \", n и t"));
+                    errors.push(Error::new(Kind::Syntax, Span { from: k, to: k + 2 }, pick("in a string \\ can be followed only by \\, \", n and t",
+                        "после \\ в строке бывают только \\, \", n и t")));
                 }
                 push(Tok::Str, i);
             }
@@ -148,7 +154,8 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
                     }
                 }
                 i += 1;
-                errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: i as u32 }, "непонятный символ"));
+                errors.push(Error::new(Kind::Syntax, Span { from: from as u32, to: i as u32 }, pick("unknown character",
+                    "непонятный символ")));
             }
         }
     }

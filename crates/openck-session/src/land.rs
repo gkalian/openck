@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use openck_esp::{FormId, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::land::format::{Land, Layer, SPACING};
 use openck_world::land::terrain::{Fill, Op, State, Stroke, Terrain, apply_edits, exterior_of};
@@ -84,13 +85,14 @@ impl Session {
     /// Begin a stroke in the world `cell` belongs to; an interior has no landscape.
     pub fn land_begin(&mut self, cell: GlobalId, tool: LandTool) -> Result<LandStroke> {
         let Some((space, ..)) = exterior_of(self.build_world()?, cell) else {
-            return other("в интерьере нет ландшафта");
+            return other(pick("an interior has no landscape", "в интерьере нет ландшафта"));
         };
         if let LandTool::Paint { texture, .. } = tool
             && texture.0 != 0
             && self.base_version(texture).is_none()
         {
-            return other(format!("текстура {} есть только в плагинах после активного", self.describe(texture)));
+            return other(tr!("texture {} is only in the plugins after the active one",
+                "текстура {} есть только в плагинах после активного", self.describe(texture)));
         }
         Ok(LandStroke { space, tool, before: State::default(), after: State::default(), mask: BTreeMap::new() })
     }
@@ -162,17 +164,17 @@ impl Session {
 
     /// Write the stroke into the active plugin with the masters and the cells it needs. `false` if it changed nothing.
     pub fn land_commit(&mut self, k: LandStroke) -> Result<bool> {
-        self.write_land("Правка ландшафта", k.space, k.after)
+        self.write_land(pick("Edit Landscape", "Правка ландшафта"), k.space, k.after)
     }
 
     /// A landscape for an exterior cell without one: at the default height of the world, as the CK makes it, joined to
     /// the neighbours.
     pub fn create_land(&mut self, cell: GlobalId) -> Result<()> {
         let Some((space, x, y)) = exterior_of(self.build_world()?, cell) else {
-            return other("в интерьере нет ландшафта");
+            return other(pick("an interior has no landscape", "в интерьере нет ландшафта"));
         };
         let state = self.terrain(self.world().unwrap(), space, State::default(), |t| Ok(t.create(x, y, Fill::Default).map(|_| ())?))?;
-        self.write_land("Новый ландшафт", space, state)?;
+        self.write_land(pick("New Landscape", "Новый ландшафт"), space, state)?;
         Ok(())
     }
 

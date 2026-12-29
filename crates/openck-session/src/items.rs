@@ -3,6 +3,7 @@
 
 use openck_defs::ValueDef;
 use openck_esp::{FormId, Sig};
+use openck_lang::{pick, tr};
 use openck_model::{Value, decode_value, sub_def};
 use openck_plugins::GlobalId;
 
@@ -252,15 +253,17 @@ impl Session {
     /// `data` is the global variable of an NPC or the rank in a faction.
     pub fn set_owner(&self, form: &mut Form, path: &[u16], owner: GlobalId, data: u32, condition: f32) -> Result<()> {
         let Some(ValueDef::Struct(d)) = sub_def(form.value.def, path).map(|d| &d.value) else {
-            return other("COED: нет такого места");
+            return other(pick("COED: no such place", "COED: нет такого места"));
         };
-        let Some(ValueDef::Union(u)) = d.fields.get(1) else { return other("COED: схема другая") };
+        let Some(ValueDef::Union(u)) = d.fields.get(1) else { return other(pick("COED: the schema is different",
+            "COED: схема другая")) };
         let kind = match self.sig_of(owner).map(|s| s.0).as_ref() {
             Some(b"NPC_") => 1,
             Some(b"FACT") => 2,
             _ => 0,
         };
-        let Some(def) = u.variants.get(kind) else { return other("COED: схема другая") };
+        let Some(def) = u.variants.get(kind) else { return other(pick("COED: the schema is different",
+            "COED: схема другая")) };
         let v = decode_value(def, &mut &data.to_le_bytes()[..], &form.value.ctx).map_err(|e| Error::Other(format!("COED: {e:?}")))?;
         let v = vec![Value::Int(i64::from(owner.0)), Value::Union(kind as u16, Box::new(v)), Value::Float(condition)];
         Ok(form.value.set_path(path, Value::Struct(v))?)
@@ -336,10 +339,11 @@ impl Session {
 
     /// Put actors into a faction with a rank, or take them out of it (`None`); the actors are written at once, in one step.
     pub fn set_faction_ranks(&mut self, faction: GlobalId, actors: &[(GlobalId, Option<i8>)]) -> Result<()> {
-        self.placing("Члены фракции", |s| {
+        self.placing(pick("Faction Members", "Члены фракции"), |s| {
             for (g, rank) in actors {
                 let mut f = s.open_form(*g)?;
-                let Some(p) = f.list("Factions") else { return other(format!("{g} — не актёр")) };
+                let Some(p) = f.list("Factions") else { return other(tr!("{g} is not an actor",
+                    "{g} — не актёр")) };
                 let at = |i: usize| [&p[..], &[i as u16]].concat();
                 let old = (0..f.value.element_count(&p)).find(|i| f.bytes_at(&at(*i)).and_then(|b| u32_at(&b, 0)) == Some(faction.0));
                 match (old, rank) {

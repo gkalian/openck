@@ -2,17 +2,8 @@
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-static RU: AtomicBool = AtomicBool::new(false);
-
-pub fn set_ru(on: bool) {
-    RU.store(on, Ordering::Relaxed);
-}
-
-pub fn is_ru() -> bool {
-    RU.load(Ordering::Relaxed)
-}
+pub use openck_lang::{is_ru, set_ru};
 
 /// Translation of an interface string; the English original if there is none or the language is English.
 pub fn tl(s: &'static str) -> &'static str {

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use openck_data::{DataFs, Source};
+use openck_lang::{pick, tr};
 use openck_papyrus::pex::Pex;
 use openck_plugins::PluginSet;
 
@@ -173,8 +174,9 @@ pub fn plan(set: &PluginSet, fs: &DataFs, m: &Merged) -> Plan {
                 {
                     plan.notes.push(Note {
                         path: path.clone(),
-                        text: format!(
-                            "в {} перекрыт другим источником, переносим версию архива",
+                        text: tr!(
+                            "in {} it is overridden by another source, the version of the archive is taken",
+                                "в {} перекрыт другим источником, переносим версию архива",
                             a.name
                         ),
                     });
@@ -199,11 +201,12 @@ pub fn plan(set: &PluginSet, fs: &DataFs, m: &Merged) -> Plan {
             (
                 // The game looks for SEQ by the name up to the first dot (openck_dialogue::seq::path).
                 format!("seq\\{}.seq", name.split('.').next().unwrap_or(&name)),
-                "SEQ участника не переносится: SEQ результата пишется заново (`openck merge`, `openck seq`)",
+                pick("the SEQ of the source plugin is not copied: the SEQ of the result is written anew (`openck merge`, `openck seq`)",
+                    "SEQ участника не переносится: SEQ результата пишется заново (`openck merge`, `openck seq`)"),
             ),
             (
                 format!("{st}.ini"),
-                "ini плагина: переименовать под результат",
+                pick("ini of the plugin: rename it after the result", "ini плагина: переименовать под результат"),
             ),
         ] {
             if fs.exists(&path) {
@@ -228,7 +231,8 @@ pub fn plan(set: &PluginSet, fs: &DataFs, m: &Merged) -> Plan {
         for path in other {
             plan.notes.push(Note {
                 path,
-                text: format!("в пути папка {name}: проверить, не ищется ли файл по имени плагина"),
+                text: tr!("the path has the folder {name}: check whether the file is looked up by the plugin name",
+                    "в пути папка {name}: проверить, не ищется ли файл по имени плагина"),
             });
         }
     }
@@ -259,7 +263,8 @@ fn scripts(set: &PluginSet, fs: &DataFs, m: &Merged, plan: &mut Plan) {
             if let Some(n) = names.iter().find(|n| **n == s) {
                 plan.notes.push(Note {
                     path: path.clone(),
-                    text: format!("строка «{n}» в скрипте (GetFormFromFile и т. п.): заменить на {} и новые FormID", m.name),
+                    text: tr!("string '{n}' in a script (GetFormFromFile and the like): replace it with {} and new FormIDs",
+                        "строка «{n}» в скрипте (GetFormFromFile и т. п.): заменить на {} и новые FormID", m.name),
                 });
                 break;
             }

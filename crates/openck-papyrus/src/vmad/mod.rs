@@ -22,6 +22,7 @@ mod tests;
 
 pub use check::{Problem, check};
 pub use crate::pex::pex_path;
+use openck_lang::tr;
 pub use props::{check_properties, forms_of_type, native_type};
 
 use openck_conditions::Names;
@@ -31,7 +32,7 @@ pub const VMAD: Sig = Sig(*b"VMAD");
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum Error {
-    #[error("байт {at}: данные кончились, читаем {what}")]
+    #[error("{}", tr!("byte {at}: the data ended while reading {what}", "байт {at}: данные кончились, читаем {what}"))]
     Eof { at: usize, what: &'static str },
 }
 

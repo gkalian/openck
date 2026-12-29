@@ -23,6 +23,7 @@ pub use args::Args;
 use openck_data::DataFs;
 use openck_data::mo2::Profile;
 use openck_esp::{FormId, Plugin};
+use openck_lang::{pick, tr};
 use openck_plugins::{GlobalId, LoadOrder, PluginSet, find_file, parse_ccc, parse_plugins_txt};
 
 /// The game and the plugin set around the working plugin.
@@ -41,11 +42,12 @@ pub fn game(a: &Args) -> Result<PathBuf, String> {
         Some(s) => PathBuf::from(s),
         None => std::env::var_os("OPENCK_SKYRIM_DIR")
             .map(PathBuf::from)
-            .ok_or("не указана игра: --game или OPENCK_SKYRIM_DIR")?,
+            .ok_or(pick("the game is not given: --game or OPENCK_SKYRIM_DIR",
+                "не указана игра: --game или OPENCK_SKYRIM_DIR"))?,
     };
     match root.join("Data").is_dir() {
         true => Ok(root),
-        false => Err(format!("{}: нет папки Data", root.display())),
+        false => Err(tr!("{}: no Data folder", "{}: нет папки Data", root.display())),
     }
 }
 
@@ -69,14 +71,16 @@ impl Ctx {
         let mut list: Vec<String> = Vec::new();
         for n in names {
             let path = Path::new(n);
-            let name = path.file_name().ok_or(format!("{n}: не файл"))?.to_string_lossy().into_owned();
+            let name = path.file_name().ok_or(tr!("{n}: not a file",
+                "{n}: не файл"))?.to_string_lossy().into_owned();
             if path.components().count() > 1 {
                 if !path.is_file() {
-                    return Err(format!("{n}: нет такого файла"));
+                    return Err(tr!("{n}: no such file", "{n}: нет такого файла"));
                 }
                 outside.insert(name.to_lowercase(), path.to_path_buf());
             } else if find_file(&layers, &name).is_none() {
-                return Err(format!("{name}: нет в Data; для файла в другом месте укажите путь, для модов MO2 — --mo2"));
+                return Err(tr!("{name}: not in Data; give the path for a file elsewhere, or --mo2 for MO2 mods",
+                    "{name}: нет в Data; для файла в другом месте укажите путь, для модов MO2 — --mo2"));
             }
             list.push(name);
         }
@@ -89,7 +93,7 @@ impl Ctx {
         let whole = match &profile {
             Some(p) => {
                 let (o, dropped) = p.order(&ccc).map_err(text)?;
-                dropped.iter().for_each(|d| eprintln!("не загружен: {d}"));
+                dropped.iter().for_each(|d| eprintln!("{}", tr!("not loaded: {d}", "не загружен: {d}")));
                 if want.is_empty() {
                     want = o.entries.iter().map(|e| (e.name.clone(), true)).collect();
                 }
@@ -108,7 +112,8 @@ impl Ctx {
                 queue.extend(Plugin { header, entries: vec![] }.masters());
             }
             if need.len() > 4096 {
-                return Err("мастера ссылаются друг на друга по кругу".into());
+                return Err(pick("the masters depend on each other in a circle",
+                    "мастера ссылаются друг на друга по кругу").into());
             }
         }
         for n in need.into_iter().rev() {
@@ -152,7 +157,7 @@ impl Ctx {
             (Some(p), Some(o)) => DataFs::for_profile(&root, p, o).map_err(text)?,
             _ => DataFs::for_game(&root, &order).map_err(text)?,
         };
-        let p = set.position(&list[0]).ok_or(format!("{}: не загрузился", list[0]))?;
+        let p = set.position(&list[0]).ok_or(tr!("{}: not loaded", "{}: не загрузился", list[0]))?;
         Ok(Ctx {
             language: a.value("--language").map_or(settings.language, str::to_string),
             path: place(&list[0]).unwrap_or(data.join(&list[0])),
@@ -179,12 +184,14 @@ impl Ctx {
         }
         openck_conditions::EditorIds::build(&self.set)
             .find(s)
-            .ok_or(format!("«{s}»: нет такой формы, или имя не единственное"))
+            .ok_or(tr!("'{s}': there is no such form, or the name is not unique",
+                "«{s}»: нет такой формы, или имя не единственное"))
     }
 
     pub fn local(&self, s: &str) -> Result<FormId, String> {
         let g = self.form(s)?;
-        self.set.to_local(self.p, g).ok_or(format!("«{s}»: файла формы нет среди мастеров плагина"))
+        self.set.to_local(self.p, g).ok_or(tr!("'{s}': the file of the form is not among the masters of the plugin",
+            "«{s}»: файла формы нет среди мастеров плагина"))
     }
 }
 
@@ -206,7 +213,8 @@ fn needed(base: &LoadOrder, names: &[String]) -> Result<LoadOrder, String> {
 pub fn write_file(a: &Args, path: &Path, data: &[u8]) -> Result<(), String> {
     if path.exists() {
         if !a.has("--force") {
-            return Err(format!("{} уже есть; чтобы перезаписать — --force", path.display()));
+            return Err(tr!("{} already exists; to overwrite it use --force",
+                "{} уже есть; чтобы перезаписать — --force", path.display()));
         }
         let me = std::fs::canonicalize(path).map_err(text)?;
         for r in &a.rest {
@@ -216,7 +224,8 @@ pub fn write_file(a: &Args, path: &Path, data: &[u8]) -> Result<(), String> {
                 there.extend(p.map(|p| p.layers).unwrap_or_default().iter().map(|l| Some(l.join(r))));
             }
             if there.into_iter().flatten().any(|x| std::fs::canonicalize(x).is_ok_and(|x| x == me)) {
-                return Err(format!("{}: это исходный файл, перезаписывать его нельзя", path.display()));
+                return Err(tr!("{}: this is the source file, it cannot be overwritten",
+                    "{}: это исходный файл, перезаписывать его нельзя", path.display()));
             }
         }
     }
@@ -226,22 +235,28 @@ pub fn write_file(a: &Args, path: &Path, data: &[u8]) -> Result<(), String> {
     let dir = path.parent().unwrap_or(Path::new(".")).join("openck_backup");
     let b = openck_esp::Backups { dir, keep: 20 };
     let old = openck_esp::save_atomic(path, data, Some(&b)).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!("записан {}, байт {}", path.display(), data.len());
+    println!("{}", tr!("written: {}, {} bytes", "записан {}, байт {}", path.display(), data.len()));
     if let Some(o) = old {
-        println!("прежний файл: {}", o.display());
+        println!("{}", tr!("the previous file: {}", "прежний файл: {}", o.display()));
     }
     Ok(())
 }
 
 fn main() -> ExitCode {
-    let mut it = std::env::args().skip(1);
+    let mut it = match openck_lang::from_args(std::env::args().skip(1)) {
+        Ok(a) => a.into_iter(),
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
     let cmd = match it.next() {
         None => {
-            println!("{}", args::USAGE);
+            println!("{}", args::usage());
             return ExitCode::from(2);
         }
         Some(c) if matches!(&c[..], "-h" | "--help" | "help") => {
-            println!("{}", args::USAGE);
+            println!("{}", args::usage());
             return ExitCode::SUCCESS;
         }
         Some(c) => c,
@@ -251,7 +266,7 @@ fn main() -> ExitCode {
         // There are findings.
         Ok(false) => ExitCode::from(1),
         Err(e) => {
-            eprintln!("ошибка: {e}");
+            eprintln!("{}", tr!("error: {e}", "ошибка: {e}"));
             ExitCode::from(2)
         }
     }

@@ -7,6 +7,7 @@ use std::process::Command;
 
 use openck_dialogue::voice::{Audio, FUZE, Fuz, RiffKind};
 use openck_esp::{FormId, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::CellKind;
 
@@ -28,7 +29,8 @@ fn place(path: &str) -> String {
 fn unpack(tool: &Path, xwm: &[u8]) -> Result<Vec<u8>> {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     if !tool.is_file() {
-        return other(format!("звук в xWMA, а утилиты CK нет: {}", tool.display()));
+        return other(tr!("the sound is in xWMA and the CK tool is missing: {}",
+            "звук в xWMA, а утилиты CK нет: {}", tool.display()));
     }
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("openck-sound-{}-{n}", std::process::id()));
@@ -42,7 +44,7 @@ fn unpack(tool: &Path, xwm: &[u8]) -> Result<Vec<u8>> {
         std::fs::read(dir.join("a.wav"))
     })();
     let _ = std::fs::remove_dir_all(&dir);
-    made.or_else(|e| other(format!("xwmaencode не раскрыл звук: {e}")))
+    made.or_else(|e| other(tr!("xwmaencode did not unpack the sound: {e}", "xwmaencode не раскрыл звук: {e}")))
 }
 
 /// A sound that was read.
@@ -101,7 +103,8 @@ impl Session {
         let path = place(path);
         let stem = path.rsplit_once('.').map_or(&path[..], |x| x.0);
         let names = [path.clone(), format!("{stem}.wav"), format!("{stem}.xwm")];
-        let Some(b) = names.iter().find_map(|n| self.fs.read(n).ok().flatten()) else { return other(format!("нет файла {path}")) };
+        let Some(b) = names.iter().find_map(|n| self.fs.read(n).ok().flatten()) else { return other(tr!("no file {path}",
+            "нет файла {path}")) };
         let bad = |e: &dyn std::fmt::Display| Error::Other(format!("{path}: {e}"));
         let b = if b.starts_with(&FUZE) { Fuz::decode(&b).map_err(|e| bad(&e))?.audio } else { b };
         match Audio::parse(&b).map_err(|e| bad(&e))?.kind {
@@ -172,7 +175,7 @@ impl Session {
     /// «Categorize Sounds», «Categorize Categories»: put sounds and categories into a category as one step. How many went.
     pub fn categorize(&mut self, to: GlobalId, all: &[GlobalId]) -> Result<usize> {
         if self.sig_of(to) != Some(Sig(*b"SNCT")) {
-            return other("категория ещё не сохранена");
+            return other(pick("the category is not saved yet", "категория ещё не сохранена"));
         }
         let mut n = 0;
         self.placing("Categorize", |s| {
@@ -204,7 +207,7 @@ impl Session {
     /// Give a world another atlas: the file is copied to its place. The one that was there stays beside it as `.bak`.
     pub fn set_tree_atlas(&mut self, world: GlobalId, file: &Path) -> Result<PathBuf> {
         if self.sig_of(world) != Some(Sig(*b"WRLD")) || self.editor_id(world).is_empty() {
-            return other("у мира нет EditorID");
+            return other(pick("the world has no EditorID", "у мира нет EditorID"));
         }
         let to = self.tree_atlas(world);
         if std::fs::canonicalize(file).ok().is_some_and(|f| std::fs::canonicalize(&to).ok() == Some(f)) {

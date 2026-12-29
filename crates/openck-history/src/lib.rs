@@ -11,14 +11,16 @@
 use std::collections::BTreeSet;
 
 use openck_esp::{CellPlace, Entry, FormId, Group, GroupHeader, GroupType, Plugin, Record, RefGroup};
+use openck_lang::{pick, tr};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
     Esp(#[from] openck_esp::Error),
-    #[error("записи {0} нет в плагине")]
+    #[error("{}", tr!("record {_0} is not in the plugin", "записи {_0} нет в плагине"))]
     NotFound(FormId),
-    #[error("после вставки запись {0} не нашлась — раскладка вставки изменилась")]
+    #[error("{}", tr!("record {_0} was not found after inserting: the layout of the insertion has changed",
+        "после вставки запись {_0} не нашлась — раскладка вставки изменилась"))]
     Lost(FormId),
 }
 
@@ -290,7 +292,7 @@ impl History {
             new: vec![Entry::Record(rec)],
         };
         let s = swap_in(plugin, s, 1);
-        self.record("Правка записи", Change::Splice(s));
+        self.record(pick("Edit Record", "Правка записи"), Change::Splice(s));
         Ok(())
     }
 
@@ -337,14 +339,14 @@ impl History {
             new: Vec::new(),
         };
         let s = swap_in(plugin, s, count);
-        self.record("Удаление записи", Change::Splice(s));
+        self.record(pick("Delete Record", "Удаление записи"), Change::Splice(s));
         Ok(rec)
     }
 
     /// `Plugin::insert_record`, recorded in the history.
     pub fn insert_record(&mut self, plugin: &mut Plugin, rec: Record) -> Result<()> {
         let id = rec.form_id();
-        self.inserted(plugin, id, "Новая запись", |p| p.insert_record(rec))
+        self.inserted(plugin, id, pick("New Record", "Новая запись"), |p| p.insert_record(rec))
     }
 
     /// `Plugin::insert_cell`, recorded in the history.
@@ -356,19 +358,19 @@ impl History {
         place: CellPlace,
     ) -> Result<()> {
         let id = cell.form_id();
-        self.inserted(plugin, id, "Новая ячейка", |p| p.insert_cell(cell, children, place))
+        self.inserted(plugin, id, pick("New Cell", "Новая ячейка"), |p| p.insert_cell(cell, children, place))
     }
 
     /// `Plugin::insert_ref`, recorded in the history.
     pub fn insert_ref(&mut self, plugin: &mut Plugin, cell: FormId, kind: RefGroup, rec: Record) -> Result<()> {
         let id = rec.form_id();
-        self.inserted(plugin, id, "Новая ссылка", |p| p.insert_ref(cell, kind, rec))
+        self.inserted(plugin, id, pick("New Reference", "Новая ссылка"), |p| p.insert_ref(cell, kind, rec))
     }
 
     /// `Plugin::insert_info`, recorded in the history.
     pub fn insert_info(&mut self, plugin: &mut Plugin, dial: FormId, info: Record, after: Option<FormId>) -> Result<()> {
         let id = info.form_id();
-        self.inserted(plugin, id, "Новая реплика", |p| p.insert_info(dial, info, after))
+        self.inserted(plugin, id, pick("New Response", "Новая реплика"), |p| p.insert_info(dial, info, after))
     }
 
     /// Replace the whole record tree (operations that change FormIDs across the whole plugin).
@@ -381,14 +383,14 @@ impl History {
             new: entries,
         };
         let s = swap_in(plugin, s, count);
-        self.record("Замена содержимого", Change::Splice(s));
+        self.record(pick("Replace Contents", "Замена содержимого"), Change::Splice(s));
     }
 
     /// Replace TES4.
     pub fn set_header(&mut self, plugin: &mut Plugin, header: Record) {
         let old = std::mem::replace(&mut plugin.header, header.clone());
         if old != header {
-            self.record("Заголовок плагина", Change::Header { old, new: header });
+            self.record(pick("Plugin Header", "Заголовок плагина"), Change::Header { old, new: header });
         }
     }
 

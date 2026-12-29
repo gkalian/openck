@@ -19,6 +19,7 @@ image.workspace = true
 openck-data.workspace = true
 openck-defs.workspace = true
 openck-esp.workspace = true
+openck-lang.workspace = true
 openck-mesh.workspace = true
 openck-model.workspace = true
 openck-plugins.workspace = true

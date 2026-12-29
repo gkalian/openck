@@ -2,6 +2,7 @@
 //! (docs/ck/form-windows.md#актёр).
 
 use openck_esp::{Field, FormId, Record, RecordHeader, Sig};
+use openck_lang::tr;
 use openck_plugins::{GlobalId, PluginSet};
 
 use crate::actor::{ActorLook, DEPTH, Fields, USE_ALL, byte, slots};
@@ -167,7 +168,7 @@ impl Session {
     /// and no sliders, the body is bare.
     pub fn race_look(&mut self, race: GlobalId, female: bool, tag: u64) -> Result<ActorLook> {
         if self.kind(race) != *b"RACE" {
-            return other(format!("{race}: не раса"));
+            return other(tr!("{race}: not a race", "{race}: не раса"));
         }
         Ok(self.nobody(race, female, None, race, tag))
     }
@@ -175,10 +176,11 @@ impl Session {
     /// How an outfit looks on somebody it is for. The CK has no such picture.
     pub fn outfit_look(&mut self, outfit: GlobalId, female: bool, tag: u64) -> Result<ActorLook> {
         if self.kind(outfit) != *b"OTFT" {
-            return other(format!("{outfit}: не наряд"));
+            return other(tr!("{outfit}: not an outfit", "{outfit}: не наряд"));
         }
         let armor = self.outfit_armor(outfit);
-        let Some(race) = self.race_for(&armor) else { return other(format!("{outfit}: нет расы, которой он подходит")) };
+        let Some(race) = self.race_for(&armor) else { return other(tr!("{outfit}: there is no race it fits",
+            "{outfit}: нет расы, которой он подходит")) };
         Ok(self.nobody(race, female, Some(outfit), outfit, tag))
     }
 

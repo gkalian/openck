@@ -2,6 +2,7 @@
 //! The comparison works on these lists, so a difference shows as "[DATA] Value: 10 → 12" rather than as bytes.
 
 use openck_esp::{Field, Record, RecordFlags, Sig};
+use openck_lang::{pick, tr};
 use openck_model::defs::{IntFormat, MemberDef, RecordDef, ValueDef};
 use openck_model::{FormLookup, Item, Options, Value, decode_opts};
 
@@ -61,7 +62,7 @@ pub fn record_subs(
             .fields()
             .unwrap_or_default()
             .iter()
-            .map(|f| raw_sub(f, "вне схемы"))
+            .map(|f| raw_sub(f, pick("outside the schema", "вне схемы")))
             .collect();
     };
     v.items
@@ -96,9 +97,9 @@ pub fn record_subs(
                 reason,
             } => {
                 let (label, _) = member_label(v.def, path);
-                raw_sub(field, &format!("{label} (байтами: {reason:?})"))
+                raw_sub(field, &tr!("{label} (as bytes: {reason:?})", "{label} (байтами: {reason:?})"))
             }
-            Item::Unknown(field) => raw_sub(field, "вне схемы"),
+            Item::Unknown(field) => raw_sub(field, pick("outside the schema", "вне схемы")),
         })
         .collect()
 }
@@ -124,7 +125,7 @@ pub fn flag_changes(def: Option<&RecordDef>, a: RecordFlags, b: RecordFlags) -> 
             .and_then(|f| f.name_of(bit))
             .map(str::to_string)
             .or_else(|| (bit == 18).then(|| "Compressed".to_string()))
-            .unwrap_or_else(|| format!("бит {bit}"));
+            .unwrap_or_else(|| tr!("bit {bit}", "бит {bit}"));
         out.push(format!("{}{name}", if y == 1 { '+' } else { '-' }));
     }
     out
@@ -245,7 +246,7 @@ fn flatten(def: &ValueDef, v: &Value, key: String, forms: &Forms, out: &mut Vec<
                     .map(|b| {
                         f.name_of(b)
                             .map(str::to_string)
-                            .unwrap_or_else(|| format!("бит {b}"))
+                            .unwrap_or_else(|| tr!("bit {b}", "бит {b}"))
                     })
                     .collect();
                 format!("0x{:X} ({})", *n as u64, names.join(", "))
@@ -260,7 +261,7 @@ fn flatten(def: &ValueDef, v: &Value, key: String, forms: &Forms, out: &mut Vec<
         (_, Value::Str(b)) => leaf(Val::Text(format!("\"{}\"", text(b)))),
         (_, Value::LStringId(id)) => leaf(Val::Text(format!("lstring {id:08X}"))),
         (_, Value::Bytes(b)) => leaf(Val::Bytes(b.clone())),
-        (_, Value::Empty) => leaf(Val::Text("(есть)".into())),
+        (_, Value::Empty) => leaf(Val::Text(pick("(present)", "(есть)").into())),
         (_, x) => leaf(Val::Text(format!("{x:?}"))),
     }
 }

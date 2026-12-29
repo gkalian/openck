@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use openck_edit::forms::Names;
 use openck_esp::{Field, FormId, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::edit::StringLookup;
 use openck_world::region::objects::{self, Avoid, NO_PARENT, Object};
@@ -109,7 +110,8 @@ fn map_ids(r: &mut Region, f: &mut dyn FnMut(u32) -> Result<u32>) -> Result<()> 
             };
             let mut b = x.data.to_vec();
             if b.len() % row != 0 {
-                return other(format!("подзапись {} региона не разобрана", x.sig));
+                return other(tr!("subrecord {} of the region is not decoded",
+                    "подзапись {} региона не разобрана", x.sig));
             }
             for r in b.chunks_exact_mut(row) {
                 for &i in ids {
@@ -191,7 +193,8 @@ impl Session {
 
     /// Take a region apart: the version the active plugin sees.
     pub fn region_form(&self, g: GlobalId) -> Result<RegionForm> {
-        let Some((p, rec)) = self.shown(g).filter(|(_, r)| r.sig() == REGN) else { return other(format!("региона {g} нет")) };
+        let Some((p, rec)) = self.shown(g).filter(|(_, r)| r.sig() == REGN) else { return other(tr!("no region {g}",
+            "региона {g} нет")) };
         let mut r = Region::decode(&rec.fields()?);
         map_ids(&mut r, &mut |id| Ok(if id == 0 { 0 } else { self.set.to_global(p, FormId(id)).0 }))?;
         let some = |id: u32| (id != 0).then_some(GlobalId(id));
@@ -234,7 +237,7 @@ impl Session {
     /// Write a region, a new one too, and the XCLR of the cells whose membership it changes: one undo step.
     pub fn region_save(&mut self, form: &RegionForm) -> Result<RegionSaved> {
         self.build_world()?;
-        let label = format!("Регион {}", form.edid);
+        let label = tr!("Region {}", "Регион {}", form.edid);
         self.placing(&label, |s| s.region_write(form))
     }
 
@@ -265,7 +268,8 @@ impl Session {
         map_ids(&mut r, &mut |id| match (id, self.set.to_local(p, GlobalId(id))) {
             (0, _) => Ok(0),
             (_, Some(l)) => Ok(l.0),
-            _ => other(format!("форма {id:08X} не видна активному плагину")),
+            _ => other(tr!("form {id:08X} is not visible to the active plugin",
+                "форма {id:08X} не видна активному плагину")),
         })?;
         self.build_world()?;
         let plan = |s: &Session| -> Result<edit::RegionEdit> {
@@ -292,7 +296,8 @@ impl Session {
         let plugin = &mut self.set.plugins[p].plugin;
         edit::apply(&mut self.history, plugin, e).map_err(text)?;
         self.set.reindex(p)?;
-        let Some(local) = self.set.to_local(p, done.form) else { return other("регион не попал в плагин") };
+        let Some(local) = self.set.to_local(p, done.form) else { return other(pick("the region did not get into the plugin",
+            "регион не попал в плагин")) };
         if old.map_or(form.border, |o| o.border != form.border) {
             self.history.modify(&mut self.set.plugins[p].plugin, local, |rec| {
                 rec.header.flags.set(BORDER, form.border);
@@ -311,7 +316,7 @@ impl Session {
     pub fn region_delete(&mut self, g: GlobalId) -> Result<()> {
         self.build_world()?;
         let mut form = self.region_form(g)?;
-        self.placing(&format!("Удаление региона {}", form.edid), |s| {
+        self.placing(&tr!("Delete Region {}", "Удаление региона {}", form.edid), |s| {
             let p = s.active;
             form.areas.clear();
             if let Some(q) = s.set.chain(g).into_iter().rfind(|q| *q < p)
@@ -404,7 +409,8 @@ impl Session {
                 b.push(0);
                 Ok(b)
             }
-            Err(c) => other(format!("в кодировке строк нет символа «{c}»")),
+            Err(c) => other(tr!("the encoding of strings has no character '{c}'",
+                "в кодировке строк нет символа «{c}»")),
         }
     }
 
@@ -458,7 +464,7 @@ impl Session {
     pub fn region_obliterate(&mut self, g: GlobalId) -> Result<usize> {
         let gone = self.region_generated(g)?;
         if !gone.is_empty() {
-            self.placing("Очистка от объектов региона", |s| s.delete_refs(&gone))?;
+            self.placing(pick("Clear Region Objects", "Очистка от объектов региона"), |s| s.delete_refs(&gone))?;
         }
         Ok(gone.len())
     }
@@ -471,15 +477,15 @@ impl Session {
     pub fn region_generate(&mut self, g: GlobalId, seed: u32) -> Result<Vec<GlobalId>> {
         let form = self.region_form(g)?;
         if !matches!(form.part(data_kind::OBJECTS).map(|d| &d.part), Some(RegionPart::Objects(Some(_)))) {
-            return other("у региона нет объектов");
+            return other(pick("the region has no objects", "у региона нет объектов"));
         }
-        self.placing("Объекты региона", |s| s.region_fill(g, seed, true))
+        self.placing(pick("Region Objects", "Объекты региона"), |s| s.region_fill(g, seed, true))
     }
 
     /// [`Session::region_save`] after an answer "yes" to the CK's question about the objects: the cells the region had are
     /// done anew without it.
     pub fn region_save_clearing(&mut self, form: &RegionForm, seed: u32) -> Result<RegionSaved> {
-        self.placing(&format!("Регион {}", form.edid), |s| {
+        self.placing(&tr!("Region {}", "Регион {}", form.edid), |s| {
             if let Some(g) = form.form {
                 s.region_fill(g, seed, false)?;
             }
@@ -490,7 +496,7 @@ impl Session {
     /// The same for [`Session::region_delete`].
     pub fn region_delete_clearing(&mut self, g: GlobalId, seed: u32) -> Result<()> {
         let edid = self.region_form(g)?.edid;
-        self.placing(&format!("Удаление региона {edid}"), |s| {
+        self.placing(&tr!("Delete Region {edid}", "Удаление региона {edid}"), |s| {
             s.region_fill(g, seed, false)?;
             s.region_delete(g)
         })
@@ -508,7 +514,8 @@ impl Session {
         }
         let ids = self.region_cells(g)?;
         self.region_obliterate(g)?;
-        let Some(space) = self.region_form(g)?.world else { return other("у региона нет мира") };
+        let Some(space) = self.region_form(g)?.world else { return other(pick("the region has no world",
+            "у региона нет мира")) };
         let w = self.build_world()?;
         let cells: BTreeSet<(i32, i32)> = ids
             .iter()
@@ -540,7 +547,8 @@ impl Session {
             for o in &mut local {
                 o.object = match self.set.to_local(p, GlobalId(o.object)) {
                     Some(l) => l.0,
-                    None => return other(format!("форма {:08X} не видна активному плагину", o.object)),
+                    None => return other(tr!("form {:08X} is not visible to the active plugin",
+                        "форма {:08X} не видна активному плагину", o.object)),
                 };
             }
             let region = edit::region(&self.set, p, r, None).map_err(text)?;

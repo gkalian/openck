@@ -1,6 +1,7 @@
 //! Adjust Exterior Cells: what stands in a rectangle of cells goes to another place of the same world
 //! (docs/ck/main-window.md#сдвиг-ячеек).
 
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::land::terrain::State;
 use openck_world::{CellKind, Transform};
@@ -61,16 +62,17 @@ impl Session {
     pub fn move_cells(&mut self, m: &CellMove) -> Result<(usize, usize)> {
         let [(west, north), (east, south)] = m.from;
         if west > east || south > north {
-            return other("северо-западная ячейка должна быть левее и выше юго-восточной");
+            return other(pick("the north-west cell must be to the left of and above the south-east one",
+                "северо-западная ячейка должна быть левее и выше юго-восточной"));
         }
         let by = (m.to.0 - west, m.to.1 - north);
         if by == (0, 0) && m.up == 0.0 {
-            return other("ячейки остаются на месте");
+            return other(pick("the cells stay where they are", "ячейки остаются на месте"));
         }
         self.build_world()?;
         let w = self.world().unwrap();
         if let Some((x, y)) = m.cells().map(|(x, y)| (x + by.0, y + by.1)).find(|(x, y)| w.cell_at(m.world, *x, *y).is_none()) {
-            return other(format!("ячейки ({x}, {y}) в этом мире нет"));
+            return other(tr!("there is no cell ({x}, {y}) in this world", "ячейки ({x}, {y}) в этом мире нет"));
         }
         let mut moves = if m.refs { self.refs_of_cells(m) } else { Vec::new() };
         for (_, t) in &mut moves {
@@ -93,9 +95,9 @@ impl Session {
             })?;
         }
         if moves.is_empty() && lands == 0 {
-            return other("в этих ячейках нечего двигать");
+            return other(pick("there is nothing to move in these cells", "в этих ячейках нечего двигать"));
         }
-        self.placing("Сдвиг ячеек", |s| {
+        self.placing(pick("Shift Cells", "Сдвиг ячеек"), |s| {
             if lands > 0 {
                 s.store_land(m.world, state, sources)?;
             }
@@ -109,7 +111,7 @@ impl Session {
         self.build_world()?;
         let refs: Vec<GlobalId> = self.refs_of_cells(m).into_iter().map(|r| r.0).collect();
         if refs.is_empty() {
-            return other("в этих ячейках нет ссылок");
+            return other(pick("there are no references in these cells", "в этих ячейках нет ссылок"));
         }
         self.delete_refs(&refs)?;
         Ok(refs.len())

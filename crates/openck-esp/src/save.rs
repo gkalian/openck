@@ -4,6 +4,7 @@
 //! the old file is copied to the backup folder; then the temporary file is renamed over the target.
 //! A crash at any step leaves either the old file or the new one, never half of one.
 
+use openck_lang::pick;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,8 @@ pub struct Backups {
 impl Backups {
     /// Copy a file that is about to go. Returns the path of the copy.
     pub fn copy(&self, path: &Path) -> Result<PathBuf> {
-        let name = path.file_name().ok_or_else(|| std::io::Error::other("путь без имени файла"))?;
+        let name = path.file_name().ok_or_else(|| std::io::Error::other(pick("a path without a file name",
+            "путь без имени файла")))?;
         make_backup(path, &name.to_string_lossy(), self)
     }
 }
@@ -32,7 +34,7 @@ impl Backups {
 pub fn save_atomic(path: &Path, data: &[u8], backups: Option<&Backups>) -> Result<Option<PathBuf>> {
     let name = path
         .file_name()
-        .ok_or_else(|| std::io::Error::other("путь без имени файла"))?
+        .ok_or_else(|| std::io::Error::other(pick("a path without a file name", "путь без имени файла")))?
         .to_string_lossy()
         .into_owned();
     let dir = path.parent().unwrap_or(Path::new("."));

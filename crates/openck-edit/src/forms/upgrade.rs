@@ -7,6 +7,7 @@
 //! A record is changed only if this is verified: the result parses fully by schema and the references are the same.
 
 use openck_esp::{Field, Record, Sig};
+use openck_lang::{pick, tr};
 use openck_model::{Item, RawReason};
 
 use crate::forms::{Error, Result};
@@ -89,10 +90,12 @@ pub fn upgrade(rec: &mut Record, localized: bool) -> Result<Option<Upgraded>> {
     if let Some(x) = f.iter().find(|x| {
         UNKNOWN_TAILS.iter().any(|(r, s, n)| **r == sig.0 && **s == x.sig.0 && x.data.len() < *n)
     }) {
-        return fail(format!("{}: чем дополнить до 44-й версии, неизвестно", x.sig));
+        return fail(tr!("{}: it is not known what to add for version 44",
+            "{}: чем дополнить до 44-й версии, неизвестно", x.sig));
     }
     if sig.0 == *b"WTHR" && f.iter().any(|x| OLD_CLOUDS.contains(&&x.sig.0)) {
-        return fail("погода старого вида (облака DNAM/CNAM/ANAM/BNAM)".into());
+        return fail(pick("weather of the old kind (clouds in DNAM/CNAM/ANAM/BNAM)",
+            "погода старого вида (облака DNAM/CNAM/ANAM/BNAM)").into());
     }
     for x in &mut f {
         if let Some((n, t)) = tail(&sig.0, &x.sig.0, x.data.len()) {
@@ -130,9 +133,11 @@ pub fn upgrade(rec: &mut Record, localized: bool) -> Result<Option<Upgraded>> {
         for i in &after.items {
             match i {
                 Item::Raw { field, reason, .. } if *reason != RawReason::NoFormLookup => {
-                    return fail(format!("подзапись {} по схеме 44-й версии не разбирается ({reason:?})", field.sig));
+                    return fail(tr!("subrecord {} is not decoded by the schema of version 44 ({reason:?})",
+                        "подзапись {} по схеме 44-й версии не разбирается ({reason:?})", field.sig));
                 }
-                Item::Unknown(x) => return fail(format!("подзаписи {} в схеме 44-й версии нет", x.sig)),
+                Item::Unknown(x) => return fail(tr!("subrecord {} is not in the schema of version 44",
+                    "подзаписи {} в схеме 44-й версии нет", x.sig)),
                 _ => {}
             }
         }
@@ -143,7 +148,8 @@ pub fn upgrade(rec: &mut Record, localized: bool) -> Result<Option<Upgraded>> {
             && b.raw_count() == 0
             && ids(b) != ids(&after)
         {
-            return fail("после перевода ссылки записи другие".into());
+            return fail(pick("the links of the record are different after the conversion",
+                "после перевода ссылки записи другие").into());
         }
     }
     *rec = new;

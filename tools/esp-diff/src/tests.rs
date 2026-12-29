@@ -91,7 +91,7 @@ fn header_presence_and_order() {
             ..Default::default()
         },
     );
-    assert_eq!(r.patterns["GLOB: поля VC"], 1);
+    assert_eq!(r.patterns["GLOB: VC fields"], 1);
 }
 
 #[test]

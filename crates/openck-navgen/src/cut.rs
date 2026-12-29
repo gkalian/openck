@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use openck_lang::pick;
 use openck_world::collision::Soup;
 
 use crate::finish::Gen;
@@ -51,7 +52,8 @@ impl Settings {
         let range = |v: f32, lo: f32, hi: f32| v >= lo && v <= hi;
         let grid = self.height_map.is_none_or(|h| range(h, 32.0, 256.0));
         if !grid || !range(self.slope, 1.0, 89.0) || !range(self.height, 32.0, 1024.0) || !range(self.step, 1.0, 128.0) || self.step >= self.height || !range(self.radius, 0.0, 128.0) || !range(self.island, 0.0, 4096.0) {
-            return Err(Error::Params("сетка высот 32…256, уклон 1…89°, высота 32…1024, ступень 1…128 и меньше высоты, отступ 0…128, остров 0…4096"));
+            return Err(Error::Params(pick("height grid 32…256, slope 1…89°, height 32…1024, step 1…128 and less than the height, margin 0…128, island 0…4096",
+                "сетка высот 32…256, уклон 1…89°, высота 32…1024, ступень 1…128 и меньше высоты, отступ 0…128, остров 0…4096")));
         }
         Ok(())
     }

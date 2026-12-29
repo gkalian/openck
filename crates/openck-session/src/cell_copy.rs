@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use openck_edit::forms::{Names, next_edid, set_edid};
 use openck_esp::{CellPlace, FormId, Plugin, Record, RefGroup, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::edit::{PERSISTENT, copy_as_override};
 use openck_world::{CellInfo, CellKind, CellPart, RefInfo, ref_info};
@@ -104,7 +105,8 @@ impl Session {
             s.ensure_override(g)?;
             let p = s.active;
             let names = Names::build(&s.set, p);
-            let Some(local) = s.set.to_local(p, g) else { return other(format!("активный плагин не видит {g}")) };
+            let Some(local) = s.set.to_local(p, g) else { return other(tr!("the active plugin does not see {g}",
+                "активный плагин не видит {g}")) };
             let mut work = s.set.plugins[p].plugin.clone();
             let r = set_edid(&names, &mut work, &mut s.history, local, name);
             s.set.plugins[p].plugin = work;
@@ -124,16 +126,17 @@ impl Session {
         self.build_world()?;
         let w = self.world.as_ref().unwrap();
         if !w.cells.get(&cell).is_some_and(|c| c.kind == CellKind::Interior && !c.deleted) {
-            return other("копировать можно только внутреннюю ячейку");
+            return other(pick("only an interior cell can be copied", "копировать можно только внутреннюю ячейку"));
         }
         let navs: Vec<GlobalId> = w.navmeshes_in(cell).iter().copied().filter(|g| !w.navmeshes[g].deleted).collect();
         let refs: Vec<(GlobalId, bool)> = w.refs_in(cell).into_iter().map(|g| &w.refs[&g]).filter(|r| !r.deleted).map(|r| (r.id, r.persistent)).collect();
-        self.placing("Копия ячейки", |s| {
+        self.placing(pick("Copy Cell", "Копия ячейки"), |s| {
             let p = s.active;
             // What only later plugins have cannot be copied: the active one does not see it.
             let seen = |s: &Session, g: &GlobalId| s.base_version(*g).is_some();
             if !seen(s, &cell) {
-                return other(format!("ячейка {cell} есть только в плагинах после активного"));
+                return other(tr!("cell {cell} is only in the plugins after the active one",
+                    "ячейка {cell} есть только в плагинах после активного"));
             }
             let parts: Vec<(GlobalId, Option<bool>)> = navs.iter().map(|g| (*g, None)).chain(refs.iter().map(|(g, x)| (*g, Some(*x)))).filter(|(g, _)| seen(s, g)).collect();
             for g in std::iter::once(cell).chain(parts.iter().map(|x| x.0)) {
@@ -155,7 +158,8 @@ impl Session {
             let mut ids = plugin.object_ids();
             let mut map: HashMap<u32, u32> = HashMap::new();
             let mut number = |r: &Record| -> Result<()> {
-                let Some(id) = ids.alloc() else { return other("в плагине кончились свободные FormID") };
+                let Some(id) = ids.alloc() else { return other(pick("the plugin has no free FormIDs left",
+                    "в плагине кончились свободные FormID")) };
                 map.insert(r.form_id().0, id.0);
                 Ok(())
             };
@@ -199,7 +203,8 @@ impl Session {
                     _ => infos.push(ref_info(&s.set, p, r, copy, persistent.contains(&r.form_id().0))?),
                 }
             }
-            let Some(cut) = made.remove_record(new) else { return other("копия ячейки не собралась") };
+            let Some(cut) = made.remove_record(new) else { return other(pick("the copy of the cell was not built",
+                "копия ячейки не собралась")) };
             // `put_ref` needs the cell to be known.
             s.world.as_mut().unwrap().put_cell(CellInfo { id: copy, plugin: p, edid, kind: CellKind::Interior, deleted: false });
             s.edit_refs(|_, history, plugin| {

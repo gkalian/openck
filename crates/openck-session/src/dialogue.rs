@@ -8,6 +8,7 @@ use openck_dialogue::quest::export::topic_order;
 use openck_dialogue::voice::Speakers;
 use openck_edit::forms::{Names, Place, create};
 use openck_esp::{Field, FormId, GroupType, RecordFlags, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::batch::set;
@@ -484,7 +485,7 @@ impl Session {
 
     /// A new branch of `quest` with its starting topic, as the CK makes them together; returns both.
     pub fn talk_new_branch(&mut self, quest: GlobalId, edid: &str, topic: &str, category: u8) -> Result<(GlobalId, GlobalId)> {
-        self.placing(&format!("Новая ветка {edid}"), |s| {
+        self.placing(&tr!("New Branch {edid}", "Новая ветка {edid}"), |s| {
             let b = s.talk_form(b"DLBR", edid)?;
             let t = s.talk_topic(quest, Some(b), topic, if category == 1 { 3 } else { 0 }, category)?;
             let mut f = s.open_form(b)?;
@@ -499,7 +500,7 @@ impl Session {
     /// A new topic of `quest` with subtype number `subtype` in `category`. A branch without a starting topic gets it as one,
     /// as in the CK.
     pub fn talk_new_topic(&mut self, quest: GlobalId, branch: Option<GlobalId>, edid: &str, subtype: u16, category: u8) -> Result<GlobalId> {
-        self.placing(&format!("Новая тема {edid}"), |s| {
+        self.placing(&tr!("New Topic {edid}", "Новая тема {edid}"), |s| {
             let t = s.talk_topic(quest, branch, edid, subtype, category)?;
             if let Some(b) = branch {
                 let mut f = s.open_form(b)?;
@@ -524,7 +525,8 @@ impl Session {
     }
 
     pub(crate) fn talk_topic(&mut self, quest: GlobalId, branch: Option<GlobalId>, edid: &str, subtype: u16, category: u8) -> Result<GlobalId> {
-        let Some(&(_, _, code)) = SUBTYPES.get(subtype as usize) else { return other(format!("подтипа темы {subtype} нет")) };
+        let Some(&(_, _, code)) = SUBTYPES.get(subtype as usize) else { return other(tr!("no topic subtype {subtype}",
+            "подтипа темы {subtype} нет")) };
         let t = self.talk_form(b"DIAL", edid)?;
         let mut f = self.open_form(t)?;
         set(&mut f, b"QNAM", Some(&quest.0.to_le_bytes()))?;
@@ -540,7 +542,7 @@ impl Session {
 
     /// A new info of `topic` right after `after`, or the first one. A topic of a master is copied into the plugin.
     pub fn talk_new_info(&mut self, topic: GlobalId, after: Option<GlobalId>) -> Result<GlobalId> {
-        self.placing("Новая реплика", |s| s.info_after(topic, after))
+        self.placing(pick("New Response", "Новая реплика"), |s| s.info_after(topic, after))
     }
 
     pub(crate) fn info_after(&mut self, topic: GlobalId, after: Option<GlobalId>) -> Result<GlobalId> {
@@ -551,10 +553,10 @@ impl Session {
         }
         let p = self.active;
         let (Some(local), prev) = (self.set.to_local(p, topic), after.map(|a| self.set.to_local(p, a))) else {
-            return other("тема не попала в плагин");
+            return other(pick("the topic did not get into the plugin", "тема не попала в плагин"));
         };
         if prev == Some(None) {
-            return other("реплика не видна активному плагину");
+            return other(pick("the response is not visible to the active plugin", "реплика не видна активному плагину"));
         }
         let prev = prev.flatten();
         // `create` links the info with its neighbours in the plugin; the ones that lie in masters it does not see.
@@ -586,14 +588,17 @@ impl Session {
 
     /// «Copy info»: the same info once more, right after the first; without its editor ID, which is one of a kind.
     pub fn talk_copy_info(&mut self, info: GlobalId) -> Result<GlobalId> {
-        let Some(topic) = self.topic_of(info) else { return other("реплика не лежит в теме") };
-        self.placing("Копия реплики", |s| {
+        let Some(topic) = self.topic_of(info) else { return other(pick("the response is not in a topic",
+            "реплика не лежит в теме")) };
+        self.placing(pick("Copy Response", "Копия реплики"), |s| {
             let new = s.info_after(topic, Some(info))?;
-            let (Some((q, src)), p) = (s.set.winner(info), s.active) else { return other("реплики нет") };
+            let (Some((q, src)), p) = (s.set.winner(info), s.active) else { return other(pick("there is no response",
+                "реплики нет")) };
             let lookup = |q: usize, rec: Sig, sub: Sig, id: u32| -> Option<Vec<u8>> { Some(s.strings.get(q)?.as_ref()?.lookup(rec.0, sub.0, id)?.to_vec()) };
             let copy = if q == p { src.clone() } else { openck_world::edit::copy_as_override(&s.set, q, p, src, Some(&lookup))? };
             let from = copy.fields()?;
-            let Some(id) = s.set.to_local(p, new) else { return other("реплика не попала в плагин") };
+            let Some(id) = s.set.to_local(p, new) else { return other(pick("the response did not get into the plugin",
+                "реплика не попала в плагин")) };
             s.history.modify(&mut s.set.plugins[p].plugin, id, |rec| {
                 let link = rec.fields()?.into_iter().find(|x| x.sig.0 == *b"PNAM");
                 let mut f: Vec<Field> = from.into_iter().filter(|x| !matches!(&x.sig.0, b"EDID" | b"PNAM")).collect();
@@ -618,7 +623,8 @@ impl Session {
 
     /// Put an info right after another one of a topic, its own or not; `None`: to be the first there.
     pub fn talk_put_info(&mut self, info: GlobalId, to: GlobalId, after: Option<GlobalId>) -> Result<()> {
-        let Some(from) = self.topic_of(info).filter(|_| self.sig_of(to) == Some(Sig(*b"DIAL"))) else { return other("реплика переносится из темы в тему") };
+        let Some(from) = self.topic_of(info).filter(|_| self.sig_of(to) == Some(Sig(*b"DIAL"))) else { return other(pick("a response is moved from topic to topic",
+            "реплика переносится из темы в тему")) };
         let list = self.infos_of(from);
         let at = list.iter().position(|x| *x == info);
         let before = at.and_then(|i| i.checked_sub(1)).map(|i| list[i]);
@@ -630,10 +636,11 @@ impl Session {
             None => 0,
             Some(a) => match there.iter().position(|x| *x == a) {
                 Some(i) => i + 1,
-                None => return other("реплики, после которой переносить, в теме нет"),
+                None => return other(pick("the response to move after is not in the topic",
+                    "реплики, после которой переносить, в теме нет")),
             },
         };
-        self.placing("Перенос реплики", |s| {
+        self.placing(pick("Move Response", "Перенос реплики"), |s| {
             if let Some(next) = at.and_then(|i| list.get(i + 1)) {
                 s.info_follows(*next, before)?;
             }
@@ -643,7 +650,8 @@ impl Session {
                 s.info_follows(*next, Some(info))?;
             }
             let p = s.active;
-            let (Some(i), Some(t)) = (s.set.to_local(p, info), s.set.to_local(p, to)) else { return other("тема не попала в плагин") };
+            let (Some(i), Some(t)) = (s.set.to_local(p, info), s.set.to_local(p, to)) else { return other(pick("the topic did not get into the plugin",
+                "тема не попала в плагин")) };
             let rec = s.history.remove(&mut s.set.plugins[p].plugin, i)?;
             let after = after.and_then(|x| s.set.to_local(p, x)).filter(|x| s.set.plugins[p].plugin.find_record(*x).is_some());
             s.history.insert_info(&mut s.set.plugins[p].plugin, t, rec, after)?;

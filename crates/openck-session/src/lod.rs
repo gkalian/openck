@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use openck_esp::{Backups, Sig, save_atomic};
+use openck_lang::{pick, tr};
 use openck_lod::check::{self, Inventory, Problem};
 use openck_lod::files::{LodSettings, decode_btt, decode_lst, lst_path, settings_path};
 use openck_lod::state::{Part, State};
@@ -159,7 +160,8 @@ impl Session {
 
     pub fn lod_trees(&self, of: &LodOf, (x, y): (i32, i32)) -> Result<LodTrees> {
         let w = &of.world;
-        let read = |path: String| self.fs.read(&path)?.ok_or_else(|| Error::Other(format!("{path}: нет файла")));
+        let read = |path: String| self.fs.read(&path)?.ok_or_else(|| Error::Other(tr!("{path}: no file",
+            "{path}: нет файла")));
         let types = decode_lst(&read(lst_path(w))?).map_err(text)?;
         let b = decode_btt(&read(format!("meshes\\terrain\\{w}\\trees\\{w}.4.{x}.{y}.btt"))?).map_err(text)?;
         let mut out = LodTrees { atlas: format!("textures/terrain/{w}/trees/{w}treelod.dds").to_lowercase(), types: types.iter().map(|t| ([t.width, t.height], t.uv)).collect(), trees: Vec::new() };
@@ -212,7 +214,8 @@ impl Session {
     /// Write `Data\lodsettings\<world>.lod`; the loose file that was there goes to `OpenCK_backup\lodsettings`.
     pub fn lod_settings_save(&mut self, world: &str, v: LodSettings) -> Result<PathBuf> {
         if world.is_empty() || world.contains(['\\', '/', ':', '"', '.']) {
-            return other(format!("имя мира {world} не может быть именем файла"));
+            return other(tr!("the world name {world} cannot be a file name",
+                "имя мира {world} не может быть именем файла"));
         }
         let path = self.game.join("Data").join("lodsettings").join(format!("{world}.lod"));
         std::fs::create_dir_all(path.parent().unwrap())?;
@@ -225,7 +228,8 @@ impl Session {
     /// `plugins.txt` of the open set for a generator, in a folder of its own. The game's file is not touched.
     pub fn lod_plugins(&self, dir: &Path) -> Result<PathBuf> {
         if self.is_modified() || !self.path().is_file() {
-            return other("сначала сохраните плагин: генератор читает файлы с диска");
+            return other(pick("save the plugin first: the generator reads the files from the disk",
+                "сначала сохраните плагин: генератор читает файлы с диска"));
         }
         let order = LoadOrder { entries: self.set.plugins.iter().map(|l| l.entry.clone()).collect() };
         let ccc = parse_ccc(&std::fs::read_to_string(self.game.join("Skyrim.ccc")).unwrap_or_default());

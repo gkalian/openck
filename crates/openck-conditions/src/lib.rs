@@ -25,6 +25,7 @@ pub use check::{Problem, Slot, check};
 pub use list::{ConditionList, encode_list, lists};
 pub use logic::{expression, groups};
 pub use names::{aliases, EditorIds, Names, NoNames, PLAYER_REF, SetNames};
+use openck_lang::tr;
 pub use params::{ParamKind, enum_name_raw, event_data, reference_types, run_on_name, vats_param};
 
 use openck_defs::{CONDITION_PARAM_TYPES, ConditionFunction, condition_function};
@@ -36,13 +37,13 @@ pub const CIS2: Sig = Sig(*b"CIS2");
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum Error {
-    #[error("CTDA: {0} байт, ждём 28 или 32")]
+    #[error("{}", tr!("CTDA: {_0} bytes, expected 28 or 32", "CTDA: {_0} байт, ждём 28 или 32"))]
     Size(usize),
-    #[error("{0} без CTDA перед ним")]
+    #[error("{}", tr!("{_0} without a CTDA before it", "{_0} без CTDA перед ним"))]
     Orphan(Sig),
-    #[error("{0} второй раз у одного условия")]
+    #[error("{}", tr!("{_0} for the second time in one condition", "{_0} второй раз у одного условия"))]
     Repeated(Sig),
-    #[error("позиция {pos}: {msg}")]
+    #[error("{}", tr!("position {pos}: {msg}", "позиция {pos}: {msg}"))]
     Parse { pos: usize, msg: String },
 }
 

@@ -1,5 +1,6 @@
 //! Script checking: names, types, calls. Along the way, "place → definition" references are collected.
 
+use openck_lang::{pick, tr};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -26,7 +27,7 @@ pub enum Type {
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Type::Void => f.write_str("ничего"),
+            Type::Void => f.write_str(pick("nothing", "ничего")),
             Type::None => f.write_str("None"),
             Type::Bool => f.write_str("bool"),
             Type::Int => f.write_str("int"),
@@ -160,7 +161,7 @@ struct Checker<'a> {
 pub fn check(lib: &Library, name: &str) -> Analysis {
     let name = name.to_ascii_lowercase();
     let Some(src) = lib.get(&name) else {
-        let e = Error::new(Kind::MissingScript, Span::default(), &format!("нет скрипта {name}"));
+        let e = Error::new(Kind::MissingScript, Span::default(), &tr!("no script {name}", "нет скрипта {name}"));
         return Analysis { errors: vec![e], references: Vec::new() };
     };
     let chain = lib.chain(&name);
@@ -201,7 +202,8 @@ impl Checker<'_> {
     fn script(&mut self, s: &Script) {
         let stem = self.src.path.file_stem().map(|x| x.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
         if !s.name.text.is_empty() && s.name.key() != stem {
-            self.err(Kind::FileName, s.name.span, &format!("имя файла {stem}.psc не совпадает со Scriptname {}", s.name.text));
+            self.err(Kind::FileName, s.name.span, &tr!("the file name {stem}.psc differs from Scriptname {}",
+                "имя файла {stem}.psc не совпадает со Scriptname {}", s.name.text));
         }
         self.refer(s.name.span, Def { script: self.name.clone(), span: s.name.span, kind: DefKind::Script });
         if let Some(p) = &s.parent {
@@ -211,7 +213,7 @@ impl Checker<'_> {
             if let Some(l) = last
                 && self.lib.contains(&l.text)
             {
-                self.err(Kind::Other, p.span, "скрипт наследует сам себя");
+                self.err(Kind::Other, p.span, pick("the script extends itself", "скрипт наследует сам себя"));
                 return;
             }
         }
@@ -227,23 +229,26 @@ impl Checker<'_> {
             let mut seen: HashMap<String, Span> = HashMap::new();
             for (n, ty) in list {
                 if seen.insert(n.key(), n.span).is_some() {
-                    self.err(Kind::Duplicate, n.span, &format!("имя {} уже занято", n.text));
+                    self.err(Kind::Duplicate, n.span, &tr!("the name {} is already taken",
+                        "имя {} уже занято", n.text));
                 } else if other.contains_key(&n.key()) {
-                    self.warn(Kind::Duplicate, n.span, &format!("имя {} есть и у переменной", n.text));
+                    self.warn(Kind::Duplicate, n.span, &tr!("a variable also has the name {}",
+                        "имя {} есть и у переменной", n.text));
                 }
                 self.not_type(n, &ty.name.key());
             }
             other = seen;
         }
-        self.flags(&s.flags, "скрипта", &["hidden", "conditional"]);
+        self.flags(&s.flags, pick("a script", "скрипта"), &["hidden", "conditional"]);
         for v in &s.variables {
-            self.flags(&v.flags, "переменной", &["conditional"]);
+            self.flags(&v.flags, pick("a variable", "переменной"), &["conditional"]);
         }
         let parent = self.chain.get(1).map(|p| p.script.name.key());
         for p in &s.properties {
-            self.flags(&p.flags, "свойства", &["hidden", "conditional"]);
+            self.flags(&p.flags, pick("a property", "свойства"), &["hidden", "conditional"]);
             if let Some((_, home)) = parent.as_ref().and_then(|x| self.find_property(x, &p.name.key())) {
-                self.err(Kind::Duplicate, p.name.span, &format!("свойство {} уже есть в {home}", p.name.text));
+                self.err(Kind::Duplicate, p.name.span, &tr!("property {} is already in {home}",
+                    "свойство {} уже есть в {home}", p.name.text));
             }
         }
         for v in &s.variables {
@@ -254,7 +259,8 @@ impl Checker<'_> {
             self.refer(p.name.span, Def { script: self.name.clone(), span: p.name.span, kind: DefKind::Property });
             let t = self.constant(&p.ty, p.value.as_ref());
             if p.auto == Auto::No && p.get.is_none() && p.set.is_none() {
-                self.err(Kind::Other, p.name.span, &format!("у свойства {} нет ни Get, ни Set", p.name.text));
+                self.err(Kind::Other, p.name.span, &tr!("property {} has neither Get nor Set",
+                    "у свойства {} нет ни Get, ни Set", p.name.text));
             }
             for f in p.get.iter().chain(&p.set) {
                 let r = f.ret.as_ref().map_or(Type::Void, |r| self.type_of(r, false));
@@ -263,7 +269,8 @@ impl Checker<'_> {
                     false => f.params.len() == 1 && r == Type::Void && self.type_of(&f.params[0].ty, false) == t,
                 };
                 if !good && t != Type::Unknown {
-                    self.err(Kind::Other, f.name.span, "параметры или тип не подходят свойству");
+                    self.err(Kind::Other, f.name.span, pick("the parameters or the type do not suit the property",
+                        "параметры или тип не подходят свойству"));
                 }
                 self.function(f, None);
             }
@@ -273,18 +280,20 @@ impl Checker<'_> {
         for st in &s.states {
             self.refer(st.name.span, Def { script: self.name.clone(), span: st.name.span, kind: DefKind::State });
             if states.insert(st.name.key(), st.name.span).is_some() {
-                self.warn(Kind::Duplicate, st.name.span, &format!("состояние {} уже есть", st.name.text));
+                self.warn(Kind::Duplicate, st.name.span, &tr!("state {} already exists",
+                    "состояние {} уже есть", st.name.text));
             }
             self.functions(&st.functions, Some(&st.name));
         }
         if let Some(second) = s.states.iter().filter(|x| x.auto).nth(1) {
-            self.err(Kind::Duplicate, second.name.span, "второе состояние Auto");
+            self.err(Kind::Duplicate, second.name.span, pick("a second Auto state", "второе состояние Auto"));
         }
     }
 
     fn flags(&mut self, list: &[Name], what: &str, good: &[&str]) {
         for f in list.iter().filter(|f| !good.contains(&&*f.key())) {
-            self.err(Kind::Other, f.span, &format!("флага {} у {what} не бывает", f.text));
+            self.err(Kind::Other, f.span, &tr!("{what} cannot have the flag {}",
+                "флага {} у {what} не бывает", f.text));
         }
     }
 
@@ -305,7 +314,8 @@ impl Checker<'_> {
                     || s.functions.iter().any(|f| f.ret.iter().any(same) || f.params.iter().any(|p| same(&p.ty)))
             })
             || self.out.references.iter().any(|r| r.def.kind == DefKind::Script && r.def.script == key && r.span < n.span);
-        let e = Error::new(Kind::Duplicate, n.span, &format!("{} — имя скрипта: так переменную не назвать", n.text));
+        let e = Error::new(Kind::Duplicate, n.span, &tr!("{} is the name of a script: a variable cannot have it",
+            "{} — имя скрипта: так переменную не назвать", n.text));
         self.out.errors.push(Error { warning: !known, ..e });
     }
 
@@ -313,7 +323,8 @@ impl Checker<'_> {
         let mut seen: HashMap<String, Span> = HashMap::new();
         for f in list {
             if seen.insert(f.name.key(), f.name.span).is_some() {
-                self.err(Kind::Duplicate, f.name.span, &format!("функция {} уже есть", f.name.text));
+                self.err(Kind::Duplicate, f.name.span, &tr!("function {} already exists",
+                    "функция {} уже есть", f.name.text));
             }
             self.function(f, state);
         }
@@ -333,11 +344,13 @@ impl Checker<'_> {
                     // The initial value must be exactly of its type: even an integer does not fit a float.
                     let none = got == Type::None && matches!(t, Type::Object(_) | Type::Array(_));
                     if got != t && !none && t != Type::Unknown {
-                        self.err(Kind::TypeMismatch, e.span, &format!("начальное значение {got}, а тип {t}"));
+                        self.err(Kind::TypeMismatch, e.span, &tr!("the initial value is {got}, but the type is {t}",
+                            "начальное значение {got}, а тип {t}"));
                     }
                 }
                 ExprKind::Bad => {}
-                _ => self.err(Kind::Syntax, e.span, "начальное значение — только константа"),
+                _ => self.err(Kind::Syntax, e.span, pick("an initial value can only be a constant",
+                    "начальное значение — только константа")),
             }
         }
         t
@@ -351,7 +364,7 @@ impl Checker<'_> {
                 true
             }
             None => {
-                self.err(Kind::MissingScript, n.span, &format!("нет скрипта {}", n.text));
+                self.err(Kind::MissingScript, n.span, &tr!("no script {}", "нет скрипта {}", n.text));
                 false
             }
         }
@@ -372,7 +385,7 @@ impl Checker<'_> {
                 }
                 None => {
                     if report {
-                        self.err(Kind::UnknownType, t.name.span, &format!("нет типа {}", t.name.text));
+                        self.err(Kind::UnknownType, t.name.span, &tr!("no type {}", "нет типа {}", t.name.text));
                     }
                     return Type::Unknown;
                 }
@@ -384,7 +397,7 @@ impl Checker<'_> {
     fn function(&mut self, f: &Function, state: Option<&Name>) {
         let accessor = matches!(&*f.name.key(), "get" | "set") && !self.src.script.functions.iter().any(|x| x.name.span == f.name.span);
         self.refer(f.name.span, Def { script: self.name.clone(), span: f.name.span, kind: DefKind::Function });
-        self.flags(&f.flags, "функции", &[]);
+        self.flags(&f.flags, pick("a function", "функции"), &[]);
         self.ret = match &f.ret {
             Some(t) => self.type_of(t, true),
             None => Type::Void,
@@ -404,7 +417,8 @@ impl Checker<'_> {
         match (&base, state) {
             (None, Some(_)) if BUILTIN_EVENTS.contains(&&*f.name.key()) => {}
             (None, Some(st)) => {
-                let t = format!("функция {} состояния {} не определена в пустом состоянии", f.name.text, st.text);
+                let t = tr!("function {} of state {} is not defined in the empty state",
+                    "функция {} состояния {} не определена в пустом состоянии", f.name.text, st.text);
                 self.err(Kind::UnknownMember, f.name.span, &t);
             }
             (Some(b), _) if !(b.f().global && f.global) => {
@@ -412,7 +426,8 @@ impl Checker<'_> {
                 let x: Vec<Type> = b.f().params.iter().map(|p| self.type_of(&p.ty, false)).collect();
                 let (r, s) = (f.ret.as_ref().map(|t| self.type_of(t, false)), b.f().ret.as_ref().map(|t| self.type_of(t, false)));
                 if a.len() != x.len() || a != x || r != s {
-                    self.err(Kind::TypeMismatch, f.name.span, &format!("подпись {} не такая, как в {}", f.name.text, b.home()));
+                    self.err(Kind::TypeMismatch, f.name.span, &tr!("the signature of {} is not the same as in {}",
+                        "подпись {} не такая, как в {}", f.name.text, b.home()));
                 }
             }
             _ => {}
@@ -427,7 +442,8 @@ impl Checker<'_> {
         self.refer(n.span, def.clone());
         // The name is taken in this scope or in the function's enclosing scopes.
         if self.scopes.iter().any(|s| s.contains_key(&n.key())) {
-            self.err(Kind::Duplicate, n.span, &format!("переменная {} уже есть", n.text));
+            self.err(Kind::Duplicate, n.span, &tr!("variable {} already exists",
+                "переменная {} уже есть", n.text));
         }
         let key = n.key();
         let own = &self.src.script;
@@ -441,7 +457,8 @@ impl Checker<'_> {
             self.not_type(n, &t);
         }
         if var || prop {
-            self.err(Kind::Duplicate, n.span, &format!("{} уже есть в скрипте", n.text));
+            self.err(Kind::Duplicate, n.span, &tr!("{} is already in the script",
+                "{} уже есть в скрипте", n.text));
         }
         if let Some(s) = self.scopes.last_mut() {
             s.insert(n.key(), Local { ty, def });
@@ -494,10 +511,12 @@ impl Checker<'_> {
                 let ret = self.ret.clone();
                 match (got, ret) {
                     (None, Type::Void | Type::Unknown) => {}
-                    (None, _) => self.err(Kind::TypeMismatch, s.span, "функция должна вернуть значение"),
+                    (None, _) => self.err(Kind::TypeMismatch, s.span, pick("the function must return a value",
+                        "функция должна вернуть значение")),
                     // Returning the result of a function without a result is the same as a plain Return.
                     (Some(Type::Unknown | Type::Void | Type::None), Type::Void) => {}
-                    (Some(_), Type::Void) => self.err(Kind::TypeMismatch, s.span, "функция ничего не возвращает"),
+                    (Some(_), Type::Void) => self.err(Kind::TypeMismatch, s.span, pick("the function returns nothing",
+                        "функция ничего не возвращает")),
                     (Some(g), t) => self.assignable(&g, &t, s.span),
                 }
             }
@@ -520,7 +539,8 @@ impl Checker<'_> {
 
     fn condition(&mut self, e: &Expr) {
         if self.expr(e) == Type::Void {
-            self.warn(Kind::TypeMismatch, e.span, "функция ничего не возвращает: условия из неё не выйдет");
+            self.warn(Kind::TypeMismatch, e.span, pick("the function returns nothing: it cannot be used as a condition",
+                "функция ничего не возвращает: условия из неё не выйдет"));
         }
     }
 
@@ -528,7 +548,7 @@ impl Checker<'_> {
     fn target(&mut self, e: &Expr, read: bool) -> Type {
         match &e.kind {
             ExprKind::Ident(n) if n.key() == "self" || n.key() == "parent" => {
-                self.err(Kind::ReadOnly, n.span, &format!("{} не меняется", n.text));
+                self.err(Kind::ReadOnly, n.span, &tr!("{} cannot be changed", "{} не меняется", n.text));
                 Type::Unknown
             }
             ExprKind::Ident(n) => {
@@ -560,7 +580,7 @@ impl Checker<'_> {
             ExprKind::Bad => Type::Unknown,
             _ => {
                 self.expr(e);
-                self.err(Kind::Syntax, e.span, "сюда присвоить нельзя");
+                self.err(Kind::Syntax, e.span, pick("this cannot be assigned to", "сюда присвоить нельзя"));
                 Type::Unknown
             }
         }
@@ -568,9 +588,11 @@ impl Checker<'_> {
 
     fn writable(&mut self, p: &Property, n: &Name, read: bool) {
         if p.auto == Auto::ReadOnly || (p.auto == Auto::No && p.set.is_none()) {
-            self.err(Kind::ReadOnly, n.span, &format!("свойство {} только для чтения", n.text));
+            self.err(Kind::ReadOnly, n.span, &tr!("property {} is read-only",
+                "свойство {} только для чтения", n.text));
         } else if read && p.auto == Auto::No && p.get.is_none() {
-            self.err(Kind::ReadOnly, n.span, &format!("свойство {} только для записи", n.text));
+            self.err(Kind::ReadOnly, n.span, &tr!("property {} is write-only",
+                "свойство {} только для записи", n.text));
         }
     }
 
@@ -596,9 +618,10 @@ impl Checker<'_> {
 
     fn assignable(&mut self, a: &Type, b: &Type, span: Span) {
         if *a == Type::Void && *b != Type::Unknown && self.converts(a, b) {
-            self.warn(Kind::TypeMismatch, span, "функция ничего не возвращает, значение — None");
+            self.warn(Kind::TypeMismatch, span, pick("the function returns nothing, the value is None",
+                "функция ничего не возвращает, значение — None"));
         } else if !self.converts(a, b) {
-            self.err(Kind::TypeMismatch, span, &format!("{a} не превращается в {b}"));
+            self.err(Kind::TypeMismatch, span, &tr!("{a} does not convert to {b}", "{a} не превращается в {b}"));
         }
     }
 
@@ -607,18 +630,21 @@ impl Checker<'_> {
         match (a, b) {
             (Unknown, _) | (_, Unknown) => Unknown,
             (Void, Str) | (Str, Void) if op == "+" => {
-                self.warn(Kind::TypeMismatch, span, "функция ничего не возвращает, значение — None");
+                self.warn(Kind::TypeMismatch, span, pick("the function returns nothing, the value is None",
+                    "функция ничего не возвращает, значение — None"));
                 Str
             }
             (Void, _) | (_, Void) => {
-                self.err(Kind::TypeMismatch, span, "функция ничего не возвращает: считать нечего");
+                self.err(Kind::TypeMismatch, span, pick("the function returns nothing: there is nothing to calculate with",
+                    "функция ничего не возвращает: считать нечего"));
                 Unknown
             }
             (Str, _) | (_, Str) if op == "+" => Str,
             (Int, Int) => Int,
             (Int, Float) | (Float, Int) | (Float, Float) if op != "%" => Float,
             _ => {
-                self.err(Kind::TypeMismatch, span, &format!("{a} {op} {b} не считается"));
+                self.err(Kind::TypeMismatch, span, &tr!("{a} {op} {b} cannot be calculated",
+                    "{a} {op} {b} не считается"));
                 Unknown
             }
         }
@@ -668,7 +694,7 @@ impl Checker<'_> {
                     Type::Array(t) => *t,
                     Type::Unknown => Type::Unknown,
                     t => {
-                        self.err(Kind::TypeMismatch, a.span, &format!("{t} — не массив"));
+                        self.err(Kind::TypeMismatch, a.span, &tr!("{t} is not an array", "{t} — не массив"));
                         Type::Unknown
                     }
                 }
@@ -677,10 +703,12 @@ impl Checker<'_> {
                 let t = self.type_of(&TypeName { name: n.clone(), array: true }, true);
                 match &k.kind {
                     ExprKind::Int(x) if !x.parse::<u32>().is_ok_and(|x| (1..=128).contains(&x)) => {
-                        self.err(Kind::Other, k.span, "размер массива — от 1 до 128");
+                        self.err(Kind::Other, k.span, pick("the size of an array is from 1 to 128",
+                            "размер массива — от 1 до 128"));
                     }
                     ExprKind::Int(_) => {}
-                    _ => self.err(Kind::Syntax, k.span, "размер массива — только число"),
+                    _ => self.err(Kind::Syntax, k.span, pick("the size of an array can only be a number",
+                        "размер массива — только число")),
                 }
                 t
             }
@@ -696,7 +724,8 @@ impl Checker<'_> {
                         _ => false,
                     };
                 if !good {
-                    self.err(Kind::TypeMismatch, e.span, &format!("{a} не приводится к {b}"));
+                    self.err(Kind::TypeMismatch, e.span, &tr!("{a} cannot be cast to {b}",
+                        "{a} не приводится к {b}"));
                 }
                 b
             }
@@ -708,7 +737,7 @@ impl Checker<'_> {
             ExprKind::Unary(_, x) => match self.expr(x) {
                 t @ (Type::Int | Type::Float | Type::Unknown) => t,
                 t => {
-                    self.err(Kind::TypeMismatch, x.span, &format!("минус перед {t}"));
+                    self.err(Kind::TypeMismatch, x.span, &tr!("a minus before {t}", "минус перед {t}"));
                     Type::Unknown
                 }
             },
@@ -725,14 +754,16 @@ impl Checker<'_> {
                         let void = matches!(&x, Type::None | Type::Void) != matches!(&y, Type::None | Type::Void);
                         let simple = [&x, &y].into_iter().any(|t| matches!(t, Type::Bool | Type::Str));
                         if (void && simple) || (!self.converts(&x, &y) && !self.converts(&y, &x)) {
-                            self.err(Kind::TypeMismatch, e.span, &format!("{x} и {y} не сравниваются"));
+                            self.err(Kind::TypeMismatch, e.span, &tr!("{x} and {y} cannot be compared",
+                                "{x} и {y} не сравниваются"));
                         }
                         Type::Bool
                     }
                     "<" | ">" | "<=" | ">=" => {
                         let good = |t: &Type| matches!(t, Type::Int | Type::Float | Type::Str | Type::Unknown);
                         if !(good(&x) && good(&y)) {
-                            self.err(Kind::TypeMismatch, e.span, &format!("{x} {op} {y}: больше и меньше тут нет"));
+                            self.err(Kind::TypeMismatch, e.span, &tr!("{x} {op} {y}: there is no greater or less here",
+                                "{x} {op} {y}: больше и меньше тут нет"));
                         }
                         Type::Bool
                     }
@@ -747,7 +778,8 @@ impl Checker<'_> {
         let key = n.key();
         if key == "self" || key == "parent" {
             if self.global {
-                self.err(Kind::UndefinedVariable, n.span, &format!("в глобальной функции нет {}", n.text));
+                self.err(Kind::UndefinedVariable, n.span, &tr!("a global function has no {}",
+                    "в глобальной функции нет {}", n.text));
                 return Type::Unknown;
             }
             return match key == "self" {
@@ -755,7 +787,8 @@ impl Checker<'_> {
                 false => match self.chain.get(1) {
                     Some(p) => Type::Object(p.script.name.key()),
                     None => {
-                        self.err(Kind::UndefinedVariable, n.span, "у скрипта нет родителя");
+                        self.err(Kind::UndefinedVariable, n.span, pick("the script has no parent",
+                            "у скрипта нет родителя"));
                         Type::Unknown
                     }
                 },
@@ -774,18 +807,20 @@ impl Checker<'_> {
             if let Some((p, home)) = self.find_property(&self.name.clone(), &key) {
                 self.refer(n.span, Def { script: home, span: p.name.span, kind: DefKind::Property });
                 if !self.writing && p.auto == Auto::No && p.get.is_none() {
-                    self.err(Kind::ReadOnly, n.span, &format!("свойство {} только для записи", n.text));
+                    self.err(Kind::ReadOnly, n.span, &tr!("property {} is write-only",
+                        "свойство {} только для записи", n.text));
                 }
                 return self.type_of(&p.ty, false);
             }
         }
         // The variable is declared further down in the same block: the compiler finds it too.
         if let Some((t, d)) = self.later.iter().rev().find_map(|l| l.get(&key)).cloned() {
-            self.warn(Kind::UndefinedVariable, n.span, &format!("переменная {} объявлена ниже", n.text));
+            self.warn(Kind::UndefinedVariable, n.span, &tr!("variable {} is declared below",
+                "переменная {} объявлена ниже", n.text));
             self.refer(n.span, d);
             return t;
         }
-        self.err(Kind::UndefinedVariable, n.span, &format!("нет переменной {}", n.text));
+        self.err(Kind::UndefinedVariable, n.span, &tr!("no variable {}", "нет переменной {}", n.text));
         Type::Unknown
     }
 
@@ -797,17 +832,19 @@ impl Checker<'_> {
                 Some((p, home)) => {
                     self.refer(n.span, Def { script: home, span: p.name.span, kind: DefKind::Property });
                     if p.auto == Auto::No && p.get.is_none() {
-                        self.err(Kind::ReadOnly, n.span, &format!("свойство {} только для записи", n.text));
+                        self.err(Kind::ReadOnly, n.span, &tr!("property {} is write-only",
+                            "свойство {} только для записи", n.text));
                     }
                     self.type_of(&p.ty, false)
                 }
                 None => {
-                    self.err(Kind::UnknownMember, n.span, &format!("у {t} нет свойства {}", n.text));
+                    self.err(Kind::UnknownMember, n.span, &tr!("{t} has no property {}",
+                        "у {t} нет свойства {}", n.text));
                     Type::Unknown
                 }
             },
             t => {
-                self.err(Kind::UnknownMember, n.span, &format!("у {t} нет {}", n.text));
+                self.err(Kind::UnknownMember, n.span, &tr!("{t} has no {}", "у {t} нет {}", n.text));
                 Type::Unknown
             }
         }
@@ -832,7 +869,8 @@ impl Checker<'_> {
         let got: Vec<Type> = args.iter().map(|a| self.expr(&a.value)).collect();
         match got.len() == want {
             true => got.iter().zip(args).for_each(|(g, a)| self.assignable(g, &Type::Str, a.value.span)),
-            false => self.err(Kind::Arguments, n.span, &format!("у {} аргументов {want}", n.text)),
+            false => self.err(Kind::Arguments, n.span, &tr!("the number of arguments of {} is {want}",
+                "у {} аргументов {want}", n.text)),
         }
         Some(ret)
     }
@@ -844,14 +882,17 @@ impl Checker<'_> {
             // Global functions are not inherited.
             return match self.lib.get(&owner.text).and_then(|s| Fun::find(&s, &key)) {
                 Some(f) if f.f().global => self.invoke(&f, n, args),
-                Some(_) => self.missing(n, args, &format!("{} — не глобальная функция, нужен объект", n.text)),
-                None => self.missing(n, args, &format!("в {} нет глобальной функции {}", owner.text, n.text)),
+                Some(_) => self.missing(n, args, &tr!("{} is not a global function, an object is needed",
+                    "{} — не глобальная функция, нужен объект", n.text)),
+                None => self.missing(n, args, &tr!("{} has no global function {}",
+                    "в {} нет глобальной функции {}", owner.text, n.text)),
             };
         }
         let Some(o) = o else {
             if let Some(f) = self.find_function(&self.name.clone(), &key) {
                 if self.global && !f.f().global {
-                    return self.missing(n, args, &format!("из глобальной функции {} не вызвать", n.text));
+                    return self.missing(n, args, &tr!("{} cannot be called from a global function",
+                        "из глобальной функции {} не вызвать", n.text));
                 }
                 // An ancestor's global functions are not visible without the script name.
                 if !f.f().global || f.home() == self.name {
@@ -869,7 +910,7 @@ impl Checker<'_> {
                     return self.invoke(&f, n, args);
                 }
             }
-            return self.missing(n, args, &format!("нет функции {}", n.text));
+            return self.missing(n, args, &tr!("no function {}", "нет функции {}", n.text));
         };
         let t = self.expr(o);
         match &t {
@@ -883,7 +924,8 @@ impl Checker<'_> {
                 let el = (**el).clone();
                 let got: Vec<Type> = args.iter().map(|a| self.expr(&a.value)).collect();
                 if got.is_empty() || got.len() > 2 {
-                    self.err(Kind::Arguments, n.span, &format!("у {} один или два аргумента", n.text));
+                    self.err(Kind::Arguments, n.span, &tr!("{} has one or two arguments",
+                        "у {} один или два аргумента", n.text));
                 } else {
                     self.assignable(&got[0], &el, args[0].value.span);
                     if let Some(g) = got.get(1) {
@@ -894,13 +936,14 @@ impl Checker<'_> {
             }
             Type::Object(s) => match self.find_function(s, &key) {
                 Some(f) if !f.f().global => self.invoke(&f, n, args),
-                Some(_) => self.missing(n, args, &format!("{} — глобальная функция, объект не нужен", n.text)),
+                Some(_) => self.missing(n, args, &tr!("{} is a global function, no object is needed",
+                    "{} — глобальная функция, объект не нужен", n.text)),
                 None => match self.builtin(n, args) {
                     Some(t) => t,
-                    None => self.missing(n, args, &format!("у {t} нет функции {}", n.text)),
+                    None => self.missing(n, args, &tr!("{t} has no function {}", "у {t} нет функции {}", n.text)),
                 },
             },
-            t => self.missing(n, args, &format!("у {t} нет функции {}", n.text)),
+            t => self.missing(n, args, &tr!("{t} has no function {}", "у {t} нет функции {}", n.text)),
         }
     }
 
@@ -920,7 +963,8 @@ impl Checker<'_> {
             let got = self.expr(&a.value);
             named |= a.name.is_some();
             if named && a.name.is_none() {
-                self.err(Kind::Arguments, a.value.span, "после аргумента с именем остальные — тоже с именами");
+                self.err(Kind::Arguments, a.value.span, pick("after an argument with a name the rest must have names too",
+                    "после аргумента с именем остальные — тоже с именами"));
             }
             let at = match &a.name {
                 Some(x) => f.f().params.iter().position(|p| p.name.key() == x.key()),
@@ -928,21 +972,22 @@ impl Checker<'_> {
             };
             let Some(at) = at else {
                 let t = match &a.name {
-                    Some(x) => format!("у {} нет параметра {}", n.text, x.text),
-                    None => format!("у {} параметров {}", n.text, given.len()),
+                    Some(x) => tr!("{} has no parameter {}", "у {} нет параметра {}", n.text, x.text),
+                    None => tr!("{} is given too many arguments: {}", "у {} параметров {}", n.text, given.len()),
                 };
                 self.err(Kind::Arguments, a.value.span, &t);
                 continue;
             };
             if std::mem::replace(&mut given[at], true) {
-                self.err(Kind::Arguments, a.value.span, "параметр уже задан");
+                self.err(Kind::Arguments, a.value.span, pick("the parameter is already given", "параметр уже задан"));
             }
             let want = self.type_of(&f.f().params[at].ty, false);
             self.assignable(&got, &want, a.value.span);
         }
         let lack: Vec<&str> = f.f().params.iter().zip(&given).filter(|(p, g)| !**g && p.default.is_none()).map(|(p, _)| &*p.name.text).collect();
         if !lack.is_empty() {
-            self.err(Kind::Arguments, n.span, &format!("{}: не хватает {}", n.text, lack.join(", ")));
+            self.err(Kind::Arguments, n.span, &tr!("{}: missing {}",
+                "{}: не хватает {}", n.text, lack.join(", ")));
         }
         match &f.f().ret {
             Some(t) => self.type_of(t, false),

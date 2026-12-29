@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use openck_esp::{Record, RecordFlags, Sig};
+use openck_lang::tr;
 use openck_plugins::GlobalId;
 
 use crate::Session;
@@ -152,7 +153,8 @@ impl Session {
                 b"FULL" if name.is_empty() => {
                     name = if self.localized(p) && f.data.len() == 4 {
                         let id = u32::from_le_bytes(f.data[..4].try_into().unwrap());
-                        self.lstring(p, rec.sig(), f.sig, id).unwrap_or_else(|| format!("<строка {id:08X}?>"))
+                        self.lstring(p, rec.sig(), f.sig, id).unwrap_or_else(|| tr!("<string {id:08X}?>",
+                            "<строка {id:08X}?>"))
                     } else {
                         self.encoding.decode(&f.data)
                     }

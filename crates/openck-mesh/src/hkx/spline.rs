@@ -3,6 +3,7 @@
 
 use crate::hkx::anim::Transform;
 use crate::hkx::{Error, Result};
+use openck_lang::pick;
 
 pub(crate) struct Layout {
     pub tracks: usize,
@@ -78,7 +79,7 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn take(&mut self, n: usize) -> Result<&[u8]> {
-        let s = self.b.get(self.at..self.at + n).ok_or(Error::Animation("блок короче"))?;
+        let s = self.b.get(self.at..self.at + n).ok_or(Error::Animation(pick("a block is shorter", "блок короче")))?;
         self.at += n;
         Ok(s)
     }
@@ -104,11 +105,11 @@ impl Reader<'_> {
         let n = usize::from(self.u16()?);
         let p = usize::from(self.u8()?);
         if p == 0 || p > 3 || n < p {
-            return Err(Error::Animation("степень сплайна"));
+            return Err(Error::Animation(pick("the degree of a spline", "степень сплайна")));
         }
         let knots = self.take(n + p + 2)?.to_vec();
         if knots.windows(2).any(|w| w[0] > w[1]) {
-            return Err(Error::Animation("узлы не по порядку"));
+            return Err(Error::Animation(pick("the knots are out of order", "узлы не по порядку")));
         }
         Ok((n, p, knots))
     }
@@ -185,7 +186,7 @@ impl Reader<'_> {
                 restore(v.map(part), usize::from((v[1] >> 14 & 2) | (v[0] >> 15 & 1)), v[2] >> 15 != 0)
             }
             5 => [self.f32()?, self.f32()?, self.f32()?, self.f32()?],
-            _ => return Err(Error::Animation("вид сжатия поворота")),
+            _ => return Err(Error::Animation(pick("the kind of rotation compression", "вид сжатия поворота"))),
         })
     }
 }
@@ -196,7 +197,7 @@ fn place(kind: u8) -> Result<usize> {
         1 => Ok(1),
         2 => Ok(2),
         5 => Ok(4),
-        _ => Err(Error::Animation("вид сжатия поворота")),
+        _ => Err(Error::Animation(pick("the kind of rotation compression", "вид сжатия поворота"))),
     }
 }
 
@@ -214,9 +215,9 @@ fn restore(v: [f32; 3], lost: usize, negative: bool) -> [f32; 4] {
 
 impl Block {
     pub fn read(b: &[u8], l: &Layout, float_at: usize) -> Result<Block> {
-        let masks = b.get(..l.mask).ok_or(Error::Animation("маски"))?;
+        let masks = b.get(..l.mask).ok_or(Error::Animation(pick("masks", "маски")))?;
         if l.tracks * 4 + l.floats > l.mask {
-            return Err(Error::Animation("маски"));
+            return Err(Error::Animation(pick("masks", "маски")));
         }
         let mut r = Reader { b, at: l.mask };
         let mut tracks = Vec::with_capacity(l.tracks);
@@ -279,7 +280,7 @@ pub(crate) fn encode(frames: &[Vec<Transform>], floats: &[Vec<f32>]) -> Result<E
     let (tracks, nf) = (frames[0].len(), floats[0].len());
     let fine = |t: &Transform| t.pos.iter().chain(&t.rot).chain(&t.scale).all(|x| x.is_finite());
     if !frames.iter().flatten().all(fine) || !floats.iter().flatten().all(|x| x.is_finite()) {
-        return Err(Error::Animation("не число"));
+        return Err(Error::Animation(pick("not a number", "не число")));
     }
     let mask = (4 * tracks + nf).next_multiple_of(4);
     let mut e = Encoded { data: Vec::new(), blocks: Vec::new(), floats: Vec::new(), mask };

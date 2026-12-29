@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 openck-esp.workspace = true
+openck-lang.workspace = true
 openck-model.workspace = true
 
 [dev-dependencies]

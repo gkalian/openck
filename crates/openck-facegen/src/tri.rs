@@ -1,21 +1,22 @@
 //! TRI (`FRTRI003`): head part morphs (docs/formats/facegen.md#tri).
 
+use openck_lang::{pick, tr};
 use std::fmt;
 
 const MAGIC: &[u8; 8] = b"FRTRI003";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum TriError {
-    #[error("не TRI: нет подписи FRTRI003")]
+    #[error("{}", tr!("not a TRI: no FRTRI003 signature", "не TRI: нет подписи FRTRI003"))]
     Magic,
-    #[error("TRI: данные кончились на байте {0}")]
+    #[error("{}", tr!("TRI: the data ended at byte {_0}", "TRI: данные кончились на байте {_0}"))]
     Eof(usize),
-    #[error("TRI: после данных осталось {0} байт")]
+    #[error("{}", tr!("TRI: {_0} bytes left after the data", "TRI: после данных осталось {_0} байт"))]
     Trailing(usize),
     /// Quads and named vertices or points: the format allows them, game files have none.
-    #[error("TRI: не поддерживается: {0}")]
+    #[error("{}", tr!("TRI: not supported: {_0}", "TRI: не поддерживается: {_0}"))]
     Unsupported(&'static str),
-    #[error("TRI: числа элементов не сходятся: {0}")]
+    #[error("{}", tr!("TRI: the numbers of elements do not match: {_0}", "TRI: числа элементов не сходятся: {_0}"))]
     Mismatch(&'static str),
 }
 
@@ -125,16 +126,16 @@ impl Tri {
         let [flags, nmorph, nmod, nmodv] = r.ints::<4>(1)?[0];
         let reserved = r.ints::<4>(1)?[0];
         for (n, what) in [
-            (quads, "квады"),
-            (labels, "именованные вершины"),
-            (points, "именованные точки поверхности"),
+            (quads, pick("quads", "квады")),
+            (labels, pick("named vertices", "именованные вершины")),
+            (points, pick("named surface points", "именованные точки поверхности")),
         ] {
             if n != 0 {
                 return Err(TriError::Unsupported(what));
             }
         }
         if nuv == 0 {
-            return Err(TriError::Unsupported("нет UV"));
+            return Err(TriError::Unsupported(pick("no UV", "нет UV")));
         }
         let nv = nv as usize;
         let vertices = r.floats::<3>(nv)?;
@@ -165,7 +166,7 @@ impl Tri {
             let n = r.u32()? as usize;
             let vertices: Vec<u32> = r.ints::<1>(n)?.into_iter().map(|[v]| v).collect();
             if n > positions.len() {
-                return Err(TriError::Mismatch("вершины modifier-морфов"));
+                return Err(TriError::Mismatch(pick("vertices of modifier morphs", "вершины modifier-морфов")));
             }
             let rest = positions.split_off(n);
             modifiers.push(Modifier {
@@ -175,7 +176,7 @@ impl Tri {
             });
         }
         if !positions.is_empty() {
-            return Err(TriError::Mismatch("вершины modifier-морфов"));
+            return Err(TriError::Mismatch(pick("vertices of modifier morphs", "вершины modifier-морфов")));
         }
         if r.at != b.len() {
             return Err(TriError::Trailing(b.len() - r.at));
@@ -195,17 +196,17 @@ impl Tri {
     pub fn encode(&self) -> Result<Vec<u8>, TriError> {
         let nv = self.vertices.len();
         if self.morphs.iter().any(|m| m.deltas.len() != nv) {
-            return Err(TriError::Mismatch("вершины морфа"));
+            return Err(TriError::Mismatch(pick("vertices of a morph", "вершины морфа")));
         }
         let differs = |m: &Modifier| m.positions.len() != m.vertices.len();
         if self.modifiers.iter().any(differs) {
-            return Err(TriError::Mismatch("вершины modifier-морфа"));
+            return Err(TriError::Mismatch(pick("vertices of a modifier morph", "вершины modifier-морфа")));
         }
         if self.uv_triangles.len() != self.triangles.len() {
-            return Err(TriError::Mismatch("треугольники UV"));
+            return Err(TriError::Mismatch(pick("UV triangles", "треугольники UV")));
         }
         if self.uvs.is_empty() {
-            return Err(TriError::Unsupported("нет UV"));
+            return Err(TriError::Unsupported(pick("no UV", "нет UV")));
         }
         let mut o = MAGIC.to_vec();
         let mod_vertices: usize = self.modifiers.iter().map(|m| m.vertices.len()).sum();

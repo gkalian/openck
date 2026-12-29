@@ -12,6 +12,7 @@ pub mod fix;
 pub mod pack;
 mod usage;
 
+use openck_lang::tr;
 pub use usage::{Missing, Needed, Status, Usage, User, needed, owned};
 
 use std::collections::{BTreeMap, HashMap};
@@ -31,13 +32,16 @@ pub enum Error {
     Esp(#[from] openck_esp::Error),
     #[error("{0}: {1}")]
     Io(String, std::io::Error),
-    #[error("файл {0} уже есть")]
+    #[error("{}", tr!("file {_0} already exists", "файл {_0} уже есть"))]
     Exists(String),
-    #[error("архив {name}: {size} байт — больше 2 ГБ, игра такой не прочтёт")]
+    #[error("{}", tr!("archive {name}: {size} bytes is over 2 GB, the game cannot read it",
+        "архив {name}: {size} байт — больше 2 ГБ, игра такой не прочтёт"))]
     TooLarge { name: String, size: u64 },
-    #[error("{0}: список файлов повреждён, ожидается массив JSON")]
+    #[error("{}", tr!("{_0}: the list of files is damaged, a JSON array is expected",
+        "{_0}: список файлов повреждён, ожидается массив JSON"))]
     BadList(String),
-    #[error("архив {0}: после записи файл «{1}» читается иначе, архив удалён")]
+    #[error("{}", tr!("archive {_0}: file '{_1}' reads back differently after writing, the archive is deleted",
+        "архив {_0}: после записи файл «{_1}» читается иначе, архив удалён"))]
     Verify(String, String),
 }
 

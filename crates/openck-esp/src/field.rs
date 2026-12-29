@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use openck_lang::{pick, tr};
 
 use crate::{Error, Result, Sig, error::need};
 
@@ -21,7 +22,7 @@ impl Field {
 
 impl std::fmt::Debug for Field {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} ({} байт)", self.sig, self.data.len())
+        write!(f, "{}", tr!("{} ({} bytes)", "{} ({} байт)", self.sig, self.data.len()))
     }
 }
 
@@ -42,7 +43,7 @@ pub fn decode_fields(body: &Bytes) -> Result<Vec<Field>> {
             if small != 4 {
                 return Err(Error::BadField {
                     offset: p - 6,
-                    message: "XXXX с размером не 4",
+                    message: pick("XXXX whose size is not 4", "XXXX с размером не 4"),
                 });
             }
             need(body, p, 4)?;
@@ -61,7 +62,7 @@ pub fn decode_fields(body: &Bytes) -> Result<Vec<Field>> {
     if big.is_some() {
         return Err(Error::BadField {
             offset: p,
-            message: "XXXX в конце записи без подзаписи",
+            message: pick("XXXX at the end of the record without a subrecord", "XXXX в конце записи без подзаписи"),
         });
     }
     Ok(out)

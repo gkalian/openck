@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use openck_esp::{Backups, save_atomic};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::flow::{self, Change, FlowMap};
 use openck_world::land::terrain::exterior_of;
@@ -96,12 +97,13 @@ impl Session {
     /// Begin a stroke over the water of `cell`.
     pub fn flow_begin(&mut self, cell: GlobalId) -> Result<FlowStroke> {
         let Some((space, ..)) = exterior_of(self.build_world()?, cell) else {
-            return other("в интерьере нет карты течения");
+            return other(pick("an interior has no flow map", "в интерьере нет карты течения"));
         };
         match self.flow_water(cell) {
-            None => return other("в ячейке нет воды"),
+            None => return other(pick("there is no water in the cell", "в ячейке нет воды")),
             Some(w) if !w.flows => {
-                return other(format!("у воды {} выключен флаг Enable Flowmap: игра не прочтёт карту течения", self.describe(w.form)));
+                return other(tr!("water {} has the Enable Flowmap flag off: the game will not read the flow map",
+                    "у воды {} выключен флаг Enable Flowmap: игра не прочтёт карту течения", self.describe(w.form)));
             }
             _ => {}
         }
@@ -163,7 +165,7 @@ impl Session {
             self.flows.written.entry(*g).or_insert_with(|| m.clone());
         }
         self.flows.set(&new);
-        self.history.outside("Течение воды", self.flows.edits.len() as u64);
+        self.history.outside(pick("Water Flow", "Течение воды"), self.flows.edits.len() as u64);
         self.flows.edits.push((k.old, new));
         true
     }

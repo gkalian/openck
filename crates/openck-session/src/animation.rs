@@ -7,6 +7,7 @@ use std::sync::Arc;
 use openck_facegen::head;
 use openck_facegen::morph::Parts;
 use openck_facegen::tri::Tri;
+use openck_lang::{pick, tr};
 use openck_mesh::hkx::anim::{Animation, Transform as Pose};
 use openck_mesh::hkx::graph::{Graph, Kind};
 use openck_mesh::hkx::tables::{self, CLIPS, Clips, Movement, SETS, clips_of, sets_of};
@@ -236,7 +237,7 @@ impl Clip {
 
 impl Session {
     fn hkx(&self, path: &str) -> Result<Hkx> {
-        let Some(b) = self.fs.read(path)? else { return other(format!("нет файла {path}")) };
+        let Some(b) = self.fs.read(path)? else { return other(tr!("no file {path}", "нет файла {path}")) };
         Hkx::parse(&b).or_else(|e| other(format!("{path}: {e}")))
     }
 
@@ -266,7 +267,8 @@ impl Session {
 
     /// The project of a race. As in the CK: the animations the character names, then those that only lie in its folder.
     pub fn project_of(&self, race: GlobalId, female: bool) -> Result<Project> {
-        let Some(path) = self.graph_of(race, female) else { return other("у расы нет графа поведения") };
+        let Some(path) = self.graph_of(race, female) else { return other(pick("the race has no behavior graph",
+            "у расы нет графа поведения")) };
         self.project_at(path)
     }
 
@@ -283,8 +285,10 @@ impl Session {
     fn project_at(&self, path: String) -> Result<Project> {
         let bad = |e: openck_mesh::hkx::Error| crate::Error::Other(format!("{path}: {e}"));
         let names = projects(&self.hkx(&path)?).map_err(bad)?;
-        let Some(file) = names.first().map(|n| beside(&path, n)) else { return other(format!("{path}: проект без персонажа")) };
-        let Some(c) = characters(&self.hkx(&file)?).map_err(bad)?.into_iter().next() else { return other(format!("{file}: нет персонажа")) };
+        let Some(file) = names.first().map(|n| beside(&path, n)) else { return other(tr!("{path}: a project without a character",
+            "{path}: проект без персонажа")) };
+        let Some(c) = characters(&self.hkx(&file)?).map_err(bad)?.into_iter().next() else { return other(tr!("{file}: no character",
+            "{file}: нет персонажа")) };
         let short = |p: &str| p.rsplit(['\\', '/']).next().unwrap_or(p).to_string();
         let mut animations: Vec<(String, String)> = c.animations.iter().map(|a| (short(a), beside(&path, a))).collect();
         let seen: BTreeSet<String> = animations.iter().map(|a| a.0.to_lowercase()).collect();
@@ -301,10 +305,12 @@ impl Session {
     pub fn clip(&self, project: &Project, path: &str) -> Result<Clip> {
         let bad = |e: openck_mesh::hkx::Error| crate::Error::Other(format!("{path}: {e}"));
         let h = self.hkx(path)?;
-        let Some(animation) = animations(&h).map_err(bad)?.into_iter().next() else { return other(format!("{path}: нет анимации")) };
+        let Some(animation) = animations(&h).map_err(bad)?.into_iter().next() else { return other(tr!("{path}: no animation",
+            "{path}: нет анимации")) };
         let b = bindings(&h).map_err(bad)?.into_iter().next().unwrap_or_default();
         // The first skeleton is that of the body, the second one that of the ragdoll.
-        let Some(skeleton) = skeletons(&self.hkx(&project.skeleton)?).map_err(bad)?.into_iter().next() else { return other(format!("{}: нет скелета", project.skeleton)) };
+        let Some(skeleton) = skeletons(&self.hkx(&project.skeleton)?).map_err(bad)?.into_iter().next() else { return other(tr!("{}: no skeleton",
+            "{}: нет скелета", project.skeleton)) };
         let tracks = if b.bones.is_empty() { (0..animation.tracks).collect() } else { b.bones.iter().map(|x| usize::try_from(*x).unwrap_or(usize::MAX)).collect() };
         Ok(Clip { animation, skeleton, tracks, additive: b.blend != 0 })
     }
@@ -401,7 +407,7 @@ impl Session {
         let angle = self.game_setting("fCombatHitConeAngle").unwrap_or(35.0);
         let list = match form.list("Attacks") {
             Some(l) => l,
-            None => return other("у расы нет места для атак"),
+            None => return other(pick("the race has no place for attacks", "у расы нет места для атак")),
         };
         let mut all = form.elements_at(&list);
         let name = |el: &[(openck_model::Path, Vec<u8>)]| el.iter().find(|x| x.0 == [1]).map(|x| self.encoding.decode(&x.1).trim_end_matches('\0').to_string()).unwrap_or_default();
@@ -417,7 +423,8 @@ impl Session {
             let flags = u32::from(bash) << 1 | u32::from(power) << 2;
             // Damage, chance, spell, flags, attack and strike angle, stagger, type, knockdown, recovery, stamina.
             let n = [damage.to_bits(), 1f32.to_bits(), 0, flags, 0, angle.to_bits(), 0, 0, 0, 0, 1f32.to_bits()];
-            let text = self.encoding.encode(&e).or_else(|_| other(format!("{e}: имя не в кодировке плагина")))?;
+            let text = self.encoding.encode(&e).or_else(|_| other(tr!("{e}: the name is not in the encoding of the plugin",
+                "{e}: имя не в кодировке плагина")))?;
             all.push(vec![(vec![0], n.iter().flat_map(|x| x.to_le_bytes()).collect()), (vec![1], [text, vec![0]].concat())]);
             came += 1;
         }
@@ -429,8 +436,10 @@ impl Session {
 
     /// The table of Event Data. `events` are those of the race with their chance; `only` leaves the clips of these sets.
     pub fn event_data(&self, race: GlobalId, events: &[(String, f32)], only: &[usize]) -> Result<EventData> {
-        let Some(path) = self.graph_of(race, false) else { return other("у расы нет графа поведения") };
-        let text = |p: &str| -> Result<String> { self.fs.read(p)?.map_or_else(|| other(format!("нет файла {p}")), |b| Ok(String::from_utf8_lossy(&b).into_owned())) };
+        let Some(path) = self.graph_of(race, false) else { return other(pick("the race has no behavior graph",
+            "у расы нет графа поведения")) };
+        let text = |p: &str| -> Result<String> { self.fs.read(p)?.map_or_else(|| other(tr!("no file {p}",
+            "нет файла {p}")), |b| Ok(String::from_utf8_lossy(&b).into_owned())) };
         let bad = |e: openck_mesh::hkx::Error| crate::Error::Other(e.to_string());
         let sets = sets_of(&text(SETS)?, &path).map_err(bad)?;
         let clips = clips_of(&text(CLIPS)?, &path).map_err(bad)?.unwrap_or_default();
@@ -453,11 +462,11 @@ impl Session {
                     continue;
                 }
                 let Some((c, moves)) = clips.find(&name) else {
-                    out.warnings.push(format!("{name}: клипа нет в {CLIPS}"));
+                    out.warnings.push(tr!("{name}: the clip is not in {CLIPS}", "{name}: клипа нет в {CLIPS}"));
                     continue;
                 };
                 let Some(hit) = c.event(HIT) else {
-                    out.warnings.push(format!("{name}: у клипа нет {HIT}"));
+                    out.warnings.push(tr!("{name}: the clip has no {HIT}", "{name}: у клипа нет {HIT}"));
                     continue;
                 };
                 let mark = match mirrored {

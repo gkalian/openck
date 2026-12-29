@@ -2,6 +2,7 @@
 //! ([`check`]). The rules are in docs/formats/regions.md.
 
 use openck_esp::{Field, Sig};
+use openck_lang::tr;
 
 pub mod area;
 pub mod check;
@@ -21,26 +22,29 @@ pub enum Error {
     History(#[from] openck_history::Error),
     #[error(transparent)]
     Land(#[from] crate::land::Error),
-    #[error("региона {0} нет или он не виден из плагина")]
+    #[error("{}", tr!("region {_0} does not exist or is not visible from the plugin",
+        "региона {_0} нет или он не виден из плагина"))]
     NoRegion(openck_plugins::GlobalId),
-    #[error("плагин {plugin} не может сослаться на {form}: её файла нет среди его мастеров")]
+    #[error("{}", tr!("plugin {plugin} cannot link to {form}: its file is not among the masters",
+        "плагин {plugin} не может сослаться на {form}: её файла нет среди его мастеров"))]
     Unreachable {
         plugin: String,
         form: openck_plugins::GlobalId,
     },
-    #[error("в плагине {0} кончились object ID")]
+    #[error("{}", tr!("plugin {_0} has no object IDs left", "в плагине {_0} кончились object ID"))]
     NoObjectIds(String),
-    #[error("область {0}: нужно не меньше трёх точек")]
+    #[error("{}", tr!("area {_0}: at least three points are needed", "область {_0}: нужно не меньше трёх точек"))]
     FewPoints(usize),
-    #[error("область {0}: координата — не число")]
+    #[error("{}", tr!("area {_0}: a coordinate is not a number", "область {_0}: координата — не число"))]
     NotFinite(usize),
-    #[error("область {0}: граница пересекает сама себя")]
+    #[error("{}", tr!("area {_0}: the border crosses itself", "область {_0}: граница пересекает сама себя"))]
     SelfCrossing(usize),
-    #[error("объект {0}: {1}")]
+    #[error("{}", tr!("object {_0}: {_1}", "объект {_0}: {_1}"))]
     Object(usize, &'static str),
-    #[error("у региона нет мира")]
+    #[error("{}", tr!("the region has no world", "у региона нет мира"))]
     NoWorld,
-    #[error("объектов больше {0}: уменьшите область или плотность")]
+    #[error("{}", tr!("more than {_0} objects: make the area or the density smaller",
+        "объектов больше {_0}: уменьшите область или плотность"))]
     TooMany(usize),
 }
 

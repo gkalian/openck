@@ -1,6 +1,7 @@
 //! Values inside a subrecord: parsing and encoding by [`ValueDef`].
 
 use openck_defs::{ArrayCount, IntType, StringDef, ValueDef};
+use openck_lang::pick;
 
 use crate::callbacks::{self, Frame, Rec};
 use crate::{Context, Error, Result};
@@ -232,7 +233,7 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
                 IntType::U64 | IntType::S64 => true,
             };
             if !ok {
-                return Err(bad(def, v, "целое вне диапазона типа"));
+                return Err(bad(def, v, pick("an integer outside the range of the type", "целое вне диапазона типа")));
             }
             write_uint(out, *x as u64, d.ty.size());
         }
@@ -245,7 +246,7 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
         ) => {
             let n = *p as usize;
             if !fits(s.len() as u64, n) {
-                return Err(bad(def, v, "строка длиннее префикса"));
+                return Err(bad(def, v, pick("a string longer than its prefix", "строка длиннее префикса")));
             }
             write_uint(out, s.len() as u64, n);
             out.extend_from_slice(s);
@@ -255,7 +256,7 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
         }
         (ValueDef::String(StringDef { size, .. }), Value::Str(s)) => {
             if s.len() != *size as usize {
-                return Err(bad(def, v, "строка фиксированной длины"));
+                return Err(bad(def, v, pick("a string of fixed length", "строка фиксированной длины")));
             }
             out.extend_from_slice(s);
         }
@@ -267,12 +268,13 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
             return Err(bad(
                 def,
                 v,
-                "lstring: ID в локализованном плагине, строка — в нелокализованном",
+                pick("lstring: an ID in a localized plugin, a string in a non-localized one",
+                    "lstring: ID в локализованном плагине, строка — в нелокализованном"),
             ));
         }
         (ValueDef::Bytes(d), Value::Bytes(b)) => {
             if d.size != 0 && b.len() != d.size as usize {
-                return Err(bad(def, v, "байты фиксированного размера"));
+                return Err(bad(def, v, pick("bytes of fixed size", "байты фиксированного размера")));
             }
             out.extend_from_slice(b);
         }
@@ -289,12 +291,13 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
                 ArrayCount::Rest | ArrayCount::Callback(_) | ArrayCount::Path(_) => {}
                 ArrayCount::Fixed(n) => {
                     if items.len() != n as usize {
-                        return Err(bad(def, v, "массив фиксированной длины"));
+                        return Err(bad(def, v, pick("an array of fixed length", "массив фиксированной длины")));
                     }
                 }
                 ArrayCount::Prefix(b) => {
                     if !fits(items.len() as u64, b as usize) {
-                        return Err(bad(def, v, "элементов больше, чем вмещает счётчик"));
+                        return Err(bad(def, v, pick("more elements than the counter can hold",
+                            "элементов больше, чем вмещает счётчик")));
                     }
                     write_uint(out, items.len() as u64, b as usize);
                 }
@@ -305,15 +308,16 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
         }
         (ValueDef::Union(d), Value::Union(i, inner)) => match d.variants.get(*i as usize) {
             Some(vd) => encode_value(vd, inner, ctx, out)?,
-            None => return Err(bad(def, v, "номер варианта union")),
+            None => return Err(bad(def, v, pick("the number of a union variant", "номер варианта union"))),
         },
-        (ValueDef::Int(_), _) => return Err(bad(def, v, "целое")),
+        (ValueDef::Int(_), _) => return Err(bad(def, v, pick("an integer", "целое"))),
         (ValueDef::Float(_), _) => return Err(bad(def, v, "float")),
-        (ValueDef::String(_), _) => return Err(bad(def, v, "строка")),
-        (ValueDef::Bytes(_), _) => return Err(bad(def, v, "байты")),
-        (ValueDef::Empty(_), _) => return Err(bad(def, v, "пустое значение")),
-        (ValueDef::Struct(_), _) => return Err(bad(def, v, "структура с полями по схеме")),
-        (ValueDef::Array(_), _) => return Err(bad(def, v, "массив")),
+        (ValueDef::String(_), _) => return Err(bad(def, v, pick("a string", "строка"))),
+        (ValueDef::Bytes(_), _) => return Err(bad(def, v, pick("bytes", "байты"))),
+        (ValueDef::Empty(_), _) => return Err(bad(def, v, pick("an empty value", "пустое значение"))),
+        (ValueDef::Struct(_), _) => return Err(bad(def, v, pick("a structure with the fields of the schema",
+            "структура с полями по схеме"))),
+        (ValueDef::Array(_), _) => return Err(bad(def, v, pick("an array", "массив"))),
         (ValueDef::Union(_), _) => return Err(bad(def, v, "union")),
     }
     Ok(())
@@ -321,7 +325,7 @@ pub fn encode_value(def: &ValueDef, v: &Value, ctx: &Context, out: &mut Vec<u8>)
 
 fn zstring_out(def: &ValueDef, v: &Value, s: &[u8], out: &mut Vec<u8>) -> Result<()> {
     if s.contains(&0) {
-        return Err(bad(def, v, "строка без нулевых байт"));
+        return Err(bad(def, v, pick("a string without zero bytes", "строка без нулевых байт")));
     }
     out.extend_from_slice(s);
     out.push(0);

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use openck_lang::tr;
 pub use output::{Diagnostic, Kind, Output, parse};
 
 /// Skyrim's flags file name; the compiler looks for it in the import folders.
@@ -18,11 +19,12 @@ pub const FLAGS_FILE: &str = "TESV_Papyrus_Flags.flg";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("нет компилятора: {0}")]
+    #[error("{}", tr!("no compiler: {}", "нет компилятора: {}", _0.display()))]
     NoCompiler(PathBuf),
-    #[error("нет исходников скриптов (Data\\Source\\Scripts или Data\\Scripts\\Source) в {0}")]
+    #[error("{}", tr!("no script sources (Data\\Source\\Scripts or Data\\Scripts\\Source) in {}",
+        "нет исходников скриптов (Data\\Source\\Scripts или Data\\Scripts\\Source) в {}", _0.display()))]
     NoSources(PathBuf),
-    #[error("не удалось запустить компилятор: {0}")]
+    #[error("{}", tr!("cannot start the compiler: {_0}", "не удалось запустить компилятор: {_0}"))]
     Spawn(#[source] std::io::Error),
 }
 

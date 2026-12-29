@@ -13,6 +13,7 @@ use std::fmt;
 use std::io::Write;
 
 use openck_esp::{Entry, Group, GroupHeader, GroupType, Plugin, Record, RecordFlags};
+use openck_lang::{pick, tr};
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value as Json};
 
@@ -149,33 +150,35 @@ fn group_header_from_json(codec: &Codec, m: &Map<String, Json>) -> Res<GroupHead
         .keys()
         .find(|k| !["group", "label", "vcStamp", "vcInfo", "unknown"].contains(&k.as_str()))
     {
-        return Err(format!("лишний ключ «{k}» в группе"));
+        return Err(tr!("extra key '{k}' in a group", "лишний ключ «{k}» в группе"));
     }
     let ty = match &m["group"] {
         Json::String(s) => GROUP_TYPES
             .iter()
             .position(|n| n == s)
             .map(|i| GroupType::from_raw(i as i32))
-            .ok_or_else(|| format!("тип группы «{s}»; есть: {}", GROUP_TYPES.join(", ")))?,
+            .ok_or_else(|| tr!("group type '{s}'; there are: {}",
+                "тип группы «{s}»; есть: {}", GROUP_TYPES.join(", ")))?,
         Json::Number(n) => GroupType::from_raw(
             n.as_i64()
                 .and_then(|x| i32::try_from(x).ok())
-                .ok_or_else(|| format!("тип группы {n} — не i32"))?,
+                .ok_or_else(|| tr!("group type {n} is not i32", "тип группы {n} — не i32"))?,
         ),
-        x => return Err(format!("«group»: ждём имя типа, а не {x}")),
+        x => return Err(tr!("'group': expected the name of a type, not {x}", "«group»: ждём имя типа, а не {x}")),
     };
-    let l = m.get("label").ok_or("у группы нет «label»")?;
+    let l = m.get("label").ok_or(pick("the group has no 'label'", "у группы нет «label»"))?;
     let label: [u8; 4] = match ty {
         Top => match l {
             Json::String(s) => sig_parse(s)?,
-            _ => return Err(format!("метка top-группы — сигнатура, а не {l}")),
+            _ => return Err(tr!("the label of a top group is a signature, not {l}",
+                "метка top-группы — сигнатура, а не {l}")),
         },
         WorldChildren | CellChildren | TopicChildren | CellPersistent | CellTemporary
         | CellVisibleDistant => codec.form_from_json(l)?.to_le_bytes(),
         InteriorBlock | InteriorSubBlock => l
             .as_i64()
             .and_then(|x| i32::try_from(x).ok())
-            .ok_or_else(|| format!("метка блока — i32, а не {l}"))?
+            .ok_or_else(|| tr!("the label of a block is i32, not {l}", "метка блока — i32, а не {l}"))?
             .to_le_bytes(),
         ExteriorBlock | ExteriorSubBlock => {
             let xy = l.as_array().filter(|a| a.len() == 2);
@@ -185,14 +188,15 @@ fn group_header_from_json(codec: &Codec, m: &Map<String, Json>) -> Res<GroupHead
                     let (y, x) = (y.to_le_bytes(), x.to_le_bytes());
                     [y[0], y[1], x[0], x[1]]
                 }
-                _ => return Err(format!("метка блока экстерьера — [x, y], а не {l}")),
+                _ => return Err(tr!("the label of an exterior block is [x, y], not {l}",
+                    "метка блока экстерьера — [x, y], а не {l}")),
             }
         }
         Unknown(_) => match l {
             Json::String(s) => unhex(s)?
                 .try_into()
-                .map_err(|_| format!("метка «{s}»: 4 байта hex"))?,
-            _ => return Err(format!("метка — 8 hex-цифр, а не {l}")),
+                .map_err(|_| tr!("label '{s}': 4 bytes of hex", "метка «{s}»: 4 байта hex"))?,
+            _ => return Err(tr!("a label is 8 hex digits, not {l}", "метка — 8 hex-цифр, а не {l}")),
         },
     };
     let n = |k: &str| -> Res<u32> {
@@ -201,7 +205,7 @@ fn group_header_from_json(codec: &Codec, m: &Map<String, Json>) -> Res<GroupHead
             Some(j) => j
                 .as_u64()
                 .and_then(|x| u32::try_from(x).ok())
-                .ok_or_else(|| format!("«{k}»: {j} — не u32")),
+                .ok_or_else(|| tr!("'{k}': {j} is not u32", "«{k}»: {j} — не u32")),
         }
     };
     let u16_of =
@@ -250,7 +254,7 @@ impl<'de> Visitor<'de> for &mut Reader<'_> {
     type Value = Plugin;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("документ плагина OpenCK")
+        f.write_str(pick("a document of an OpenCK plugin", "документ плагина OpenCK"))
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<Plugin, A::Error> {
@@ -264,8 +268,9 @@ impl<'de> Visitor<'de> for &mut Reader<'_> {
                 "format" => {
                     let f: u32 = map.next_value()?;
                     if f == 0 || f > FORMAT {
-                        return Err(de::Error::custom(format!(
-                            "версия формата {f}, а эта программа знает 1–{FORMAT}"
+                        return Err(de::Error::custom(tr!(
+                            "format version {f}, but this program knows 1–{FORMAT}",
+                                "версия формата {f}, а эта программа знает 1–{FORMAT}"
                         )));
                     }
                     format = f;
@@ -276,7 +281,8 @@ impl<'de> Visitor<'de> for &mut Reader<'_> {
                     let j: Json = map.next_value()?;
                     let name = plugin
                         .as_deref()
-                        .ok_or_else(|| de::Error::custom("«plugin» должен стоять до «header»"))?;
+                        .ok_or_else(|| de::Error::custom(pick("'plugin' must stand before 'header'",
+                            "«plugin» должен стоять до «header»")))?;
                     let mut codec = header_codec(name, encoding.as_deref(), &j)
                         .map_err(|e| de::Error::custom(format!("header: {e}")))?;
                     codec.format = format;
@@ -287,15 +293,18 @@ impl<'de> Visitor<'de> for &mut Reader<'_> {
                 }
                 "entries" => {
                     if self.codec.is_none() {
-                        return Err(de::Error::custom("«header» должен стоять до «entries»"));
+                        return Err(de::Error::custom(pick("'header' must stand before 'entries'",
+                            "«header» должен стоять до «entries»")));
                     }
                     entries = Some(map.next_value_seed(EntriesSeed(&mut *self))?);
                 }
-                _ => return Err(de::Error::custom(format!("лишний ключ «{k}» в документе"))),
+                _ => return Err(de::Error::custom(tr!("extra key '{k}' in the document",
+                    "лишний ключ «{k}» в документе"))),
             }
         }
         Ok(Plugin {
-            header: header.ok_or_else(|| de::Error::custom("нет «header» (запись TES4)"))?,
+            header: header.ok_or_else(|| de::Error::custom(pick("no 'header' (the TES4 record)",
+                "нет «header» (запись TES4)")))?,
             entries: entries.unwrap_or_default(),
         })
     }
@@ -306,11 +315,11 @@ fn header_codec(name: &str, encoding: Option<&str>, j: &Json) -> Res<Codec<'stat
     let enc = match encoding {
         None => encoding_rs::WINDOWS_1252,
         Some(e) => encoding_rs::Encoding::for_label(e.as_bytes())
-            .ok_or_else(|| format!("неизвестная кодировка «{e}»"))?,
+            .ok_or_else(|| tr!("unknown encoding '{e}'", "неизвестная кодировка «{e}»"))?,
     };
     let mut codec = Codec::new(Vec::new(), name, enc, false);
     let Json::Object(m) = j else {
-        return Err("ждём объект записи TES4".into());
+        return Err(pick("expected the object of the TES4 record", "ждём объект записи TES4").into());
     };
     let h = header_from_json(&codec, m)?;
     let mut masters = Vec::new();
@@ -352,7 +361,7 @@ impl<'de> Visitor<'de> for EntriesSeed<'_, '_> {
     type Value = Vec<Entry>;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("массив записей и групп")
+        f.write_str(pick("an array of records and groups", "массив записей и групп"))
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Vec<Entry>, A::Error> {
@@ -378,7 +387,7 @@ impl<'de> Visitor<'de> for EntrySeed<'_, '_> {
     type Value = Entry;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("запись, группа или путь к файлу записи")
+        f.write_str(pick("a record, a group or the path to the file of a record", "запись, группа или путь к файлу записи"))
     }
 
     fn visit_str<E: de::Error>(self, path: &str) -> std::result::Result<Entry, E> {
@@ -386,8 +395,9 @@ impl<'de> Visitor<'de> for EntrySeed<'_, '_> {
         let codec = reader.codec.as_ref().expect("кодек есть до entries");
         match reader.resolve.as_mut() {
             Some(r) => r(path, codec).map(Entry::Record).map_err(E::custom),
-            None => Err(E::custom(format!(
-                "«{path}»: путь к файлу записи бывает только в plugin.json папки"
+            None => Err(E::custom(tr!(
+                "'{path}': the path to the file of a record is possible only in the plugin.json of a folder",
+                    "«{path}»: путь к файлу записи бывает только в plugin.json папки"
             ))),
         }
     }
@@ -413,13 +423,13 @@ impl<'de> Visitor<'de> for EntrySeed<'_, '_> {
         }
         if children.is_some() {
             return Err(de::Error::custom(
-                "«entries» бывает только у группы (нет «group»)",
+                pick("only a group has 'entries' (no 'group')", "«entries» бывает только у группы (нет «group»)"),
             ));
         }
         let j = Json::Object(fields);
         record_from_json(codec, &j)
             .map(Entry::Record)
-            .map_err(|e| de::Error::custom(format!("запись {}: {e}", record_name(&j))))
+            .map_err(|e| de::Error::custom(tr!("record {}: {e}", "запись {}: {e}", record_name(&j))))
     }
 }
 

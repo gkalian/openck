@@ -3,6 +3,7 @@
 
 use crate::finish::Gen;
 use crate::{Error, Mesh, Result};
+use openck_lang::pick;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
@@ -41,7 +42,8 @@ pub fn refine(triangles: &[[[f32; 3]; 3]], corner: Option<[f32; 2]>, pass: Pass,
     if let Some((_, lo, hi)) = pass.value()
         && !(value >= lo && value <= hi)
     {
-        return Err(Error::Params("уклон 1…89°, длина стороны 32…4096, остров 0…4096"));
+        return Err(Error::Params(pick("slope 1…89°, side length 32…4096, island 0…4096",
+            "уклон 1…89°, длина стороны 32…4096, остров 0…4096")));
     }
     let polygons: Vec<Vec<[f32; 3]>> = triangles.iter().map(|t| t.to_vec()).collect();
     let mut g = Gen::new(&polygons, corner.map(|c| (c, c.map(|v| v + 4096.0))));

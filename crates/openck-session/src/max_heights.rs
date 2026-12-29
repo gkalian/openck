@@ -1,6 +1,7 @@
 //! «Generate Max Height Data» of the World menu (docs/formats/max-height.md).
 
 use openck_esp::Sig;
+use openck_lang::pick;
 use openck_plugins::GlobalId;
 use openck_world::max_height::{MaxHeights, SIDE};
 use openck_world::{CellKind, collision::Collider, water};
@@ -53,7 +54,8 @@ impl Session {
     pub fn max_heights(&mut self, cell: GlobalId) -> Result<(usize, usize)> {
         self.build_world()?;
         let w = self.world.as_ref().unwrap();
-        let Some(CellKind::Exterior { world, x, y }) = w.cells.get(&cell).map(|c| c.kind) else { return other("нужна ячейка открытого мира") };
+        let Some(CellKind::Exterior { world, x, y }) = w.cells.get(&cell).map(|c| c.kind) else { return other(pick("a cell of an open world is needed",
+            "нужна ячейка открытого мира")) };
         let col = Collider::new(&self.set, &self.fs, w);
         let (mut soup, mut rep) = col.cell(cell).map_err(openck_navgen::Error::from)?;
         // A big thing belongs to one cell and stands over several.
@@ -81,17 +83,18 @@ impl Session {
     /// The rough numbers of a world out of those of its cells. Returns the count of cells that have them.
     pub fn max_heights_world(&mut self, world: GlobalId) -> Result<usize> {
         self.build_world()?;
-        let Some((_, rec)) = self.set.winner(world) else { return other("такого мира нет") };
+        let Some((_, rec)) = self.set.winner(world) else { return other(pick("there is no such world", "такого мира нет")) };
         let f = rec.fields()?;
         let corner = |sig: &[u8; 4]| {
             let d = &f.iter().find(|f| f.sig.0 == *sig)?.data;
             let at = |k: usize| Some((f32::from_le_bytes(d.get(k..k + 4)?.try_into().ok()?) / 4096.0).floor());
             Some([at(0)?, at(4)?])
         };
-        let (Some(lo), Some(hi)) = (corner(b"NAM0"), corner(b"NAM9")) else { return other("у мира нет границ") };
+        let (Some(lo), Some(hi)) = (corner(b"NAM0"), corner(b"NAM9")) else { return other(pick("the world has no bounds",
+            "у мира нет границ")) };
         let ok = |v: &[f32; 2]| v.iter().all(|c| c.abs() < 1000.0);
         if !ok(&lo) || !ok(&hi) || hi[0] < lo[0] || hi[1] < lo[1] {
-            return other("границы мира не заданы");
+            return other(pick("the bounds of the world are not set", "границы мира не заданы"));
         }
         let (lo, hi) = (lo.map(|v| v as i32), hi.map(|v| v as i32));
         let mut out: Vec<u8> = [lo[0], lo[1], hi[0], hi[1]].iter().flat_map(|v| (*v as i16).to_le_bytes()).collect();
@@ -113,6 +116,7 @@ impl Session {
     }
 
     fn put_heights(&mut self, g: GlobalId, data: Vec<u8>, before: &[[u8; 4]]) -> Result<()> {
-        self.put_field("Наибольшие высоты", g, MHDT, data, |f| f.iter().rposition(|x| before.contains(&x.sig.0)).map_or(0, |k| k + 1))
+        self.put_field(pick("Maximum Heights",
+            "Наибольшие высоты"), g, MHDT, data, |f| f.iter().rposition(|x| before.contains(&x.sig.0)).map_or(0, |k| k + 1))
     }
 }

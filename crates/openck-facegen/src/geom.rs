@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use openck_data::DataFs;
 use openck_esp::{Field, FormId};
+use openck_lang::{pick, tr};
 use openck_mesh::nif::{BS_VERSION_SSE, Block, Header, Nif};
 use openck_plugins::{GlobalId, PluginSet};
 
@@ -16,21 +17,21 @@ use crate::morph::{Parts, apply, weights};
 
 #[derive(Debug, thiserror::Error)]
 pub enum GeomError {
-    #[error("формы {0} нет в наборе или это не NPC_")]
+    #[error("{}", tr!("form {_0} is not in the loaded plugins or is not an NPC_", "формы {_0} нет в наборе или это не NPC_"))]
     NotNpc(GlobalId),
-    #[error("у NPC {0} нет расы")]
+    #[error("{}", tr!("NPC {_0} has no race", "у NPC {_0} нет расы"))]
     NoRace(GlobalId),
-    #[error("части головы {0} нет в наборе")]
+    #[error("{}", tr!("head part {_0} is not in the loaded plugins", "части головы {_0} нет в наборе"))]
     PartMissing(GlobalId),
-    #[error("часть {part}: модели {path} нет")]
+    #[error("{}", tr!("part {part}: no model {path}", "часть {part}: модели {path} нет"))]
     ModelMissing { part: String, path: String },
-    #[error("часть {part}: модель не подходит: {what}")]
+    #[error("{}", tr!("part {part}: the model does not fit: {what}", "часть {part}: модель не подходит: {what}"))]
     Model { part: String, what: &'static str },
     #[error(transparent)]
     Esp(#[from] openck_esp::Error),
     #[error(transparent)]
     Data(#[from] openck_data::Error),
-    #[error("часть {part}: {source}")]
+    #[error("{}", tr!("part {part}: {source}", "часть {part}: {source}"))]
     Nif {
         part: String,
         source: openck_mesh::nif::Error,
@@ -141,22 +142,23 @@ impl Part {
             .iter()
             .filter(|b| b.type_name == DYNAMIC || b.type_name == TRI_SHAPE);
         let (Some(shape), None) = (shapes.next(), shapes.next()) else {
-            return Err("должен быть ровно один меш BSTriShape или BSDynamicTriShape");
+            return Err(pick("there must be exactly one BSTriShape or BSDynamicTriShape mesh",
+                "должен быть ровно один меш BSTriShape или BSDynamicTriShape"));
         };
-        let data = strip_net(&shape.data, 0).ok_or("короткий блок меша")?;
+        let data = strip_net(&shape.data, 0).ok_or(pick("the mesh block is too short", "короткий блок меша"))?;
         if data.len() < shape_at::END {
-            return Err("короткий блок меша");
+            return Err(pick("the mesh block is too short", "короткий блок меша"));
         }
         let shape = Block {
             type_name: shape.type_name.clone(),
             data,
         };
         let r = |at| i32_at(&shape.data, at).unwrap();
-        let skin = block(r(shape_at::SKIN)).ok_or("нет скиннинга")?;
+        let skin = block(r(shape_at::SKIN)).ok_or(pick("no skinning", "нет скиннинга"))?;
         if skin.type_name != DISMEMBER && skin.type_name != "NiSkinInstance" {
-            return Err("неизвестный вид скиннинга");
+            return Err(pick("unknown kind of skinning", "неизвестный вид скиннинга"));
         }
-        let short = "короткий блок скиннинга";
+        let short = pick("the skinning block is too short", "короткий блок скиннинга");
         let n = u32_at(&skin.data, 12).ok_or(short)? as usize;
         let tail = 16 + n * 4;
         let skin_tail = skin.data.get(tail..).ok_or(short)?.to_vec();
@@ -166,33 +168,33 @@ impl Part {
         let mut bones = Vec::new();
         for i in 0..n {
             let bone = i32_at(&skin.data, 16 + 4 * i).unwrap();
-            let node = block(bone).ok_or("кости нет")?;
-            let b = strip_net(&node.data, 0).ok_or("короткий блок кости")?;
+            let node = block(bone).ok_or(pick("a bone is missing", "кости нет"))?;
+            let b = strip_net(&node.data, 0).ok_or(pick("a bone block is too short", "короткий блок кости"))?;
             let name = i32_at(&node.data, 0)
                 .and_then(|i| nif.string(i))
-                .ok_or("кость без имени")?;
+                .ok_or(pick("a bone without a name", "кость без имени"))?;
             bones.push(Bone {
                 name: name.to_vec(),
                 translation: b
                     .get(16..28)
-                    .ok_or("короткий блок кости")?
+                    .ok_or(pick("a bone block is too short", "короткий блок кости"))?
                     .try_into()
                     .unwrap(),
             });
         }
-        let skin_data = block(i32_at(&skin.data, 0).unwrap()).ok_or("нет NiSkinData")?;
-        let partition = block(i32_at(&skin.data, 4).unwrap()).ok_or("нет NiSkinPartition")?;
-        let shader = block(r(shape_at::SHADER)).ok_or("нет шейдера")?;
+        let skin_data = block(i32_at(&skin.data, 0).unwrap()).ok_or(pick("no NiSkinData", "нет NiSkinData"))?;
+        let partition = block(i32_at(&skin.data, 4).unwrap()).ok_or(pick("no NiSkinPartition", "нет NiSkinPartition"))?;
+        let shader = block(r(shape_at::SHADER)).ok_or(pick("no shader", "нет шейдера"))?;
         if shader.type_name != "BSLightingShaderProperty" {
-            return Err("шейдер не BSLightingShaderProperty");
+            return Err(pick("the shader is not a BSLightingShaderProperty", "шейдер не BSLightingShaderProperty"));
         }
         let data = strip_net(&shader.data, 4)
             .filter(|b| b.len() >= SHADER_TINT)
-            .ok_or("короткий блок шейдера")?;
+            .ok_or(pick("the shader block is too short", "короткий блок шейдера"))?;
         let textures = i32_at(&data, SHADER_TEXTURES)
             .and_then(block)
             .and_then(|b| read_textures(&b.data))
-            .ok_or("нет набора текстур")?;
+            .ok_or(pick("no texture set", "нет набора текстур"))?;
         let mut shader = shader.clone();
         shader.data = data;
         let alpha = block(r(shape_at::ALPHA)).map(|a| {
@@ -222,22 +224,22 @@ impl Part {
     /// A skinned BSTriShape → BSDynamicTriShape: positions move from the NiSkinPartition vertices to the
     /// dynamic ones. This is how the CK writes Argonian hair, whose models have a regular mesh.
     fn make_dynamic(&mut self) -> Result<(), &'static str> {
-        const BAD: &str = "неизвестная раскладка вершин";
+        let bad = pick("unknown vertex layout", "неизвестная раскладка вершин");
         // NiSkinPartition: u32 partitions, u32 vertex bytes, u32 bytes per vertex, u64 desc, vertices.
         let p = &self.partition.data;
         let (size, stride) = (
-            u32_at(p, 4).ok_or(BAD)? as usize,
-            u32_at(p, 8).ok_or(BAD)? as usize,
+            u32_at(p, 4).ok_or(bad)? as usize,
+            u32_at(p, 8).ok_or(bad)? as usize,
         );
-        let desc = u64::from_le_bytes(p.get(12..20).ok_or(BAD)?.try_into().unwrap());
-        let vertices = p.get(20..20 + size).ok_or(BAD)?;
+        let desc = u64::from_le_bytes(p.get(12..20).ok_or(bad)?.try_into().unwrap());
+        let vertices = p.get(20..20 + size).ok_or(bad)?;
         // The position (16 bytes, full precision) is at the start of the vertex.
         if stride < 16
             || stride % 4 != 0
             || (desc >> 44) & 1 == 0
             || desc & 0xF != stride as u64 / 4
         {
-            return Err(BAD);
+            return Err(bad);
         }
         // Attribute offsets (in 4-byte words) decrease by 4; slot 1 is the size of the dynamic vertices.
         let mut d = ((desc & 0xF) - 4) | (4 << 4);
@@ -274,11 +276,11 @@ impl Part {
         self.partition.data = q;
         let b = &mut self.shape.data;
         if u32_at(b, shape_at::DATA_SIZE) != Some(0) {
-            return Err("вершины в самом меше");
+            return Err(pick("the vertices are in the mesh itself", "вершины в самом меше"));
         }
         b.truncate(shape_at::END);
         b[shape_at::DESC..shape_at::DESC + 8].copy_from_slice(&new);
-        let n = u16::try_from(count).map_err(|_| BAD)?;
+        let n = u16::try_from(count).map_err(|_| bad)?;
         b[shape_at::TRIANGLES + 2..shape_at::TRIANGLES + 4].copy_from_slice(&n.to_le_bytes());
         b.extend([0; 4]);
         b.extend((dynamic.len() as u32).to_le_bytes());
@@ -291,9 +293,9 @@ impl Part {
         let b = &self.shape.data;
         // SSE vertices are in NiSkinPartition; a vertex data block inside the mesh does not occur.
         if u32_at(b, shape_at::DATA_SIZE).is_none() {
-            return Err("короткий блок меша");
+            return Err(pick("the mesh block is too short", "короткий блок меша"));
         }
-        let at = self.dynamic_at().ok_or("нет динамических вершин")?;
+        let at = self.dynamic_at().ok_or(pick("no dynamic vertices", "нет динамических вершин"))?;
         Ok(b[at..]
             .as_chunks::<16>()
             .0
@@ -593,7 +595,7 @@ impl<'a> Builder<'a> {
             what,
         };
         if nif.header.bs_version != BS_VERSION_SSE {
-            return Err(bad("файл не SSE"));
+            return Err(bad(pick("not an SSE file", "файл не SSE")));
         }
         Part::read(nif, self.dynamic_hair).map_err(bad)
     }

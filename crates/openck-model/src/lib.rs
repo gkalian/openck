@@ -22,28 +22,33 @@ use callbacks::Rec;
 pub use edit::{Addable, align, is_element, member_at, value_array_resizable, zero_value};
 pub use forms::FormRef;
 pub use openck_defs as defs;
+use openck_lang::tr;
 pub use value::{RawReason, Value, decode_value, encode_value};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
     Esp(#[from] openck_esp::Error),
-    #[error("в записи {record} нет члена «{member}»")]
+    #[error("{}", tr!("record {record} has no member '{member}'", "в записи {record} нет члена «{member}»"))]
     NoMember {
         record: &'static str,
         member: String,
     },
-    #[error("в записи {record} путь {path:?} не ведёт к подзаписи")]
+    #[error("{}", tr!("in record {record} the path {path:?} does not lead to a subrecord",
+        "в записи {record} путь {path:?} не ведёт к подзаписи"))]
     BadPath { record: &'static str, path: Path },
-    #[error("«{field}»: значение {value:?} не подходит к схеме: {expected}")]
+    #[error("{}", tr!("'{field}': value {value:?} does not fit the schema: {expected}",
+        "«{field}»: значение {value:?} не подходит к схеме: {expected}"))]
     BadValue {
         field: &'static str,
         value: Value,
         expected: &'static str,
     },
-    #[error("в записи {record} счётчик «{path}» лежит не в подзаписи-соседе — число элементов здесь не меняется")]
+    #[error("{}", tr!("in record {record} the counter '{path}' is not in a neighbouring subrecord: the number of elements cannot be changed here",
+        "в записи {record} счётчик «{path}» лежит не в подзаписи-соседе — число элементов здесь не меняется"))]
     Counter { record: &'static str, path: &'static str },
-    #[error("«{name}» обязательна в записи {record} — её не удалить")]
+    #[error("{}", tr!("'{name}' is required in record {record} and cannot be removed",
+        "«{name}» обязательна в записи {record} — её не удалить"))]
     Required { record: &'static str, name: &'static str },
 }
 

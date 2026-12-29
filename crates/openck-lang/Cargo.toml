@@ -1,0 +1,8 @@
+[package]
+name = "openck-lang"
+description = "The language of messages: English or Russian, chosen once for the whole program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true

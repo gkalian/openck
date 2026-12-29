@@ -36,7 +36,7 @@ fn fuz_roundtrip() {
     assert_eq!(back, f);
     assert_eq!(back.encode(), b);
     assert_eq!(Fuz::decode(b"FUZX"), Err(Error::NotFuz));
-    assert_eq!(Fuz::decode(&b[..14]), Err(Error::Eof("lip в FUZ")));
+    assert_eq!(Fuz::decode(&b[..14]), Err(Error::Eof("lip in the FUZ")));
 }
 
 #[test]

@@ -8,6 +8,7 @@
 //! - LipGenerator may produce different `.lip` files for the same input ⚠;
 //! - FUZ from LIPFuzer matches our [`Fuz::encode`] byte for byte.
 
+use openck_lang::tr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -17,11 +18,11 @@ use crate::voice::Fuz;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ToolError {
-    #[error("нет утилиты {0}")]
+    #[error("{}", tr!("the tool {} is missing", "нет утилиты {}", _0.display()))]
     Missing(PathBuf),
-    #[error("ввод-вывод: {0}")]
+    #[error("{}", tr!("input/output: {_0}", "ввод-вывод: {_0}"))]
     Io(#[from] std::io::Error),
-    #[error("{tool} не создал {out}: {output}")]
+    #[error("{}", tr!("{tool} did not create {}: {output}", "{tool} не создал {}: {output}", out.display()))]
     Failed {
         tool: &'static str,
         out: PathBuf,

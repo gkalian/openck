@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 bcdec_rs.workspace = true
+openck-lang.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

@@ -1,6 +1,7 @@
 //! Object Palette: objects put into the world with a chance turn, size and depth, and the CK's file of them
 //! (docs/ck/main-window.md#палитра-объектов).
 
+use openck_lang::pick;
 use openck_plugins::GlobalId;
 use openck_world::Transform;
 
@@ -63,7 +64,8 @@ const TAIL: usize = 48;
 /// FormIDs of the load order the palette was saved in.
 pub fn read_palette(b: &[u8]) -> Result<Vec<PaletteItem>> {
     let u = |at: usize| b.get(at..at + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()));
-    let (Some(0), Some(n)) = (u(0), u(4)) else { return other("это не файл палитры объектов") };
+    let (Some(0), Some(n)) = (u(0), u(4)) else { return other(pick("this is not an object palette file",
+        "это не файл палитры объектов")) };
     let mut at = 8;
     let mut out = Vec::new();
     for _ in 0..n {
@@ -85,7 +87,7 @@ pub fn read_palette(b: &[u8]) -> Result<Vec<PaletteItem>> {
             };
             Some((item, p + TAIL))
         };
-        let Some((item, next)) = one() else { return other("файл палитры обрывается") };
+        let Some((item, next)) = one() else { return other(pick("the palette file is cut off", "файл палитры обрывается")) };
         out.push(item);
         at = next;
     }

@@ -4,6 +4,7 @@
 
 use crate::hkx::fields::{self, Field, Kind, Value};
 use crate::hkx::{Error, Hkx, Result};
+use openck_lang::pick;
 
 /// A place in the file: section and offset.
 pub type Place = (usize, usize);
@@ -23,8 +24,9 @@ impl Hkx {
     }
 
     fn known(&self, p: Place, name: &str) -> Result<Field> {
-        let class = self.class_of(p).ok_or(Error::Field("нет такого объекта"))?;
-        fields::of(&class).and_then(|f| f.into_iter().find(|f| f.name == name)).ok_or(Error::Field("нет такого поля"))
+        let class = self.class_of(p).ok_or(Error::Field(pick("no such object", "нет такого объекта")))?;
+        fields::of(&class).and_then(|f| f.into_iter().find(|f| f.name == name)).ok_or(Error::Field(pick("no such field",
+            "нет такого поля")))
     }
 
     /// Change an object field. Pointers must lead to existing objects.
@@ -47,12 +49,13 @@ impl Hkx {
     fn row_field(&self, p: Place, array: &str, i: usize, name: &str) -> Result<(Place, Field)> {
         let a = self.known(p, array)?;
         let class = self.class_of(p).unwrap_or_default();
-        let (size, list) = fields::row(&class, array).ok_or(Error::Field("не массив строк"))?;
+        let (size, list) = fields::row(&class, array).ok_or(Error::Field(pick("not an array of strings",
+            "не массив строк")))?;
         let (v, n) = self.view(p.0, p.1).array(a.at, size)?;
         if i >= n {
-            return Err(Error::Field("нет такой строки"));
+            return Err(Error::Field(pick("no such string", "нет такой строки")));
         }
-        let f = list.into_iter().find(|f| f.name == name).ok_or(Error::Field("нет такого поля"))?;
+        let f = list.into_iter().find(|f| f.name == name).ok_or(Error::Field(pick("no such field", "нет такого поля")))?;
         Ok(((v.section, v.at + size * i), f))
     }
 
@@ -62,8 +65,8 @@ impl Hkx {
         let at = (p.0, p.1 + f.at);
         let int = |lo: i64, hi: i64| match v {
             Value::Int(x) if (lo..=hi).contains(x) => Ok(*x),
-            Value::Int(_) => Err(Error::Field("число не помещается")),
-            _ => Err(Error::Field("значение другого вида")),
+            Value::Int(_) => Err(Error::Field(pick("the number does not fit", "число не помещается"))),
+            _ => Err(Error::Field(pick("a value of another kind", "значение другого вида"))),
         };
         match (f.kind, v) {
             (Kind::Bool, Value::Bool(b)) => self.write(at, &[u8::from(*b)]),
@@ -83,11 +86,13 @@ impl Hkx {
             (Kind::Vecs, Value::Vecs(x)) if x.iter().flatten().all(|x| x.is_finite()) => return self.set_bytes(at, &x.iter().flatten().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>(), x.len()),
             (Kind::Shorts, Value::Ints(x)) => {
                 let b = x.iter().map(|x| i16::try_from(*x).map(i16::to_le_bytes)).collect::<std::result::Result<Vec<_>, _>>();
-                return self.set_bytes(at, &b.map_err(|_| Error::Field("число не помещается"))?.concat(), x.len());
+                return self.set_bytes(at, &b.map_err(|_| Error::Field(pick("the number does not fit",
+                    "число не помещается")))?.concat(), x.len());
             }
             (Kind::Ints, Value::Ints(x)) => {
                 let b = x.iter().map(|x| i32::try_from(*x).map(i32::to_le_bytes)).collect::<std::result::Result<Vec<_>, _>>();
-                return self.set_bytes(at, &b.map_err(|_| Error::Field("число не помещается"))?.concat(), x.len());
+                return self.set_bytes(at, &b.map_err(|_| Error::Field(pick("the number does not fit",
+                    "число не помещается")))?.concat(), x.len());
             }
             (Kind::Refs, Value::Refs(x)) => {
                 x.iter().try_for_each(|x| self.check(*x))?;
@@ -96,14 +101,15 @@ impl Hkx {
                     x.iter().enumerate().for_each(|(i, x)| self.point((to.0, to.1 + 8 * i), *x));
                 }
             }
-            _ => return Err(Error::Field("значение другого вида")),
+            _ => return Err(Error::Field(pick("a value of another kind", "значение другого вида"))),
         }
         Ok(())
     }
 
     fn check(&self, to: Option<Place>) -> Result<()> {
         match to {
-            Some(p) if self.class_of(p).is_none() => Err(Error::Field("указатель не на объект")),
+            Some(p) if self.class_of(p).is_none() => Err(Error::Field(pick("the pointer does not lead to an object",
+                "указатель не на объект"))),
             _ => Ok(()),
         }
     }
@@ -135,10 +141,10 @@ impl Hkx {
 
     /// Append to the end of the section.
     fn append(&mut self, section: usize, b: &[u8]) -> Result<Place> {
-        let d = &mut self.sections.get_mut(section).ok_or(Error::Field("нет раздела"))?.data;
+        let d = &mut self.sections.get_mut(section).ok_or(Error::Field(pick("no section", "нет раздела")))?.data;
         let at = d.len().next_multiple_of(16);
         if at + b.len() > MANY {
-            return Err(Error::Field("файл слишком велик"));
+            return Err(Error::Field(pick("the file is too large", "файл слишком велик")));
         }
         d.resize(at, 0);
         d.extend(b);
@@ -149,7 +155,7 @@ impl Hkx {
 
     fn set_text(&mut self, at: Place, s: &str) -> Result<()> {
         if s.contains('\0') {
-            return Err(Error::Field("нуль в строке"));
+            return Err(Error::Field(pick("a zero inside a string", "нуль в строке")));
         }
         if self.view(at.0, at.1).ptr(0).is_some() && self.view(at.0, at.1).text(0)? == s {
             return Ok(());
@@ -195,7 +201,7 @@ impl Hkx {
     pub fn push_row(&mut self, p: Place, array: &str) -> Result<usize> {
         let f = self.known(p, array)?;
         let class = self.class_of(p).unwrap_or_default();
-        let (size, _) = fields::row(&class, array).ok_or(Error::Field("не массив строк"))?;
+        let (size, _) = fields::row(&class, array).ok_or(Error::Field(pick("not an array of strings", "не массив строк")))?;
         self.grow((p.0, p.1 + f.at), size)
     }
 
@@ -222,15 +228,16 @@ impl Hkx {
     /// A copy of an object: the same fields and pointers; its top-level strings and arrays stay shared until they are
     /// changed. Arrays that change in place are copied right away.
     pub fn duplicate(&mut self, p: Place) -> Result<Place> {
-        let class = self.class_of(p).ok_or(Error::Field("нет такого объекта"))?;
-        let list = fields::of(&class).ok_or(Error::Field("класс не описан"))?;
+        let class = self.class_of(p).ok_or(Error::Field(pick("no such object", "нет такого объекта")))?;
+        let list = fields::of(&class).ok_or(Error::Field(pick("the class is not described", "класс не описан")))?;
         let size = self.header_len(p);
         let b = self.view(p.0, p.1).bytes(0, size)?.to_vec();
         let to = self.append(p.0, &b)?;
         let s = &self.sections[p.0];
         let inside = |x: u32| (p.1..p.1 + size).contains(&(x as usize));
         let (local, global): (Vec<_>, Vec<_>) = (s.local.iter().filter(|l| inside(l[0])).copied().collect(), s.global.iter().filter(|g| inside(g[0])).copied().collect());
-        let class_row = *s.classes.iter().find(|c| c[0] as usize == p.1).ok_or(Error::Field("нет такого объекта"))?;
+        let class_row = *s.classes.iter().find(|c| c[0] as usize == p.1).ok_or(Error::Field(pick("no such object",
+            "нет такого объекта")))?;
         self.sections[p.0].classes.push([to.1 as u32, class_row[1], class_row[2]]);
         for l in local {
             self.point((p.0, l[0] as usize - p.1 + to.1), Some((p.0, l[1] as usize)));
@@ -288,7 +295,8 @@ impl Hkx {
 
     /// The only object of a class.
     fn single(&self, class: &str) -> Result<Place> {
-        self.objects().into_iter().find(|o| o.class == class).map(|o| (o.section, o.at)).ok_or(Error::Field("в файле нет графа поведения"))
+        self.objects().into_iter().find(|o| o.class == class).map(|o| (o.section, o.at)).ok_or(Error::Field(pick("the file has no behavior graph",
+            "в файле нет графа поведения")))
     }
 
     /// Event number; a new one goes to the end of the list.
@@ -301,7 +309,8 @@ impl Hkx {
         // Event info (flags): a parallel array.
         let (_, infos) = self.view(data.0, data.1).array(64, 4)?;
         if infos != names.len() {
-            return Err(Error::Field("имён и сведений о событиях не поровну"));
+            return Err(Error::Field(pick("the numbers of event names and event infos differ",
+                "имён и сведений о событиях не поровну")));
         }
         let i = self.grow((text.0, text.1 + 16), 8)?;
         let (v, _) = self.view(text.0, text.1 + 16).array(0, 8)?;
@@ -313,8 +322,9 @@ impl Hkx {
 
     /// A new state machine state modeled on its state `like`: a free number, no transitions or events.
     pub fn add_state(&mut self, machine: Place, like: usize, name: &str, generator: Place) -> Result<(Place, i32)> {
-        let Value::Refs(mut states) = self.field(machine, "states")? else { return Err(Error::Field("не автомат")) };
-        let sample = states.get(like).copied().flatten().ok_or(Error::Field("нет такого состояния"))?;
+        let Value::Refs(mut states) = self.field(machine, "states")? else { return Err(Error::Field(pick("not a state machine",
+            "не автомат"))) };
+        let sample = states.get(like).copied().flatten().ok_or(Error::Field(pick("no such state", "нет такого состояния")))?;
         self.check(Some(generator))?;
         let mut id = 0;
         for s in states.iter().flatten() {
@@ -349,7 +359,8 @@ impl Hkx {
                 p
             }
         };
-        let (_, rows) = fields::row("hkbStateMachineTransitionInfoArray", "transitions").ok_or(Error::Field("класс не описан"))?;
+        let (_, rows) = fields::row("hkbStateMachineTransitionInfoArray", "transitions").ok_or(Error::Field(pick("the class is not described",
+            "класс не описан")))?;
         let values: Vec<(&str, Value)> = rows.iter().map(|f| Ok((f.name, self.row(like.0, "transitions", like.1, f.name)?))).collect::<Result<_>>()?;
         let i = self.push_row(list, "transitions")?;
         for (n, v) in values {
@@ -365,16 +376,17 @@ impl Hkx {
     /// (`float_tracks`) stay if the frame count is unchanged, otherwise it is an error.
     pub fn set_animation(&mut self, p: Place, frames: &[Vec<crate::hkx::anim::Transform>], frame_duration: f32) -> Result<()> {
         if self.class_of(p).as_deref() != Some("hkaSplineCompressedAnimation") {
-            return Err(Error::Animation("не сжатая сплайнами анимация"));
+            return Err(Error::Animation(pick("not a spline-compressed animation", "не сжатая сплайнами анимация")));
         }
         let old = crate::hkx::anim::Animation::read(self.view(p.0, p.1))?;
         let floats: Vec<Vec<f32>> = match old.float_tracks {
             0 => vec![Vec::new(); frames.len()],
             _ if frames.len() == old.frames => (0..old.frames).map(|i| old.sample_floats(i as f32 * old.frame_duration)).collect(),
-            _ => return Err(Error::Animation("число кадров с числами-дорожками не меняется")),
+            _ => return Err(Error::Animation(pick("the number of frames cannot change with float tracks",
+                "число кадров с числами-дорожками не меняется"))),
         };
         if frames.is_empty() || frames.len() > 1 << 20 || frames.iter().any(|f| f.len() != old.tracks) || !(frame_duration.is_finite() && frame_duration > 0.0) {
-            return Err(Error::Animation("кадры или дорожки"));
+            return Err(Error::Animation(pick("frames or tracks", "кадры или дорожки")));
         }
         let e = crate::hkx::spline::encode(frames, &floats)?;
         let last = (frames.len() - 1) as f32;

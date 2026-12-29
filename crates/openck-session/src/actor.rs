@@ -3,6 +3,7 @@
 
 use openck_esp::{Field, FormId, Sig};
 use openck_facegen::{geom, head, tint};
+use openck_lang::tr;
 use openck_plugins::GlobalId;
 
 use crate::folders::{find, u32_at};
@@ -184,9 +185,12 @@ impl Session {
     pub(crate) fn look(&self, npc: GlobalId, whose: GlobalId, tag: u64) -> Result<ActorLook> {
         let npc_ = self.shown(npc).is_some_and(|(_, r)| r.sig().0 == *b"NPC_");
         let traits = self.template_for(npc, USE_TRAITS);
-        let Some(f) = self.shown_fields(traits).filter(|_| npc_) else { return other(format!("{npc}: не NPC")) };
-        let Some(race) = self.link_in(&f, b"RNAM") else { return other(format!("{traits}: нет расы")) };
-        let Some(r) = self.shown_fields(race) else { return other(format!("{traits}: нет расы {race}")) };
+        let Some(f) = self.shown_fields(traits).filter(|_| npc_) else { return other(tr!("{npc}: not an NPC",
+            "{npc}: не NPC")) };
+        let Some(race) = self.link_in(&f, b"RNAM") else { return other(tr!("{traits}: no race",
+            "{traits}: нет расы")) };
+        let Some(r) = self.shown_fields(race) else { return other(tr!("{traits}: no race {race}",
+            "{traits}: нет расы {race}")) };
         let float = |b: &[u8], i: usize| u32_at(b, i * 4);
         let female = find(&f.1, b"ACBS").and_then(|a| u32_at(&a.data, 0)).unwrap_or(0) & 1 != 0;
         // The male one, then the female one.

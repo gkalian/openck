@@ -1,6 +1,7 @@
 //! VMAD bytes ↔ structure. Field order follows the xEdit schema (`wbVMAD`, `wbScriptFragments*`).
 
 use openck_esp::Sig;
+use openck_lang::pick;
 
 use crate::vmad::*;
 
@@ -69,20 +70,20 @@ impl<'a> R<'a> {
 }
 
 fn object(r: &mut R, v1: bool) -> Result<Object> {
-    const W: &str = "объект";
+    let what = pick("object", "объект");
     Ok(if v1 {
-        let form = r.u32(W)?;
-        let alias = r.i16(W)?;
-        let unused = r.u16(W)?;
+        let form = r.u32(what)?;
+        let alias = r.i16(what)?;
+        let unused = r.u16(what)?;
         Object {
             form,
             alias,
             unused,
         }
     } else {
-        let unused = r.u16(W)?;
-        let alias = r.i16(W)?;
-        let form = r.u32(W)?;
+        let unused = r.u16(what)?;
+        let alias = r.i16(what)?;
+        let form = r.u32(what)?;
         Object {
             form,
             alias,
@@ -92,32 +93,32 @@ fn object(r: &mut R, v1: bool) -> Result<Object> {
 }
 
 fn value(r: &mut R, ty: u8, v1: bool) -> Result<Value> {
-    const W: &str = "значение свойства";
-    let f32_ = |r: &mut R| r.arr(W).map(f32::from_le_bytes);
-    let i32_ = |r: &mut R| r.arr(W).map(i32::from_le_bytes);
+    let what = pick("the value of a property", "значение свойства");
+    let f32_ = |r: &mut R| r.arr(what).map(f32::from_le_bytes);
+    let i32_ = |r: &mut R| r.arr(what).map(i32::from_le_bytes);
     Ok(match ty {
         1 => Value::Object(object(r, v1)?),
-        2 => Value::String(r.wstr(W)?),
+        2 => Value::String(r.wstr(what)?),
         3 => Value::Int(i32_(r)?),
         4 => Value::Float(f32_(r)?),
-        5 => Value::Bool(r.u8(W)?),
-        11 => Value::Objects(r.list(true, W, |r| object(r, v1))?),
-        12 => Value::Strings(r.list(true, W, |r| r.wstr(W))?),
-        13 => Value::Ints(r.list(true, W, i32_)?),
-        14 => Value::Floats(r.list(true, W, f32_)?),
-        15 => Value::Bools(r.list(true, W, |r| r.u8(W))?),
+        5 => Value::Bool(r.u8(what)?),
+        11 => Value::Objects(r.list(true, what, |r| object(r, v1))?),
+        12 => Value::Strings(r.list(true, what, |r| r.wstr(what))?),
+        13 => Value::Ints(r.list(true, what, i32_)?),
+        14 => Value::Floats(r.list(true, what, f32_)?),
+        15 => Value::Bools(r.list(true, what, |r| r.u8(what))?),
         // wbScriptPropertyDecider: other types are the empty variant.
         t => Value::None(t),
     })
 }
 
 fn script(r: &mut R, v1: bool) -> Result<Script> {
-    let name = r.wstr("имя скрипта")?;
-    let flags = r.u8("флаги скрипта")?;
-    let properties = r.list(false, "свойства", |r| {
-        let name = r.wstr("имя свойства")?;
-        let ty = r.u8("тип свойства")?;
-        let flags = r.u8("флаги свойства")?;
+    let name = r.wstr(pick("the name of a script", "имя скрипта"))?;
+    let flags = r.u8(pick("the flags of a script", "флаги скрипта"))?;
+    let properties = r.list(false, pick("properties", "свойства"), |r| {
+        let name = r.wstr(pick("the name of a property", "имя свойства"))?;
+        let ty = r.u8(pick("the type of a property", "тип свойства"))?;
+        let flags = r.u8(pick("the flags of a property", "флаги свойства"))?;
         Ok(Property {
             name,
             flags,
@@ -133,17 +134,17 @@ fn script(r: &mut R, v1: bool) -> Result<Script> {
 
 fn fragment(r: &mut R) -> Result<Fragment> {
     Ok(Fragment {
-        unknown: r.u8("фрагмент")?,
-        script: r.wstr("скрипт фрагмента")?,
-        function: r.wstr("функция фрагмента")?,
+        unknown: r.u8(pick("a fragment", "фрагмент"))?,
+        script: r.wstr(pick("the script of a fragment", "скрипт фрагмента"))?,
+        function: r.wstr(pick("the function of a fragment", "функция фрагмента"))?,
     })
 }
 
 /// Event fragments: one per set bit among the first `bits`.
 fn events(r: &mut R, bits: u32) -> Result<EventFragments> {
-    let version = r.u8("версия фрагментов")? as i8;
-    let flags = r.u8("флаги фрагментов")?;
-    let file = r.wstr("файл фрагментов")?;
+    let version = r.u8(pick("the version of the fragments", "версия фрагментов"))? as i8;
+    let flags = r.u8(pick("the flags of the fragments", "флаги фрагментов"))?;
+    let file = r.wstr(pick("the file of the fragments", "файл фрагментов"))?;
     let n = (flags as u32 & ((1 << bits) - 1)).count_ones() as usize;
     Ok(EventFragments {
         version,
@@ -167,50 +168,50 @@ fn fragments(r: &mut R, record: Sig, v1: bool) -> Result<Option<Fragments>> {
         b"PACK" => Fragments::Pack(events(r, 3)?),
         b"SCEN" => Fragments::Scene(SceneFragments {
             events: events(r, 2)?,
-            phases: r.list(false, "фрагменты фаз", |r| {
+            phases: r.list(false, pick("phase fragments", "фрагменты фаз"), |r| {
                 Ok(PhaseFragment {
-                    flags: r.u8("фрагмент фазы")?,
-                    phase: r.u32("фрагмент фазы")?,
-                    unknown: r.u8("фрагмент фазы")?,
-                    script: r.wstr("скрипт фрагмента")?,
-                    function: r.wstr("функция фрагмента")?,
+                    flags: r.u8(pick("a phase fragment", "фрагмент фазы"))?,
+                    phase: r.u32(pick("a phase fragment", "фрагмент фазы"))?,
+                    unknown: r.u8(pick("a phase fragment", "фрагмент фазы"))?,
+                    script: r.wstr(pick("the script of a fragment", "скрипт фрагмента"))?,
+                    function: r.wstr(pick("the function of a fragment", "функция фрагмента"))?,
                 })
             })?,
         }),
         b"PERK" => Fragments::Perk(PerkFragments {
-            version: r.u8("версия фрагментов")? as i8,
-            file: r.wstr("файл фрагментов")?,
-            fragments: r.list(false, "фрагменты", |r| {
+            version: r.u8(pick("the version of the fragments", "версия фрагментов"))? as i8,
+            file: r.wstr(pick("the file of the fragments", "файл фрагментов"))?,
+            fragments: r.list(false, pick("fragments", "фрагменты"), |r| {
                 Ok(PerkFragment {
-                    index: r.u32("фрагмент перка")?,
-                    unknown: r.u8("фрагмент перка")?,
-                    script: r.wstr("скрипт фрагмента")?,
-                    function: r.wstr("функция фрагмента")?,
+                    index: r.u32(pick("a perk fragment", "фрагмент перка"))?,
+                    unknown: r.u8(pick("a perk fragment", "фрагмент перка"))?,
+                    script: r.wstr(pick("the script of a fragment", "скрипт фрагмента"))?,
+                    function: r.wstr(pick("the function of a fragment", "функция фрагмента"))?,
                 })
             })?,
         }),
         b"QUST" => {
-            let version = r.u8("версия фрагментов")? as i8;
-            let n = r.u16("число фрагментов")? as usize;
-            let file = r.wstr("файл фрагментов")?;
+            let version = r.u8(pick("the version of the fragments", "версия фрагментов"))? as i8;
+            let n = r.u16(pick("the number of fragments", "число фрагментов"))? as usize;
+            let file = r.wstr(pick("the file of the fragments", "файл фрагментов"))?;
             let fragments = r.counted(n, |r| {
                 Ok(QuestFragment {
-                    stage: r.u32("фрагмент квеста")?,
-                    log_entry: r.u32("фрагмент квеста")?,
-                    unknown: r.u8("фрагмент квеста")?,
-                    script: r.wstr("скрипт фрагмента")?,
-                    function: r.wstr("функция фрагмента")?,
+                    stage: r.u32(pick("a quest fragment", "фрагмент квеста"))?,
+                    log_entry: r.u32(pick("a quest fragment", "фрагмент квеста"))?,
+                    unknown: r.u8(pick("a quest fragment", "фрагмент квеста"))?,
+                    script: r.wstr(pick("the script of a fragment", "скрипт фрагмента"))?,
+                    function: r.wstr(pick("the function of a fragment", "функция фрагмента"))?,
                 })
             })?;
             let aliases = if r.at_end() {
                 None
             } else {
-                Some(r.list(false, "алиасы", |r| {
+                Some(r.list(false, pick("aliases", "алиасы"), |r| {
                     Ok(AliasScripts {
                         object: object(r, v1)?,
-                        version: r.i16("версия алиаса")?,
-                        object_format: r.i16("формат объектов алиаса")?,
-                        scripts: r.list(false, "скрипты алиаса", |r| script(r, v1))?,
+                        version: r.i16(pick("the version of an alias", "версия алиаса"))?,
+                        object_format: r.i16(pick("the object format of an alias", "формат объектов алиаса"))?,
+                        scripts: r.list(false, pick("the scripts of an alias", "скрипты алиаса"), |r| script(r, v1))?,
                     })
                 })?)
             };
@@ -227,11 +228,11 @@ fn fragments(r: &mut R, record: Sig, v1: bool) -> Result<Option<Fragments>> {
 
 pub(crate) fn decode(data: &[u8], record: Sig) -> Result<Vmad> {
     let mut r = R { d: data, pos: 0 };
-    let version = r.i16("версию")?;
-    let object_format = r.i16("формат объектов")?;
+    let version = r.i16(pick("the version", "версию"))?;
+    let object_format = r.i16(pick("the object format", "формат объектов"))?;
     // wbScriptObjFormatDecider: 1 is the old order, everything else the new one.
     let v1 = object_format == 1;
-    let scripts = r.list(false, "скрипты", |r| script(r, v1))?;
+    let scripts = r.list(false, pick("scripts", "скрипты"), |r| script(r, v1))?;
     let fragments = if r.at_end() {
         None
     } else {

@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 pub use hash::{hash_file, hash_folder, normalize};
+use openck_lang::{pick, tr};
 pub use write::{ArchiveBuilder, Payload, lz4, presets, should_compress};
 
 /// Archive flags (header offset 12).
@@ -30,35 +31,41 @@ const SIZE_MASK: u32 = 0x3FFF_FFFF;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("ввод-вывод: {0}")]
+    #[error("{}", tr!("input/output: {_0}", "ввод-вывод: {_0}"))]
     Io(#[from] std::io::Error),
-    #[error("это не BSA (сигнатура {0:?})")]
+    #[error("{}", tr!("not a BSA (signature {_0:?})", "это не BSA (сигнатура {_0:?})"))]
     NotBsa([u8; 4]),
     #[error(
-        "версия BSA {0} не поддерживается: нужен Skyrim SE (105). Архив LE (104) нужно переупаковать"
+        "{}", tr!("BSA version {_0} is not supported: Skyrim SE (105) is needed. An LE archive (104) has to be repacked",
+            "версия BSA {_0} не поддерживается: нужен Skyrim SE (105). Архив LE (104) нужно переупаковать")
     )]
     UnsupportedVersion(u32),
-    #[error("архив Xbox 360 (big-endian) не поддерживается")]
+    #[error("{}", tr!("Xbox 360 archives (big-endian) are not supported", "архив Xbox 360 (big-endian) не поддерживается"))]
     Xbox,
-    #[error("архив без имён файлов/папок не поддерживается (archive flags {0:#x})")]
+    #[error("{}", tr!("archives without names of files or folders are not supported (archive flags {_0:#x})",
+        "архив без имён файлов/папок не поддерживается (archive flags {_0:#x})"))]
     NoNames(u32),
-    #[error("повреждённый каталог: {0}")]
+    #[error("{}", tr!("damaged directory: {_0}", "повреждённый каталог: {_0}"))]
     Corrupt(&'static str),
-    #[error("{path}: распаковано {got} байт, заявлено {expected}")]
+    #[error("{}", tr!("{path}: {got} bytes unpacked, {expected} declared",
+        "{path}: распаковано {got} байт, заявлено {expected}"))]
     BadSize {
         path: String,
         expected: u32,
         got: usize,
     },
-    #[error("плохой путь для архива: «{0}» (нужно «папка/имя», до 255 символов)")]
+    #[error("{}", tr!("bad path for an archive: '{_0}' (needed: 'folder/name', up to 255 characters)",
+        "плохой путь для архива: «{_0}» (нужно «папка/имя», до 255 символов)"))]
     BadPath(String),
-    #[error("файл уже есть в архиве: {0}")]
+    #[error("{}", tr!("the file is already in the archive: {_0}", "файл уже есть в архиве: {_0}"))]
     Duplicate(String),
-    #[error("совпали хэши «{0}» и «{1}» — в одном архиве их хранить нельзя")]
+    #[error("{}", tr!("the hashes of '{_0}' and '{_1}' are the same: they cannot be in one archive",
+        "совпали хэши «{_0}» и «{_1}» — в одном архиве их хранить нельзя"))]
     HashCollision(String, String),
-    #[error("архив больше 4 ГБ или файл больше 1 ГБ — формат BSA такого не допускает")]
+    #[error("{}", tr!("the archive is over 4 GB or a file is over 1 GB: the BSA format does not allow it",
+        "архив больше 4 ГБ или файл больше 1 ГБ — формат BSA такого не допускает"))]
     TooLarge,
-    #[error("{path}: ошибка LZ4: {source}")]
+    #[error("{}", tr!("{path}: LZ4 error: {source}", "{path}: ошибка LZ4: {source}"))]
     Lz4 {
         path: String,
         #[source]
@@ -126,7 +133,7 @@ pub struct Archive {
 /// A buffer of `n` bytes from a file of size `len`. A broken size must not allocate gigabytes.
 fn buffer(n: u64, len: u64) -> Result<Vec<u8>> {
     if n > len {
-        return Err(Error::Corrupt("заявленный размер больше файла"));
+        return Err(Error::Corrupt(pick("the declared size is larger than the file", "заявленный размер больше файла")));
     }
     Ok(vec![0; n as usize])
 }
@@ -188,7 +195,8 @@ impl Archive {
         // File blocks: bstring folder name + file records; then the file name block.
         let total_files: usize = folder_recs.iter().map(|&(_, c)| c as usize).sum();
         if total_files != header.file_count as usize {
-            return Err(Error::Corrupt("сумма файлов по папкам не равна file count"));
+            return Err(Error::Corrupt(pick("the files of the folders do not add up to the file count",
+                "сумма файлов по папкам не равна file count")));
         }
         let block_len =
             header.total_folder_name_length as u64 + header.folder_count as u64 + total_files as u64 * 16;
@@ -204,21 +212,21 @@ impl Archive {
         for (fi, &(fhash, count)) in folder_recs.iter().enumerate() {
             let len = *block
                 .get(p)
-                .ok_or(Error::Corrupt("обрыв блока имён папок"))? as usize;
+                .ok_or(Error::Corrupt(pick("the block of folder names is cut off", "обрыв блока имён папок")))? as usize;
             let name = block
                 .get(p + 1..p + 1 + len)
-                .ok_or(Error::Corrupt("обрыв имени папки"))?;
+                .ok_or(Error::Corrupt(pick("a folder name is cut off", "обрыв имени папки")))?;
             let name = name.strip_suffix(&[0]).unwrap_or(name).to_vec();
             p += 1 + len;
             let start = files.len();
             for _ in 0..count {
                 let c = block
                     .get(p..p + 16)
-                    .ok_or(Error::Corrupt("обрыв записей файлов"))?;
+                    .ok_or(Error::Corrupt(pick("the file records are cut off", "обрыв записей файлов")))?;
                 p += 16;
                 let fname = names
                     .next()
-                    .ok_or(Error::Corrupt("имён файлов меньше, чем файлов"))?;
+                    .ok_or(Error::Corrupt(pick("fewer file names than files", "имён файлов меньше, чем файлов")))?;
                 files.push(FileEntry {
                     hash: u64::from_le_bytes(c[0..8].try_into().unwrap()),
                     folder: fi,
@@ -287,7 +295,8 @@ impl Archive {
         self.files[i]
             .stored_size()
             .checked_sub(n)
-            .ok_or(Error::Corrupt("размер файла меньше встроенного имени"))
+            .ok_or(Error::Corrupt(pick("the size of a file is less than its embedded name",
+                "размер файла меньше встроенного имени")))
     }
 
     /// The file body as in the archive, without the embedded name: if compressed, u32 original size + LZ4 frame.
@@ -300,9 +309,9 @@ impl Archive {
             f.read_exact(&mut data)?;
         }
         if self.header.archive_flags & archive_flags::EMBED_NAMES != 0 {
-            let len = *data.first().ok_or(Error::Corrupt("пустые данные файла"))? as usize;
+            let len = *data.first().ok_or(Error::Corrupt(pick("empty file data", "пустые данные файла")))? as usize;
             if data.len() < 1 + len {
-                return Err(Error::Corrupt("обрыв встроенного имени"));
+                return Err(Error::Corrupt(pick("an embedded name is cut off", "обрыв встроенного имени")));
             }
             data.drain(..1 + len);
         }
@@ -318,7 +327,7 @@ impl Archive {
         }
         let path = || String::from_utf8_lossy(&self.path_of(i)).into_owned();
         if body.len() < 4 {
-            return Err(Error::Corrupt("сжатый файл короче 4 байт"));
+            return Err(Error::Corrupt(pick("a compressed file is shorter than 4 bytes", "сжатый файл короче 4 байт")));
         }
         let expected = u32::from_le_bytes(body[0..4].try_into().unwrap());
         // LZ4 compresses at most 255 times: a declared size beyond that is not trusted.

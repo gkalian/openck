@@ -178,7 +178,7 @@ fn ids_refs_and_overrides() {
     assert!(!misc.master_form);
     assert!(m.dependents.is_empty());
     let s = conflict_summary(&m);
-    assert_eq!(s["форма мастера, правки разные"], 1);
+    assert_eq!(s["a form of a master, the edits differ"], 1);
 }
 
 #[test]

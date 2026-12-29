@@ -10,6 +10,7 @@
 //! The table keeps the directory and the data block as is, so an untouched table is written byte for byte.
 //! New and changed strings are appended to the end of the block; [`StringTable::compact`] rebuilds the block.
 
+use openck_lang::tr;
 use std::collections::HashMap;
 
 /// The table kind: it determines how a string is encoded in the data block.
@@ -41,11 +42,13 @@ impl Kind {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("файл короче заголовка/каталога")]
+    #[error("{}", tr!("the file is shorter than its header or directory", "файл короче заголовка/каталога"))]
     Truncated,
-    #[error("размер файла {actual} не равен 8 + 8*count + data_size = {expected}")]
+    #[error("{}", tr!("the file size {actual} is not 8 + 8*count + data_size = {expected}",
+        "размер файла {actual} не равен 8 + 8*count + data_size = {expected}"))]
     SizeMismatch { expected: usize, actual: usize },
-    #[error("строка {id}: смещение {offset} вне блока данных или строка не завершена")]
+    #[error("{}", tr!("string {id}: offset {offset} is outside the data or the string has no end",
+        "строка {id}: смещение {offset} вне блока данных или строка не завершена"))]
     BadString { id: u32, offset: u32 },
 }
 

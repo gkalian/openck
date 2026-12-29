@@ -16,6 +16,7 @@ mod library;
 #[cfg(test)]
 mod tests;
 
+use openck_lang::tr;
 pub use info::{FunctionInfo, PropertyInfo, ScriptInfo};
 pub use library::{Library, pex_path};
 
@@ -23,15 +24,15 @@ pub const MAGIC: u32 = 0xFA57_C0DE;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum Error {
-    #[error("не PEX: сигнатура {0:08X}")]
+    #[error("{}", tr!("not a PEX: signature {_0:08X}", "не PEX: сигнатура {_0:08X}"))]
     Magic(u32),
-    #[error("байт {at}: данные кончились, читаем {what}")]
+    #[error("{}", tr!("byte {at}: the data ended while reading {what}", "байт {at}: данные кончились, читаем {what}"))]
     Eof { at: usize, what: &'static str },
-    #[error("байт {at}: неизвестный тип значения {ty}")]
+    #[error("{}", tr!("byte {at}: unknown value type {ty}", "байт {at}: неизвестный тип значения {ty}"))]
     DataType { at: usize, ty: u8 },
-    #[error("байт {at}: неизвестная инструкция {op}")]
+    #[error("{}", tr!("byte {at}: unknown instruction {op}", "байт {at}: неизвестная инструкция {op}"))]
     Opcode { at: usize, op: u8 },
-    #[error("байт {at}: число аргументов — не целое")]
+    #[error("{}", tr!("byte {at}: the number of arguments is not an integer", "байт {at}: число аргументов — не целое"))]
     VarArgs { at: usize },
 }
 

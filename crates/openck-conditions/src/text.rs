@@ -8,6 +8,7 @@
 //! ```
 
 use openck_defs::condition_function_by_name;
+use openck_lang::{pick, tr};
 
 use crate::params::{ParamKind, enum_find, enum_name_raw, enum_raw, schema};
 use crate::{Condition, Error, Names, Op, Result, flag, run_on};
@@ -205,7 +206,7 @@ fn lex(s: &str) -> Result<Vec<(usize, Tok)>> {
             let mut v = Vec::new();
             loop {
                 match b.get(i) {
-                    None => return err(start, "нет закрывающей кавычки"),
+                    None => return err(start, pick("no closing quote", "нет закрывающей кавычки")),
                     Some(b'"') => {
                         i += 1;
                         break;
@@ -224,12 +225,14 @@ fn lex(s: &str) -> Result<Vec<(usize, Tok)>> {
                                 .get(i + 2..i + 4)
                                 .and_then(|h| u8::from_str_radix(h, 16).ok());
                             let Some(h) = h else {
-                                return err(i, "после \\x ждём две hex-цифры");
+                                return err(i, pick("two hex digits are expected after \\x",
+                                    "после \\x ждём две hex-цифры"));
                             };
                             v.push(h);
                             i += 4;
                         }
-                        _ => return err(i, "в строке допустимы только \\\", \\\\ и \\xNN"),
+                        _ => return err(i, pick("only \\\", \\\\ and \\xNN are allowed in a string",
+                            "в строке допустимы только \\\", \\\\ и \\xNN")),
                     },
                     Some(&d) => {
                         v.push(d);
@@ -245,7 +248,7 @@ fn lex(s: &str) -> Result<Vec<(usize, Tok)>> {
             let Some(sym) = SYMS.iter().find(|x| b[i..].starts_with(x.as_bytes())) else {
                 return err(
                     i,
-                    format!("неожиданный символ «{}»", s[i..].chars().next().unwrap()),
+                    tr!("unexpected character '{}'", "неожиданный символ «{}»", s[i..].chars().next().unwrap()),
                 );
             };
             i += sym.len();
@@ -288,7 +291,7 @@ impl P {
         if self.eat(sym) {
             Ok(())
         } else {
-            err(self.pos(), format!("ждём «{sym}»"))
+            err(self.pos(), tr!("expected '{sym}'", "ждём «{sym}»"))
         }
     }
     fn ident(&mut self, what: &str) -> Result<(usize, String)> {
@@ -299,7 +302,7 @@ impl P {
                 self.i += 1;
                 Ok((pos, s))
             }
-            _ => err(pos, format!("ждём {what}")),
+            _ => err(pos, tr!("expected {what}", "ждём {what}")),
         }
     }
     fn args(&mut self) -> Result<Vec<(usize, Arg)>> {
@@ -334,7 +337,7 @@ impl P {
                 self.i += 1;
                 Arg::Num(s)
             }
-            _ => return err(pos, "ждём значение"),
+            _ => return err(pos, pick("expected a value", "ждём значение")),
         };
         Ok((pos, a))
     }
@@ -357,10 +360,10 @@ fn int32((pos, a): &(usize, Arg)) -> Result<u32> {
     match a {
         Arg::Num(s) => match parse_int(s) {
             Some(v) if (-(1i64 << 31)..(1i64 << 32)).contains(&v) => Ok(v as u32),
-            Some(_) => err(*pos, format!("{s} не влезает в 32 бита")),
-            None => err(*pos, format!("ждём целое, а не {s}")),
+            Some(_) => err(*pos, tr!("{s} does not fit in 32 bits", "{s} не влезает в 32 бита")),
+            None => err(*pos, tr!("expected an integer, not {s}", "ждём целое, а не {s}")),
         },
-        _ => err(*pos, "ждём целое"),
+        _ => err(*pos, pick("expected an integer", "ждём целое")),
     }
 }
 
@@ -368,12 +371,12 @@ fn float_bits((pos, a): &(usize, Arg)) -> Result<u32> {
     match a {
         Arg::Num(s) if !s.starts_with("0x") => match s.parse::<f32>() {
             Ok(x) => Ok(x.to_bits()),
-            Err(_) => err(*pos, format!("ждём число, а не {s}")),
+            Err(_) => err(*pos, tr!("expected a number, not {s}", "ждём число, а не {s}")),
         },
         Arg::Call(n, inner) if n.eq_ignore_ascii_case("bits") && inner.len() == 1 => {
             int32(&inner[0])
         }
-        _ => err(*pos, "ждём число"),
+        _ => err(*pos, pick("expected a number", "ждём число")),
     }
 }
 
@@ -384,11 +387,11 @@ fn form(arg: &(usize, Arg), names: &dyn Names) -> Result<u32> {
         Arg::Num(s) if s.starts_with("0x") || s.starts_with("0X") => return int32(arg),
         Arg::Ident(s) => s.clone(),
         Arg::Str(b) => String::from_utf8_lossy(b).into_owned(),
-        _ => return err(pos, "ждём форму: editor ID, 0x… или None"),
+        _ => return err(pos, pick("expected a form: an editor ID, 0x… or None", "ждём форму: editor ID, 0x… или None")),
     };
     names
         .find(&name)
-        .map_or_else(|| err(pos, format!("нет формы «{name}»")), Ok)
+        .map_or_else(|| err(pos, tr!("no form '{name}'", "нет формы «{name}»")), Ok)
 }
 
 fn enum_val(e: &openck_defs::EnumDef, arg: &(usize, Arg)) -> Result<u32> {
@@ -396,11 +399,11 @@ fn enum_val(e: &openck_defs::EnumDef, arg: &(usize, Arg)) -> Result<u32> {
         Arg::Num(_) => return int32(arg),
         Arg::Ident(s) => s.clone(),
         Arg::Str(b) => String::from_utf8_lossy(b).into_owned(),
-        _ => return err(arg.0, "ждём имя значения"),
+        _ => return err(arg.0, pick("expected the name of a value", "ждём имя значения")),
     };
     match enum_find(e, &name) {
         Some(v) => Ok(enum_raw(v)),
-        None => err(arg.0, format!("нет значения «{name}»")),
+        None => err(arg.0, tr!("no value '{name}'", "нет значения «{name}»")),
     }
 }
 
@@ -408,7 +411,7 @@ fn enum_val(e: &openck_defs::EnumDef, arg: &(usize, Arg)) -> Result<u32> {
 fn wrapped(arg: &(usize, Arg), what: &str) -> Result<u32> {
     match &arg.1 {
         Arg::Call(n, inner) if n.eq_ignore_ascii_case(what) && inner.len() == 1 => int32(&inner[0]),
-        _ => err(arg.0, format!("ждём {what}(n)")),
+        _ => err(arg.0, tr!("expected {what}(n)", "ждём {what}(n)")),
     }
 }
 
@@ -419,7 +422,7 @@ fn function_index(pos: usize, name: &str) -> Result<u16> {
     if let Some(n) = name.strip_prefix("Fn").and_then(|n| n.parse::<u16>().ok()) {
         return Ok(n);
     }
-    err(pos, format!("нет функции «{name}»"))
+    err(pos, tr!("no function '{name}'", "нет функции «{name}»"))
 }
 
 pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
@@ -431,16 +434,16 @@ pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
     let mut c = Condition::default();
 
     // [RunOn.]Function(…)
-    let (pos1, name1) = p.ident("функцию")?;
+    let (pos1, name1) = p.ident(pick("a function", "функцию"))?;
     let args1 = if p.eat("(") { Some(p.args()?) } else { None };
     let (fpos, fname, fargs) = if p.eat(".") {
         run_on_from(&mut c, pos1, &name1, args1.as_deref(), names)?;
-        let (fpos, fname) = p.ident("функцию")?;
+        let (fpos, fname) = p.ident(pick("a function", "функцию"))?;
         p.expect("(")?;
         (fpos, fname, p.args()?)
     } else {
         let Some(a) = args1 else {
-            return err(p.pos(), "ждём «(» после имени функции");
+            return err(p.pos(), pick("expected '(' after the name of the function", "ждём «(» после имени функции"));
         };
         (pos1, name1, a)
     };
@@ -464,7 +467,7 @@ pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
             p.i += 1;
             Op::Invalid(if s == "op6" { 6 } else { 7 })
         }
-        _ => return err(opos, "ждём оператор (==, !=, >, >=, <, <=)"),
+        _ => return err(opos, pick("expected an operator (==, !=, >, >=, <, <=)", "ждём оператор (==, !=, >, >=, <, <=)")),
     };
     let value = p.arg()?;
     match &value.1 {
@@ -492,7 +495,7 @@ pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
     // Tags.
     let mut p3_tag = None;
     while p.eat("[") {
-        let (tpos, tag) = p.ident("метку")?;
+        let (tpos, tag) = p.ident(pick("a label", "метку"))?;
         match tag.to_ascii_lowercase().as_str() {
             "swap" => c.set(flag::SWAP, true),
             "aliases" => c.set(flag::ALIASES, true),
@@ -504,25 +507,28 @@ pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
             _ => {
                 return err(
                     tpos,
-                    format!("нет метки «{tag}» (swap, aliases, packdata, p3=N)"),
+                    tr!("no label '{tag}' (swap, aliases, packdata, p3=N)",
+                        "нет метки «{tag}» (swap, aliases, packdata, p3=N)"),
                 );
             }
         }
         p.expect("]")?;
     }
     if p.i < p.toks.len() {
-        return err(p.pos(), "лишнее в конце условия");
+        return err(p.pos(), pick("something extra at the end of the condition", "лишнее в конце условия"));
     }
     if let Some(v) = p3_tag {
         if matches!(c.run_on, run_on::QUEST_ALIAS | run_on::EVENT_DATA) {
-            return err(s.len(), "p3 у QuestAlias и EventData задаётся в скобках");
+            return err(s.len(), pick("p3 of QuestAlias and EventData is given in brackets",
+                "p3 у QuestAlias и EventData задаётся в скобках"));
         }
         c.param3 = Some(v);
     }
 
     // Parameters: first the alias and Package Data flags, since parameter types depend on them.
     if fargs.len() > 2 {
-        return err(fargs[2].0, "у функции условия не больше двух параметров");
+        return err(fargs[2].0, pick("a condition function has two parameters at most",
+            "у функции условия не больше двух параметров"));
     }
     for (k, a) in fargs.iter().enumerate() {
         if c.param_is_ref(k)
@@ -539,14 +545,15 @@ pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
         let kind = c.param_kind(k);
         let Some(a) = fargs.get(k) else {
             if kind != ParamKind::None {
-                return err(s.len(), format!("у {fname} нет параметра {}", k + 1));
+                return err(s.len(), tr!("{fname} has no parameter {}", "у {fname} нет параметра {}", k + 1));
             }
             continue;
         };
         match kind {
             ParamKind::None => {
                 if !matches!(&a.1, Arg::Ident(x) if x == "_") {
-                    return err(a.0, format!("у {fname} нет параметра {}: пишите _", k + 1));
+                    return err(a.0, tr!("{fname} has no parameter {}: write _",
+                        "у {fname} нет параметра {}: пишите _", k + 1));
                 }
             }
             ParamKind::Raw | ParamKind::Int { .. } => c.params[k] = int32(a)?,
@@ -558,7 +565,7 @@ pub(crate) fn parse(s: &str, names: &dyn Names) -> Result<Condition> {
                     c.strings[k] = Some(b);
                 }
                 Arg::Num(_) => c.params[k] = int32(a)?,
-                _ => return err(a.0, "ждём строку в кавычках или число"),
+                _ => return err(a.0, pick("expected a string in quotes or a number", "ждём строку в кавычках или число")),
             },
             ParamKind::Alias => c.params[k] = wrapped(a, "Alias")?,
             ParamKind::PackData => c.params[k] = wrapped(a, "PackData")?,
@@ -580,13 +587,13 @@ fn run_on_from(
     let one = |what: &str| -> Result<&(usize, Arg)> {
         match args {
             Some([a]) => Ok(a),
-            _ => err(pos, format!("{name}: ждём {what} в скобках")),
+            _ => err(pos, tr!("{name}: expected {what} in brackets", "{name}: ждём {what} в скобках")),
         }
     };
     let none = || -> Result<()> {
         match args {
             None => Ok(()),
-            Some(_) => err(pos, format!("{name}: без скобок")),
+            Some(_) => err(pos, tr!("{name}: no brackets here", "{name}: без скобок")),
         }
     };
     match lower.as_str() {
@@ -609,22 +616,23 @@ fn run_on_from(
         }
         "reference" => {
             c.run_on = run_on::REFERENCE;
-            c.reference = form(one("ссылку")?, names)?;
+            c.reference = form(one(pick("a reference", "ссылку"))?, names)?;
         }
         "questalias" => {
             c.run_on = run_on::QUEST_ALIAS;
-            c.param3 = Some(int32(one("номер алиаса")?)? as i32);
+            c.param3 = Some(int32(one(pick("the number of an alias", "номер алиаса"))?)? as i32);
         }
         "eventdata" => {
             c.run_on = run_on::EVENT_DATA;
-            c.param3 = Some(enum_val(schema().event_data, one("данные события")?)? as i32);
+            c.param3 = Some(enum_val(schema().event_data, one(pick("event data", "данные события"))?)? as i32);
         }
-        "runon" => c.run_on = int32(one("номер")?)?,
+        "runon" => c.run_on = int32(one(pick("a number", "номер"))?)?,
         _ => {
             return err(
                 pos,
-                format!(
-                    "нет Run On «{name}» (Target, Reference(…), CombatTarget, LinkedRef, \
+                tr!(
+                    "no Run On '{name}' (Target, Reference(…), CombatTarget, LinkedRef, QuestAlias(n), PackageData, EventData(…))",
+                        "нет Run On «{name}» (Target, Reference(…), CombatTarget, LinkedRef, \
                      QuestAlias(n), PackageData, EventData(…))"
                 ),
             );

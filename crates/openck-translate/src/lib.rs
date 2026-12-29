@@ -16,6 +16,7 @@ use openck_data::{PluginStrings, StringsKind, table_for};
 use openck_esp::{Field, FormId, Plugin, Record, RecordFlags, Sig};
 use openck_history::History;
 use openck_data::stringtable::StringTable;
+use openck_lang::{pick, tr};
 
 pub use check::{Problem, check};
 
@@ -31,15 +32,18 @@ pub enum Error {
     Format(String),
     #[error("XML: {0}")]
     Xml(&'static str),
-    #[error("плагин локализован: его перевод — таблицы строк (tables)")]
+    #[error("{}", tr!("the plugin is localized: its translation is in string tables (tables)",
+        "плагин локализован: его перевод — таблицы строк (tables)"))]
     Localized,
-    #[error("плагин не локализован: таблиц строк у него нет (apply)")]
+    #[error("{}", tr!("the plugin is not localized: it has no string tables (apply)",
+        "плагин не локализован: таблиц строк у него нет (apply)"))]
     NotLocalized,
-    #[error("{0} {1}: в кодировке {2} нет символов перевода «{3}»")]
+    #[error("{}", tr!("{_0} {_1}: encoding {_2} lacks characters of the translation '{_3}'",
+        "{_0} {_1}: в кодировке {_2} нет символов перевода «{_3}»"))]
     Encoding(FormId, Sig, &'static str, String),
-    #[error("{0} {1}: в переводе нулевой символ")]
+    #[error("{}", tr!("{_0} {_1}: a zero character in the translation", "{_0} {_1}: в переводе нулевой символ"))]
     Zero(FormId, Sig),
-    #[error("нет таблицы строк {0:?} исходного языка")]
+    #[error("{}", tr!("no {_0:?} string table of the source language", "нет таблицы строк {_0:?} исходного языка"))]
     NoTable(StringsKind),
 }
 
@@ -176,7 +180,7 @@ pub fn apply(
     for u in units.iter().filter(|u| !u.dest.is_empty()) {
         by_form.entry(u.place.form).or_default().push(u);
     }
-    history.begin("Перевод");
+    history.begin(pick("Translation", "Перевод"));
     let res = apply_forms(plugin, history, &by_form, read, write);
     match res {
         Ok(_) => drop(history.commit()),

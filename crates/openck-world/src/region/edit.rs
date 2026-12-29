@@ -7,6 +7,7 @@
 
 use openck_esp::{CellPlace, Field, FormId, ObjectIds, Plugin, Record, RecordFlags, RecordHeader, Sig};
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 use crate::edit::{
     CellCopies, StringLookup, apply_cell, copy_as_override, plan_cell, visible_version,
@@ -308,7 +309,7 @@ pub fn plan_new(
 /// Put the edit into the plugin in one history step (or inside an already open step).
 pub fn apply(history: &mut History, plugin: &mut Plugin, edit: RegionEdit) -> Result<()> {
     let own = !history.is_open();
-    history.begin("Правка региона");
+    history.begin(pick("Edit Region", "Правка региона"));
     let go = |history: &mut History, plugin: &mut Plugin| -> Result<()> {
         let id = edit.record.form_id();
         if edit.replace {

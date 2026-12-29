@@ -16,6 +16,7 @@ pub use navi::NavmeshInfo;
 pub use nvnm::Geometry;
 
 use openck_esp::{Record, Sig};
+use openck_lang::tr;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -29,24 +30,27 @@ pub enum Error {
     World(#[from] crate::Error),
     #[error(transparent)]
     Mesh(#[from] mesh::MeshError),
-    #[error("навмеша {0} нет, он удалён или не виден из плагина")]
+    #[error("{}", tr!("navmesh {_0} does not exist, is deleted or is not visible from the plugin",
+        "навмеша {_0} нет, он удалён или не виден из плагина"))]
     NoNavmesh(openck_plugins::GlobalId),
     #[error(
-        "в ячейке {0} навмеш не создать: её нет, она не видна из плагина или это постоянная ячейка мира"
+        "{}", tr!("a navmesh cannot be created in cell {_0}: it does not exist, is not visible from the plugin or is the persistent cell of a world",
+            "в ячейке {_0} навмеш не создать: её нет, она не видна из плагина или это постоянная ячейка мира")
     )]
     NoCell(openck_plugins::GlobalId),
-    #[error("в навмеше {0} нет треугольников")]
+    #[error("{}", tr!("navmesh {_0} has no triangles", "в навмеше {_0} нет треугольников"))]
     Empty(openck_plugins::GlobalId),
-    #[error("{0} не REFR: дверью навмеша быть не может")]
+    #[error("{}", tr!("{_0} is not a REFR and cannot be a navmesh door", "{_0} не REFR: дверью навмеша быть не может"))]
     NotDoor(openck_plugins::GlobalId),
-    #[error("плагин {plugin} не может сослаться на {form}: её файла нет среди его мастеров")]
+    #[error("{}", tr!("plugin {plugin} cannot link to {form}: its file is not among the masters",
+        "плагин {plugin} не может сослаться на {form}: её файла нет среди его мастеров"))]
     Unreachable {
         plugin: String,
         form: openck_plugins::GlobalId,
     },
-    #[error("в плагине {0} кончились object ID")]
+    #[error("{}", tr!("plugin {_0} has no object IDs left", "в плагине {_0} кончились object ID"))]
     NoObjectIds(String),
-    #[error("в плагине нет записи NAVI")]
+    #[error("{}", tr!("the plugin has no NAVI record", "в плагине нет записи NAVI"))]
     NoNavi,
 }
 

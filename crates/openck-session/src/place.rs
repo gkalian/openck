@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use openck_edit::forms::{Names, unique_edid};
 use openck_esp::{Field, FormId, Plugin, Record, RecordFlags, RecordHeader, RefGroup, Sig};
 use openck_history::History;
+use openck_lang::{pick, tr};
 use openck_plugins::{GlobalId, PluginSet};
 use openck_world::edit::{PERSISTENT, apply_move, copy_as_override, plan_move, plan_move_to, set_transform};
 use openck_world::{CellKind, RefInfo, Transform, World, ref_info};
@@ -44,7 +45,7 @@ impl Session {
         if moves.is_empty() {
             return Ok(false);
         }
-        self.placing("Перемещение ссылок", |s| s.move_all(&moves))?;
+        self.placing(pick("Move References", "Перемещение ссылок"), |s| s.move_all(&moves))?;
         Ok(true)
     }
 
@@ -55,13 +56,14 @@ impl Session {
         let w = self.world.as_ref().unwrap();
         let mut plans = Vec::new();
         for (g, t) in moves {
-            let Some(r) = w.refs.get(&g).filter(|r| !r.deleted) else { return other(format!("ссылки {g} нет ни в одной ячейке")) };
+            let Some(r) = w.refs.get(&g).filter(|r| !r.deleted) else { return other(tr!("reference {g} is not in any cell",
+                "ссылки {g} нет ни в одной ячейке")) };
             plans.push((g, t, ref_cell(w, cell, t.pos, r.persistent)?));
         }
         if plans.is_empty() {
             return Ok(());
         }
-        self.placing("Перенос ссылок в ячейку", |s| {
+        self.placing(pick("Move References to a Cell", "Перенос ссылок в ячейку"), |s| {
             for (g, _, to) in &plans {
                 s.masters_of(*g)?;
                 s.ensure_override(*to)?;
@@ -79,10 +81,12 @@ impl Session {
     pub(crate) fn move_all(&mut self, moves: &[(GlobalId, Transform)]) -> Result<()> {
         for (g, t) in moves {
             let (g, w) = (*g, self.world.as_ref().unwrap());
-            let Some(r) = w.refs.get(&g) else { return other(format!("ссылки {g} нет ни в одной ячейке")) };
+            let Some(r) = w.refs.get(&g) else { return other(tr!("reference {g} is not in any cell",
+                "ссылки {g} нет ни в одной ячейке")) };
             let temporary = matches!(w.cells.get(&r.cell).map(|c| c.kind), Some(CellKind::Exterior { .. }));
             let to = if temporary { cell_for(w, r.cell, t.pos) } else { Some(r.cell) };
-            let Some(to) = to else { return other(format!("ссылка {g}: в этом месте мира нет ячейки")) };
+            let Some(to) = to else { return other(tr!("reference {g}: there is no cell at this place of the world",
+                "ссылка {g}: в этом месте мира нет ячейки")) };
             if to == r.cell {
                 self.ensure_override(g)?;
             } else {
@@ -111,12 +115,13 @@ impl Session {
     /// ⚠ Links of a copy (linked references, the enable parent) stay on what the original points at.
     pub fn copy_refs(&mut self, copies: &[(GlobalId, Transform)], cell: GlobalId) -> Result<Vec<GlobalId>> {
         self.build_world()?;
-        self.placing("Копирование ссылок", |s| {
+        self.placing(pick("Copy References", "Копирование ссылок"), |s| {
             let p = s.active;
             let mut places = Vec::new();
             for (g, t) in copies {
                 if s.base_version(*g).is_none() {
-                    return other(format!("ссылка {g} есть только в плагинах после активного"));
+                    return other(tr!("reference {g} is only in the plugins after the active one",
+                        "ссылка {g} есть только в плагинах после активного"));
                 }
                 s.masters_of(*g)?;
                 let w = s.world.as_ref().unwrap();
@@ -148,14 +153,16 @@ impl Session {
         self.build_world()?;
         let sig = self.shown(base).map(|(_, r)| r.sig());
         let Some(kind) = sig.and_then(ref_type) else {
-            return other(format!("{} нельзя поставить в ячейку", self.describe(base)));
+            return other(tr!("{} cannot be placed in a cell",
+                "{} нельзя поставить в ячейку", self.describe(base)));
         };
-        self.placing("Новая ссылка", |s| {
+        self.placing(pick("New Reference", "Новая ссылка"), |s| {
             s.masters_of(base)?;
             let to = ref_cell(s.world.as_ref().unwrap(), cell, t.pos, false)?;
             s.ensure_override(to)?;
             let Some(id) = s.set.to_local(s.active, base) else {
-                return other(format!("активный плагин не видит форму {base}"));
+                return other(tr!("the active plugin does not see form {base}",
+                    "активный плагин не видит форму {base}"));
             };
             let name = Field::new(Sig(*b"NAME"), id.0.to_le_bytes().to_vec());
             let mut rec = Record::new(RecordHeader::new(kind, FormId(0)), vec![name]);
@@ -188,13 +195,13 @@ impl Session {
     pub fn delete_refs(&mut self, refs: &[GlobalId]) -> Result<()> {
         self.build_world()?;
         if let Some(what) = refs.iter().find_map(|g| self.undeletable(*g)) {
-            return other(format!("{what} удалять нельзя"));
+            return other(tr!("{what} cannot be deleted", "{what} удалять нельзя"));
         }
         let refs: BTreeSet<GlobalId> = refs.iter().copied().collect();
-        self.placing("Удаление ссылок", |s| {
+        self.placing(pick("Delete References", "Удаление ссылок"), |s| {
             let p = s.active;
             if let Some(g) = refs.iter().find(|g| !s.world.as_ref().unwrap().refs.contains_key(g)) {
-                return other(format!("ссылки {g} нет ни в одной ячейке"));
+                return other(tr!("reference {g} is not in any cell", "ссылки {g} нет ни в одной ячейке"));
             }
             s.free_other_doors(&refs)?;
             for &g in &refs {
@@ -203,7 +210,8 @@ impl Session {
             let mut gone = Vec::new();
             let mut marked = Vec::new();
             for &g in &refs {
-                let local = s.set.to_local(p, g).ok_or_else(|| Error::Other(format!("активный плагин не видит {g}")))?;
+                let local = s.set.to_local(p, g).ok_or_else(|| Error::Other(tr!("the active plugin does not see {g}",
+                    "активный плагин не видит {g}")))?;
                 if s.set.chain(g).first() == Some(&p) {
                     gone.push((g, local));
                 } else {
@@ -242,7 +250,8 @@ impl Session {
             let mut ids = plugin.object_ids();
             let mut out = Vec::new();
             for (mut rec, cell, persistent) in records {
-                let Some(id) = ids.alloc() else { return other("в плагине кончились свободные FormID") };
+                let Some(id) = ids.alloc() else { return other(pick("the plugin has no free FormIDs left",
+                    "в плагине кончились свободные FormID")) };
                 rec.header.form_id = id;
                 rec.header.vc_stamp = 0;
                 rec.header.vc_info = 0;
@@ -255,7 +264,8 @@ impl Session {
                     put(&mut fields, b"EDID", new);
                     rec.set_fields(fields);
                 }
-                let Some(local) = set.to_local(p, cell) else { return other(format!("активный плагин не видит ячейку {cell}")) };
+                let Some(local) = set.to_local(p, cell) else { return other(tr!("the active plugin does not see cell {cell}",
+                    "активный плагин не видит ячейку {cell}")) };
                 let group = if persistent { RefGroup::Persistent } else { RefGroup::Temporary };
                 history.insert_ref(plugin, local, group, rec.clone())?;
                 out.push(ref_info(set, p, &rec, cell, persistent)?);
@@ -331,11 +341,12 @@ impl Session {
 
 /// The cell record a new reference lies in: a persistent one of a world goes to the world's persistent cell.
 pub(crate) fn ref_cell(w: &World, open: GlobalId, pos: [f32; 3], persistent: bool) -> Result<GlobalId> {
-    let Some(cell) = cell_for(w, open, pos) else { return other("в этом месте мира нет ячейки") };
+    let Some(cell) = cell_for(w, open, pos) else { return other(pick("there is no cell at this place of the world",
+        "в этом месте мира нет ячейки")) };
     match w.cells[&cell].kind {
         CellKind::Exterior { world, .. } if persistent => match w.worlds.get(&world).and_then(|x| x.persistent_cell) {
             Some(c) => Ok(c),
-            None => other("у мира нет постоянной ячейки"),
+            None => other(pick("the world has no persistent cell", "у мира нет постоянной ячейки")),
         },
         _ => Ok(cell),
     }

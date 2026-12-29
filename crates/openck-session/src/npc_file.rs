@@ -2,6 +2,7 @@
 //! (docs/ck/form-windows.md#импорт-лица-из-npc).
 
 use openck_esp::FormId;
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::folders::{find, u32_at};
@@ -25,12 +26,13 @@ impl Session {
     /// the lines that did not suit; the CK warns of them and goes on.
     pub fn import_face(&mut self, form: &mut Form, text: &str) -> Result<Vec<String>> {
         if form.sig.0 != *b"NPC_" {
-            return other(format!("{}: не NPC", form.sig));
+            return other(tr!("{}: not an NPC", "{}: не NPC", form.sig));
         }
         // Another file with `:` in it must not cost the actor their face.
         const KEYS: [&str; 10] = ["Sex", "Race", "Slider", "Preset", "Weight", "Height", "HairColor", "Complexion", "HeadPart", "TintMask"];
         if !text.lines().any(|l| l.contains(':') && KEYS.iter().any(|k| l.trim_start().starts_with(k))) {
-            return other("в файле нет ни одной строки описания лица".to_string());
+            return other(pick("the file has no line that describes a face",
+                "в файле нет ни одной строки описания лица").to_string());
         }
         for name in ["Head Parts", "Tint Layers"] {
             while form.list_len(name) > 0 {

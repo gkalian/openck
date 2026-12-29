@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use openck_esp::{Backups, CellPlace, Field, Record, RecordHeader, Sig, save_atomic};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::land::format::Land;
 use openck_world::land::map::HeightMap;
@@ -67,7 +68,7 @@ impl Session {
         self.build_world()?;
         let w = self.world().unwrap();
         if !w.worlds.contains_key(&space) {
-            return other(format!("мира {space} нет"));
+            return other(tr!("no world {space}", "мира {space} нет"));
         }
         let mut z = 0.0;
         self.terrain(w, space, State::default(), |t| {
@@ -97,7 +98,7 @@ impl Session {
             return Ok(HeightSaved::default());
         }
         self.build_world()?;
-        let done = self.placing("Карта высот", |s| {
+        let done = self.placing(pick("Height Map", "Карта высот"), |s| {
             let w = s.world.as_ref().unwrap();
             let missing: Vec<_> = changes.cells.iter().copied().filter(|(x, y)| w.cell_at(space, *x, *y).is_none()).collect();
             s.add_cells(space, &missing)?;
@@ -130,7 +131,7 @@ impl Session {
         if ours.is_empty() {
             return Ok(0);
         }
-        self.placing("Удаление ячеек карты высот", |s| {
+        self.placing(pick("Delete Height Map Cells", "Удаление ячеек карты высот"), |s| {
             for id in &ours {
                 s.history.remove(&mut s.set.plugins[p].plugin, *id)?;
             }
@@ -152,7 +153,8 @@ impl Session {
         std::fs::create_dir_all(&dir)?;
         let backups = Backups { dir: self.game.join("OpenCK_backup").join("HeightField"), keep: 5 };
         for q in 1..=4 {
-            let Some(raw) = map.to_raw(q, shift) else { return other("RAW бывает только у карты в 64 ячейки") };
+            let Some(raw) = map.to_raw(q, shift) else { return other(pick("only a map of 64 cells can be RAW",
+                "RAW бывает только у карты в 64 ячейки")) };
             save_atomic(&dir.join(format!("Q{q}.raw")), &raw, Some(&backups))?;
         }
         Ok(())
@@ -168,7 +170,8 @@ impl Session {
                 continue;
             }
             if !new.from_raw(q, &std::fs::read(&path)?, shift) {
-                return other(format!("{}: нужен RAW 1024 × 1024 по 16 бит", path.display()));
+                return other(tr!("{}: a 1024 × 1024 RAW of 16 bits is needed",
+                    "{}: нужен RAW 1024 × 1024 по 16 бит", path.display()));
             }
             n += 1;
         }
@@ -187,11 +190,13 @@ impl Session {
         // Copying the world may have dropped the index.
         self.build_world()?;
         let p = self.active;
-        let Some(world) = self.set.to_local(p, space) else { return other(format!("мир {space} не виден активному плагину")) };
+        let Some(world) = self.set.to_local(p, space) else { return other(tr!("world {space} is not visible to the active plugin",
+            "мир {space} не виден активному плагину")) };
         let mut ids = self.set.plugins[p].plugin.object_ids();
         let mut made = Vec::new();
         for &(x, y) in at {
-            let Some(id) = ids.alloc() else { return other("в активном плагине кончились object ID") };
+            let Some(id) = ids.alloc() else { return other(pick("the active plugin has no object IDs left",
+                "в активном плагине кончились object ID")) };
             made.push((id, x, y));
         }
         let new = made.clone();

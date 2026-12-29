@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 encoding_rs.workspace = true
+openck-lang.workspace = true
 openck-ops.workspace = true
 openck-calc = { path = "../openck-calc" }
 openck-conditions = { path = "../openck-conditions" }

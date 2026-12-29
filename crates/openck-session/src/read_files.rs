@@ -2,6 +2,7 @@
 //! (docs/ck/reports.md). ⚠ Both formats are by the code of the CK alone, there are no files to compare with.
 
 use openck_esp::FormId;
+use openck_lang::pick;
 use openck_plugins::GlobalId;
 
 use crate::{Report, ReportTable, Result, Session, other};
@@ -12,7 +13,7 @@ impl Session {
         match what {
             Report::Comments => Ok(self.comments(text)),
             Report::RenderFailures => Ok(self.render_failures(text)),
-            _ => other("этот отчёт не читается из файла"),
+            _ => other(pick("this report is not read from a file", "этот отчёт не читается из файла")),
         }
     }
 

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use openck_dialogue::quest::export::topic_order;
 use openck_dialogue::voice::{Speakers, VOICE_DIR, file_stem};
 use openck_esp::{Field, FormId, RecordFlags, Sig};
+use openck_lang::tr;
 use openck_plugins::{GlobalId, Slot};
 
 use crate::dialogue::{SUBTYPES, link, subtype_of};
@@ -455,7 +456,7 @@ impl Session {
     }
 
     pub fn view_add(&mut self, quest: GlobalId, edid: &str) -> Result<GlobalId> {
-        self.placing(&format!("Новый вид диалогов {edid}"), |s| {
+        self.placing(&tr!("New Dialogue View {edid}", "Новый вид диалогов {edid}"), |s| {
             let g = s.talk_form(b"DLVW", edid)?;
             let mut f = s.open_form(g)?;
             crate::batch::set(&mut f, b"QNAM", Some(&quest.0.to_le_bytes()))?;
@@ -470,7 +471,7 @@ impl Session {
     /// Only a view of the active plugin itself.
     pub fn view_delete(&mut self, view: GlobalId) -> Result<()> {
         if self.set.winner(view).is_none_or(|(_, r)| r.sig().0 != *b"DLVW") {
-            return other(format!("{view} — не вид диалогов"));
+            return other(tr!("{view} is not a dialogue view", "{view} — не вид диалогов"));
         }
         self.own_only(&[view])?;
         self.delete(view).map(drop)

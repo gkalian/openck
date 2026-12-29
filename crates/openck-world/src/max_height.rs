@@ -2,6 +2,7 @@
 //! square of 128 units, `MHDT` of a world four rough ones for every cell (docs/formats/max-height.md).
 
 use crate::collision::Soup;
+use openck_lang::tr;
 
 pub const SIDE: usize = 32;
 const STEP: f32 = 128.0;
@@ -20,11 +21,13 @@ pub struct MaxHeights {
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum Error {
-    #[error("над ячейкой ничего нет")]
+    #[error("{}", tr!("there is nothing above the cell", "над ячейкой ничего нет"))]
     Empty,
-    #[error("перепад высот {0} не помещается в байт с шагом 128")]
+    #[error("{}", tr!("the height difference {_0} does not fit in a byte with a step of 128",
+        "перепад высот {_0} не помещается в байт с шагом 128"))]
     Spread(f32),
-    #[error("высота {0} не помещается в байт с шагом 256")]
+    #[error("{}", tr!("the height {_0} does not fit in a byte with a step of 256",
+        "высота {_0} не помещается в байт с шагом 256"))]
     Rough(i32),
 }
 

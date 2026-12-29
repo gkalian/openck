@@ -129,7 +129,7 @@ fn finds_planted_problems() {
         .iter()
         .find(|i| matches!(i.problem, Problem::DuplicateEditorId { .. }))
         .unwrap();
-    assert_eq!(dup.to_string(), "KYWD 01000800: editor ID «SWORD» уже у 00000800 (M.esm)");
+    assert_eq!(dup.to_string(), "KYWD 01000800: editor ID 'SWORD' already belongs to 00000800 (M.esm)");
 }
 
 #[test]

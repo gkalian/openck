@@ -15,6 +15,7 @@
 
 use openck_esp::{CellPlace, Entry, Field, FormId, Plugin, Record, RecordFlags, RefGroup, Sig};
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 
 use crate::{CellKind, Error, RefInfo, Result, Transform, World, grid_of, ref_info};
@@ -431,7 +432,7 @@ pub fn apply_move(
     mv: Move,
 ) -> Result<RefInfo> {
     let own_step = !history.is_open();
-    history.begin("Перемещение ссылки");
+    history.begin(pick("Move Reference", "Перемещение ссылки"));
     let r = (|| -> Result<()> {
         apply_cell(
             history,

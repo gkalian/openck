@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use openck_esp::{
     CellPlace, Field, FormId, GroupType, Plugin, Record, RecordFlags, RefGroup, Sig, cell_grid,
 };
+use openck_lang::tr;
 use openck_plugins::{GlobalId, PluginSet};
 
 use crate::merge::{Conflict, Error, Merged, Options, Renumbered, Result, Target, is_own, localized};
@@ -236,7 +237,7 @@ fn merge_impl(
     let mut desc = opts
         .description
         .clone()
-        .unwrap_or_else(|| format!("Слияние: {}", names.join(", ")))
+        .unwrap_or_else(|| tr!("Merge: {}", "Слияние: {}", names.join(", ")))
         .into_bytes();
     desc.push(0);
     fields.push(Field::new(Sig(*b"SNAM"), desc));
@@ -456,8 +457,9 @@ pub(crate) fn navi_union(old: &Record, new: &Record, warnings: &mut Vec<String>)
     if let (Some(a), Some(b)) = (nvpp(&of), nvpp(&nf))
         && a.data != b.data
     {
-        warnings.push(format!(
-            "NAVI {}: NVPP (предрасчитанные пути) у участников разные — оставлен поздний ⚠",
+        warnings.push(tr!(
+            "NAVI {}: the NVPP (precomputed paths) of the source plugins differ, the later one is kept ⚠",
+                "NAVI {}: NVPP (предрасчитанные пути) у участников разные — оставлен поздний ⚠",
             new.form_id()
         ));
     }

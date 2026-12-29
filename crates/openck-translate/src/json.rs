@@ -7,6 +7,7 @@
 //! `index`, `edid` and `id` (the string ID of a localized plugin) are written only if present.
 
 use openck_esp::{FormId, Sig};
+use openck_lang::{pick, tr};
 use serde_json::{Map, Value, json};
 
 use crate::{Error, Place, Result, Unit};
@@ -53,7 +54,7 @@ pub fn write(f: &File) -> Result<String> {
 
 pub fn read(s: &str) -> Result<File> {
     let v: Value = serde_json::from_str(s.trim_start_matches('\u{FEFF}'))?;
-    let strings = v["strings"].as_array().ok_or_else(|| bad("нет массива strings".into()))?;
+    let strings = v["strings"].as_array().ok_or_else(|| bad(pick("no array 'strings'", "нет массива strings").into()))?;
     Ok(File {
         plugin: text(&v, "plugin")?,
         source_language: text(&v, "source_language")?,
@@ -61,7 +62,7 @@ pub fn read(s: &str) -> Result<File> {
         strings: strings
             .iter()
             .enumerate()
-            .map(|(i, x)| unit(x).map_err(|e| bad(format!("строка {}: {e}", i + 1))))
+            .map(|(i, x)| unit(x).map_err(|e| bad(tr!("string {}: {e}", "строка {}: {e}", i + 1))))
             .collect::<Result<_>>()?,
     })
 }
@@ -75,7 +76,7 @@ fn text(v: &Value, key: &str) -> Result<String> {
     match &v[key] {
         Value::Null => Ok(String::new()),
         Value::String(s) => Ok(s.clone()),
-        _ => Err(bad(format!("«{key}» — не строка"))),
+        _ => Err(bad(tr!("'{key}' is not a string", "«{key}» — не строка"))),
     }
 }
 
@@ -84,7 +85,7 @@ fn number<T: TryFrom<u64>>(v: &Value, key: &str) -> Result<Option<T>> {
         Value::Null => Ok(None),
         x => match x.as_u64().and_then(|n| T::try_from(n).ok()) {
             Some(n) => Ok(Some(n)),
-            None => Err(bad(format!("«{key}» — не подходящее число"))),
+            None => Err(bad(tr!("'{key}' is not a suitable number", "«{key}» — не подходящее число"))),
         },
     }
 }
@@ -94,16 +95,17 @@ fn unit(v: &Value) -> Result<Unit> {
         let s = text(v, key)?;
         <[u8; 4]>::try_from(s.as_bytes())
             .map(Sig)
-            .map_err(|_| bad(format!("«{key}» — не 4 символа: «{s}»")))
+            .map_err(|_| bad(tr!("'{key}' is not 4 characters: '{s}'", "«{key}» — не 4 символа: «{s}»")))
     };
     let form = text(v, "form")?;
     let source = text(v, "source")?;
     if source.is_empty() {
-        return Err(bad("нет исходного текста".into()));
+        return Err(bad(pick("no source text", "нет исходного текста").into()));
     }
     Ok(Unit {
         place: Place {
-            form: FormId(u32::from_str_radix(&form, 16).map_err(|_| bad(format!("FormID «{form}» — не число")))?),
+            form: FormId(u32::from_str_radix(&form, 16).map_err(|_| bad(tr!("FormID '{form}' is not a number",
+                "FormID «{form}» — не число")))?),
             sig: sig("record")?,
             field: sig("field")?,
             index: number(v, "index")?.unwrap_or(0),

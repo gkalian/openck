@@ -38,8 +38,6 @@ These are not included. The Bethesda tools come with the Creation Kit, so for th
 - Creating local maps.
 - Joining and breaking occlusion planes.
 - A built-in script editor: sources open in the program you have set for `.psc`.
-- An English command line: the help and messages of `openck.exe`, and some messages of the editor, are only in Russian. The editor's
-  interface is in English and Russian.
 
 ## Building
 

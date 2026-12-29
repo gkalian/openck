@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use openck_data::{StringsKind, table_for};
+use openck_lang::pick;
 
 use crate::{Error, Place, Result, Unit};
 
@@ -138,7 +139,7 @@ fn tag<'a>(s: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
 /// to the source counts as absent. First a place with the same source text is looked for; otherwise the string goes to
 /// `Unknown`.
 pub fn read(xml: &str, units: &mut [Unit]) -> Result<Vec<Unknown>> {
-    let content = tag(xml, "Content").ok_or(Error::Xml("нет элемента Content"))?.1;
+    let content = tag(xml, "Content").ok_or(Error::Xml(pick("no Content element", "нет элемента Content")))?.1;
     let mut at: HashMap<(String, String), Vec<usize>> = HashMap::new();
     for (i, u) in units.iter().enumerate() {
         let rec = format!("{}:{}", u.place.sig, u.place.field);
@@ -147,12 +148,12 @@ pub fn read(xml: &str, units: &mut [Unit]) -> Result<Vec<Unknown>> {
     let mut unknown = Vec::new();
     let mut rest = content;
     while let Some(i) = rest.find("<String") {
-        let end = rest[i..].find("</String>").ok_or(Error::Xml("String не закрыт"))?;
+        let end = rest[i..].find("</String>").ok_or(Error::Xml(pick("a String is not closed", "String не закрыт")))?;
         let item = &rest[i..i + end];
         rest = &rest[i + end + 9..];
         let text = |n: &str| tag(item, n).map(|t| unescape(t.1)).unwrap_or_default();
         let (edid, source, dest) = (text("EDID"), text("Source"), text("Dest"));
-        let (attrs, rec) = tag(item, "REC").ok_or(Error::Xml("нет элемента REC"))?;
+        let (attrs, rec) = tag(item, "REC").ok_or(Error::Xml(pick("no REC element", "нет элемента REC")))?;
         let index: u16 = attrs
             .find(" id=\"")
             .and_then(|i| attrs[i + 5..].split('"').next()?.parse().ok())

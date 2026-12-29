@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use openck_esp::{CellPlace, Entry, Field, FormId, GroupType, Plugin, Record, RecordFlags, Sig};
+use openck_lang::tr;
 use openck_model::{Item, Options, decode_opts};
 use openck_plugins::PluginSet;
 
@@ -21,10 +22,12 @@ pub enum Error {
     Esp(#[from] openck_esp::Error),
     #[error(transparent)]
     Model(#[from] openck_model::Error),
-    #[error("своих форм {own}, а в диапазоне light-плагина помещается {capacity}")]
+    #[error("{}", tr!("{own} own forms, but the range of a light plugin holds {capacity}",
+        "своих форм {own}, а в диапазоне light-плагина помещается {capacity}"))]
     TooMany { own: usize, capacity: usize },
     #[error(
-        "{sig} {id}: подзапись {sub} не разобрана по схеме и содержит номер формы, которую надо перенумеровать — заменить его безопасно нельзя"
+        "{}", tr!("{sig} {id}: subrecord {sub} is not decoded by the schema and holds a form number that has to change; it cannot be replaced safely",
+            "{sig} {id}: подзапись {sub} не разобрана по схеме и содержит номер формы, которую надо перенумеровать — заменить его безопасно нельзя")
     )]
     RawReference { sig: Sig, id: FormId, sub: Sig },
 }

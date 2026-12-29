@@ -29,6 +29,7 @@
 //! ```
 
 use crate::fragments::Kind;
+use openck_lang::{pick, tr};
 
 pub const BEGIN: &str = ";BEGIN FRAGMENT CODE - Do not edit anything between this and the end comment";
 pub const END: &str = ";END FRAGMENT CODE - Do not edit anything between this and the begin comment";
@@ -36,7 +37,7 @@ const NEXT: &str = ";NEXT FRAGMENT INDEX ";
 
 /// A parse error: the file is not a CK fragment script.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("строка {line}: {reason}")]
+#[error("{}", tr!("line {line}: {reason}", "строка {line}: {reason}"))]
 pub struct ParseError {
     pub line: usize,
     pub reason: &'static str,
@@ -151,31 +152,32 @@ impl Source {
         let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
         let end_pos = text
             .find(END)
-            .ok_or(ParseError { line: 0, reason: "нет ;END FRAGMENT CODE" })?;
+            .ok_or(ParseError { line: 0, reason: pick("no ;END FRAGMENT CODE", "нет ;END FRAGMENT CODE") })?;
         let head = &text[..end_pos];
         let after_end = &text[end_pos + END.len()..];
         let lines: Vec<&str> = head.split(newline).collect();
         // There is a line break before END, so the last element is empty.
         if lines.last() != Some(&"") {
-            return Err(ParseError { line: lines.len(), reason: ";END FRAGMENT CODE не с начала строки" });
+            return Err(ParseError { line: lines.len(), reason: pick(";END FRAGMENT CODE is not at the start of the line",
+                ";END FRAGMENT CODE не с начала строки") });
         }
         let lines = &lines[..lines.len() - 1];
         let err = |line, reason| ParseError { line, reason };
         if lines.first() != Some(&BEGIN) {
-            return Err(err(1, "нет ;BEGIN FRAGMENT CODE"));
+            return Err(err(1, pick("no ;BEGIN FRAGMENT CODE", "нет ;BEGIN FRAGMENT CODE")));
         }
         let next_index = lines
             .get(1)
             .and_then(|l| l.strip_prefix(NEXT))
             .and_then(|n| n.parse().ok())
-            .ok_or(err(2, "нет ;NEXT FRAGMENT INDEX"))?;
+            .ok_or(err(2, pick("no ;NEXT FRAGMENT INDEX", "нет ;NEXT FRAGMENT INDEX")))?;
         let words: Vec<&str> = lines
             .get(2)
-            .ok_or(err(3, "нет Scriptname"))?
+            .ok_or(err(3, pick("no Scriptname", "нет Scriptname")))?
             .split(' ')
             .collect();
         if words.len() < 4 || words[0] != "Scriptname" || words[2] != "Extends" {
-            return Err(err(3, "строка Scriptname не как у CK"));
+            return Err(err(3, pick("the Scriptname line is not like that of the CK", "строка Scriptname не как у CK")));
         }
         let mut items = Vec::new();
         let mut i = 3;

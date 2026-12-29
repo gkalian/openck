@@ -2,6 +2,7 @@
 //! The subrecords, colours and flags are those the CK writes, as they stand in the files of the game.
 
 use openck_esp::{Field, FormId, Record, RecordHeader, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 use openck_world::rooms::{PORTAL, ROOM};
 use openck_world::transform::Mat3;
@@ -149,7 +150,7 @@ impl Session {
     /// Put a new primitive with half sizes `half` into the open cell `cell`. A plane gets the thickness of all planes.
     pub fn place_primitive(&mut self, kind: PrimitiveKind, shape: Shape, half: [f32; 3], cell: GlobalId, t: Transform) -> Result<GlobalId> {
         self.build_world()?;
-        self.placing("Новый примитив", |s| s.new_primitive(kind, shape, half, cell, t))
+        self.placing(pick("New Primitive", "Новый примитив"), |s| s.new_primitive(kind, shape, half, cell, t))
     }
 
     fn new_primitive(&mut self, kind: PrimitiveKind, shape: Shape, mut half: [f32; 3], cell: GlobalId, t: Transform) -> Result<GlobalId> {
@@ -158,10 +159,10 @@ impl Session {
         if let Some(want) = kind.sig()
             && sig != Some(want)
         {
-            return other(format!("{} — не {want}", self.describe(base)));
+            return other(tr!("{} is not {want}", "{} — не {want}", self.describe(base)));
         }
         if half.iter().any(|h| !h.is_finite() || *h <= 0.0) {
-            return other("размеры примитива должны быть больше нуля");
+            return other(pick("the sizes of a primitive must be above zero", "размеры примитива должны быть больше нуля"));
         }
         if shape == Shape::Plane {
             half[1] = PLANE;
@@ -190,16 +191,16 @@ impl Session {
     /// Change the size of a primitive and, if given, its place, in one undo step.
     pub fn resize_primitive(&mut self, g: GlobalId, half: [f32; 3], at: Option<Transform>) -> Result<()> {
         if half.iter().any(|h| !h.is_finite() || *h <= 0.0) {
-            return other("размеры примитива должны быть больше нуля");
+            return other(pick("the sizes of a primitive must be above zero", "размеры примитива должны быть больше нуля"));
         }
         self.build_world()?;
-        self.placing("Размер примитива", |s| {
+        self.placing(pick("Primitive Size", "Размер примитива"), |s| {
             if let Some(t) = at {
                 s.move_all(&[(g, t)])?;
             }
             s.edit_fields(&[g], |_, _, fields| {
                 let Some(old) = find(fields, b"XPRM").filter(|f| f.data.len() >= 32) else {
-                    return other(format!("у ссылки {g} нет примитива"));
+                    return other(tr!("reference {g} has no primitive", "у ссылки {g} нет примитива"));
                 };
                 let mut data = old.data.to_vec();
                 data[..12].copy_from_slice(&floats(&half));
@@ -255,7 +256,7 @@ impl Session {
     /// Link the selected portals to the selected rooms. A portal has two ends: a third room is refused.
     pub fn link_portals(&mut self, refs: &[GlobalId]) -> Result<()> {
         let (portals, rooms) = self.portals_and_rooms(refs)?;
-        self.placing("Связь портала с комнатой", |s| {
+        self.placing(pick("Link Portal to Room", "Связь портала с комнатой"), |s| {
             for p in portals {
                 let mut ends = s.portal_ends(p);
                 for r in &rooms {
@@ -263,7 +264,8 @@ impl Session {
                         continue;
                     }
                     let Some(free) = ends.iter_mut().find(|e| e.is_none()) else {
-                        return other(format!("портал {p} уже связан с двумя комнатами"));
+                        return other(tr!("portal {p} is already linked to two rooms",
+                            "портал {p} уже связан с двумя комнатами"));
                     };
                     *free = Some(*r);
                 }
@@ -279,9 +281,9 @@ impl Session {
         let rooms: Vec<GlobalId> = refs.iter().copied().filter(|g| self.is_room(*g)).collect();
         let portals: Vec<GlobalId> = refs.iter().copied().filter(|g| self.is_portal(*g)).collect();
         if portals.is_empty() {
-            return other("выделите портал");
+            return other(pick("select a portal", "выделите портал"));
         }
-        self.placing("Отвязка портала", |s| {
+        self.placing(pick("Unlink Portal", "Отвязка портала"), |s| {
             for p in portals {
                 let ends = s.portal_ends(p).map(|e| e.filter(|g| !rooms.is_empty() && !rooms.contains(g)));
                 s.set_portal(p, ends)?;
@@ -295,7 +297,7 @@ impl Session {
         let portals: Vec<GlobalId> = refs.iter().copied().filter(|g| self.is_portal(*g)).collect();
         let rooms: Vec<GlobalId> = refs.iter().copied().filter(|g| self.is_room(*g)).collect();
         if portals.is_empty() || rooms.is_empty() || rooms.len() > 2 {
-            return other("выделите портал и одну или две комнаты");
+            return other(pick("select a portal and one or two rooms", "выделите портал и одну или две комнаты"));
         }
         Ok((portals, rooms))
     }
@@ -316,11 +318,13 @@ impl Session {
             [a] => (a.0, half),
             [a, b] => match portal_between((&a.0, a.1), (&b.0, b.1)) {
                 Some(x) => x,
-                None => return other("комнаты не соприкасаются или повёрнуты друг к другу не на четверть оборота — портал между ними не встанет"),
+                None => return other(pick("the rooms do not touch, or the angle between them is not a quarter turn: a portal cannot stand between them",
+                    "комнаты не соприкасаются или повёрнуты друг к другу не на четверть оборота — портал между ними не встанет")),
             },
-            _ => return other("выделите комнату, в которой нужен портал, или две комнаты, между которыми он встанет"),
+            _ => return other(pick("select the room that needs a portal, or two rooms to put it between",
+                "выделите комнату, в которой нужен портал, или две комнаты, между которыми он встанет")),
         };
-        self.placing("Новый портал", |s| {
+        self.placing(pick("New Portal", "Новый портал"), |s| {
             let g = s.new_primitive(PrimitiveKind::Portal, Shape::Plane, half, cell, t)?;
             s.set_portal(g, [rooms.first().copied(), rooms.get(1).copied()])?;
             Ok(g)
@@ -332,11 +336,11 @@ impl Session {
         self.build_world()?;
         let rooms: Vec<GlobalId> = refs.iter().copied().filter(|g| self.is_room(*g)).collect();
         if rooms.len() < 2 {
-            return other("выделите хотя бы две комнаты");
+            return other(pick("select at least two rooms", "выделите хотя бы две комнаты"));
         }
         let links: Vec<Vec<GlobalId>> = rooms.iter().map(|g| self.room_links(*g)).collect();
         let joined = rooms.iter().zip(&links).all(|(g, l)| rooms.iter().all(|x| x == g || l.contains(x)));
-        self.placing(if joined { "Разделение комнат" } else { "Объединение комнат" }, |s| {
+        self.placing(if joined { pick("Unlink Rooms", "Разделение комнат") } else { pick("Link Rooms", "Объединение комнат") }, |s| {
             for (g, old) in rooms.iter().zip(&links) {
                 let mut now: Vec<GlobalId> = old.iter().copied().filter(|x| !rooms.contains(x)).collect();
                 if !joined {
@@ -360,7 +364,8 @@ impl Session {
             let mut ids = links.iter().map(|x| s.local_of(*x)).collect::<Result<Vec<u32>>>()?;
             ids.sort_unstable();
             ids.dedup();
-            let Ok(count) = u8::try_from(ids.len()) else { return other("у комнаты не больше 255 связанных комнат") };
+            let Ok(count) = u8::try_from(ids.len()) else { return other(pick("a room has 255 linked rooms at most",
+                "у комнаты не больше 255 связанных комнат")) };
             let mut head = find(fields, b"XRMR").map(|f| f.data.to_vec()).unwrap_or_default();
             head.resize(head.len().max(4), 0);
             head[0] = count;
@@ -379,7 +384,8 @@ impl Session {
     }
 
     pub(crate) fn local_of(&self, g: GlobalId) -> Result<u32> {
-        self.set.to_local(self.active, g).map(|x| x.0).ok_or_else(|| Error::Other(format!("активный плагин не видит форму {g}")))
+        self.set.to_local(self.active, g).map(|x| x.0).ok_or_else(|| Error::Other(tr!("the active plugin does not see form {g}",
+            "активный плагин не видит форму {g}")))
     }
 
     /// Change the subrecords of references in the active plugin, overriding them there first. Inside [`Session::placing`].
@@ -392,7 +398,8 @@ impl Session {
         let mut new = Vec::new();
         for &g in refs {
             self.ensure_override(g)?;
-            let Some(mut rec) = self.set.record(p, g).cloned() else { return other(format!("ссылки {g} нет в активном плагине")) };
+            let Some(mut rec) = self.set.record(p, g).cloned() else { return other(tr!("reference {g} is not in the active plugin",
+                "ссылки {g} нет в активном плагине")) };
             let mut fields = rec.fields()?;
             f(self, g, &mut fields)?;
             rec.set_fields(fields);

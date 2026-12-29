@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 encoding_rs.workspace = true
+openck-lang.workspace = true
 openck-ops.workspace = true
 openck-data.workspace = true
 openck-calc = { path = "../../crates/openck-calc" }

@@ -18,6 +18,7 @@ pub mod scene;
 pub mod skin;
 
 pub use blocks::{Parsed, parse_block};
+use openck_lang::tr;
 pub use paths::PathRef;
 pub use play::Play;
 pub use scene::{Material, Mesh, Scene, scene};
@@ -32,26 +33,30 @@ pub const BS_VERSION_LE: u32 = 83;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("не NIF: нет строки «Gamebryo File Format»")]
+    #[error("{}", tr!("not a NIF: no 'Gamebryo File Format' line", "не NIF: нет строки «Gamebryo File Format»"))]
     NotNif,
     #[error(
-        "неподдерживаемая версия NIF {version:#010x} user {user} bsver {bs}: нужна Skyrim (20.2.0.7 / 12 / 100 или 83)"
+        "{}", tr!("unsupported NIF version {version:#010x} user {user} bsver {bs}: Skyrim is needed (20.2.0.7 / 12 / 100 or 83)",
+            "неподдерживаемая версия NIF {version:#010x} user {user} bsver {bs}: нужна Skyrim (20.2.0.7 / 12 / 100 или 83)")
     )]
     Unsupported { version: u32, user: u32, bs: u32 },
-    #[error("обрыв данных на смещении {0:#x}")]
+    #[error("{}", tr!("the data are cut off at offset {_0:#x}", "обрыв данных на смещении {_0:#x}"))]
     Eof(usize),
-    #[error("индекс типа блока {index} вне таблицы из {count} типов")]
+    #[error("{}", tr!("block type index {index} is outside the table of {count} types",
+        "индекс типа блока {index} вне таблицы из {count} типов"))]
     BadTypeIndex { index: u16, count: usize },
-    #[error("имя типа блока — не ASCII: «{0}»")]
+    #[error("{}", tr!("the name of a block type is not ASCII: '{_0}'", "имя типа блока — не ASCII: «{_0}»"))]
     BadTypeName(String),
-    #[error("{block}: обрыв данных блока на смещении {at}")]
+    #[error("{}", tr!("{block}: the data of the block are cut off at offset {at}",
+        "{block}: обрыв данных блока на смещении {at}"))]
     BlockEof { block: String, at: usize },
-    #[error("{block}: после разбора осталось {left} байт")]
+    #[error("{}", tr!("{block}: {left} bytes left after decoding", "{block}: после разбора осталось {left} байт"))]
     BlockTrailing { block: String, left: usize },
-    #[error("{block}: неизвестный вид ключей {kind}")]
+    #[error("{}", tr!("{block}: unknown kind of keys {kind}", "{block}: неизвестный вид ключей {kind}"))]
     KeyKind { block: String, kind: u32 },
     #[error(
-        "BSTriShape: раскладка вершин не сходится (desc {desc:#018x}: размер вершины {stride}, по атрибутам {layout}, data size {data_size})"
+        "{}", tr!("BSTriShape: the vertex layout does not add up (desc {desc:#018x}: vertex size {stride}, by attributes {layout}, data size {data_size})",
+            "BSTriShape: раскладка вершин не сходится (desc {desc:#018x}: размер вершины {stride}, по атрибутам {layout}, data size {data_size})")
     )]
     VertexLayout {
         desc: u64,
@@ -59,9 +64,11 @@ pub enum Error {
         layout: usize,
         data_size: usize,
     },
-    #[error("блоки NIF с BSVER {0} (Skyrim LE) пока не разбираются")]
+    #[error("{}", tr!("NIF blocks with BSVER {_0} (Skyrim LE) are not decoded yet",
+        "блоки NIF с BSVER {_0} (Skyrim LE) пока не разбираются"))]
     LeBlocks(u32),
-    #[error("размер файла не сходится: заголовок {header} + блоки {blocks} + footer ≠ {file}")]
+    #[error("{}", tr!("the file size does not add up: header {header} + blocks {blocks} + footer ≠ {file}",
+        "размер файла не сходится: заголовок {header} + блоки {blocks} + footer ≠ {file}"))]
     SizeMismatch {
         header: usize,
         blocks: usize,
@@ -101,7 +108,7 @@ pub struct Block {
 
 impl fmt::Debug for Block {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} ({} байт)", self.type_name, self.data.len())
+        write!(f, "{}", tr!("{} ({} bytes)", "{} ({} байт)", self.type_name, self.data.len()))
     }
 }
 

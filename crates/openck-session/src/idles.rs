@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use openck_edit::forms::{Names, Place, create, unique_edid};
 use openck_esp::Sig;
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::batch::set;
@@ -154,11 +155,13 @@ impl Session {
         let was = all.siblings(g);
         let at = was.iter().position(|x| *x == g);
         let to = at.and_then(|i| if up { i.checked_sub(1) } else { Some(i + 1).filter(|t| *t < was.len()) });
-        let (Some(at), Some(to)) = (at, to) else { return other("двигать некуда") };
+        let (Some(at), Some(to)) = (at, to) else { return other(pick("there is nowhere to move", "двигать некуда")) };
         let mut want = was.to_vec();
         want.swap(at, to);
         let parent = all.nodes[&g].parent;
-        self.placing(if camera { "Порядок путей камеры" } else { "Порядок анимаций" }, |s| s.idle_order(&all, parent, &want))
+        self.placing(if camera { pick("Order of Camera Paths",
+            "Порядок путей камеры") } else { pick("Order of Animations",
+            "Порядок анимаций") }, |s| s.idle_order(&all, parent, &want))
     }
 
     /// Hang the idles on their parent one after another; `all` is how they were.
@@ -182,14 +185,16 @@ impl Session {
         let (parent, mut list, i) = match at {
             IdlePlace::Before(x) | IdlePlace::After(x) => {
                 let parent = all.nodes.get(&x).and_then(|n| n.parent).filter(|p| all.nodes.contains_key(p));
-                let Some(parent) = parent else { return other("у действия одна корневая анимация") };
+                let Some(parent) = parent else { return other(pick("an action has one root animation",
+                    "у действия одна корневая анимация")) };
                 let list = without(all.siblings(x));
                 let i = list.iter().position(|y| *y == x).map_or(list.len(), |i| i + usize::from(matches!(at, IdlePlace::After(_))));
                 (parent, list, i)
             }
             IdlePlace::First(p) | IdlePlace::Last(p) => {
                 if all.nodes.get(&p).is_none_or(|n| n.parent.is_none()) {
-                    return other("под анимацией без действия ничего не бывает");
+                    return other(pick("there can be nothing under an animation without an action",
+                        "под анимацией без действия ничего не бывает"));
                 }
                 let list = without(all.under(p));
                 let i = if matches!(at, IdlePlace::First(_)) { 0 } else { list.len() };
@@ -198,7 +203,7 @@ impl Session {
             IdlePlace::Root(a) => {
                 let taken = all.children.get(&(Some(a), file.to_lowercase())).is_some_and(|l| l.iter().any(|x| *x != g));
                 if taken {
-                    return other("у действия уже есть корневая анимация");
+                    return other(pick("the action already has a root animation", "у действия уже есть корневая анимация"));
                 }
                 return Ok((Some(a), vec![g]));
             }
@@ -211,7 +216,7 @@ impl Session {
     /// A new idle of a behavior file.
     pub fn idle_add(&mut self, edid: &str, file: &str, at: IdlePlace) -> Result<GlobalId> {
         let all = self.idles();
-        self.placing(&format!("Новая анимация {edid}"), |s| {
+        self.placing(&tr!("New Animation {edid}", "Новая анимация {edid}"), |s| {
             let g = s.talk_form(b"IDLE", edid)?;
             s.idle_file(g, file)?;
             let mut f = s.open_form(g)?;
@@ -226,7 +231,7 @@ impl Session {
     /// Duplicate: a copy right before the idle, without what is under it. The top one of an action has no copy.
     pub fn idle_duplicate(&mut self, g: GlobalId) -> Result<GlobalId> {
         let all = self.idles();
-        self.placing("Дубль анимации", |s| {
+        self.placing(pick("Duplicate Animation", "Дубль анимации"), |s| {
             let names = Names::build(&s.set, s.active);
             let new = s.idle_twin(&names, g)?;
             let (parent, want) = s.idle_seat(&all, new, all.file(g), IdlePlace::Before(g))?;
@@ -238,7 +243,7 @@ impl Session {
     /// Paste: a copy of an idle with all under it, the last one under `to`.
     pub fn idle_paste(&mut self, from: GlobalId, to: GlobalId) -> Result<GlobalId> {
         let all = self.idles();
-        self.placing("Копия анимаций", |s| {
+        self.placing(pick("Copy Animations", "Копия анимаций"), |s| {
             let names = Names::build(&s.set, s.active);
             let mut pairs = vec![(from, s.idle_twin(&names, from)?)];
             let mut k = 0;
@@ -246,7 +251,8 @@ impl Session {
                 let mut kids = Vec::new();
                 for x in all.under(old) {
                     if pairs.iter().any(|p| p.0 == *x) {
-                        return other("родители анимаций замкнуты в кольцо");
+                        return other(pick("the parents of the animations form a ring",
+                            "родители анимаций замкнуты в кольцо"));
                     }
                     kids.push((*x, s.idle_twin(&names, *x)?));
                 }
@@ -282,10 +288,11 @@ impl Session {
     /// Put an idle with all under it at another place of the same behavior file.
     pub fn idle_move(&mut self, g: GlobalId, at: IdlePlace) -> Result<()> {
         let all = self.idles();
-        let Some(node) = all.nodes.get(&g) else { return other(format!("анимации {g} нет")) };
+        let Some(node) = all.nodes.get(&g) else { return other(tr!("no animation {g}", "анимации {g} нет")) };
         let file = all.file(g);
         if at == IdlePlace::Loose && !all.under(g).is_empty() {
-            return other("анимацию, под которой есть другие, нельзя оставить без действия");
+            return other(pick("an animation that has others under it cannot be left without an action",
+                "анимацию, под которой есть другие, нельзя оставить без действия"));
         }
         let near = match at {
             IdlePlace::Before(x) | IdlePlace::After(x) | IdlePlace::First(x) | IdlePlace::Last(x) => Some(x),
@@ -294,16 +301,17 @@ impl Session {
         let mut up = near;
         for _ in 0..=all.nodes.len() {
             if up == Some(g) {
-                return other("анимация не может лежать внутри себя");
+                return other(pick("an animation cannot lie inside itself", "анимация не может лежать внутри себя"));
             }
             up = up.and_then(|x| all.nodes.get(&x)?.parent);
         }
         if near.is_some_and(|x| !all.file(x).eq_ignore_ascii_case(file)) {
-            return other("анимацию нельзя перенести в другой файл поведения");
+            return other(pick("an animation cannot be moved to another behavior file",
+                "анимацию нельзя перенести в другой файл поведения"));
         }
         let (parent, want) = self.idle_seat(&all, g, file, at)?;
         let left: Vec<GlobalId> = all.siblings(g).iter().copied().filter(|x| *x != g).collect();
-        self.placing("Перенос анимации", |s| {
+        self.placing(pick("Move Animation", "Перенос анимации"), |s| {
             if parent != node.parent && node.parent.is_some() {
                 s.idle_order(&all, node.parent, &left)?;
             }
@@ -316,7 +324,8 @@ impl Session {
     }
 
     fn idle_file(&mut self, g: GlobalId, file: &str) -> Result<()> {
-        let Ok(mut name) = self.encoding.encode(file) else { return other(format!("имя файла не записать: {file}")) };
+        let Ok(mut name) = self.encoding.encode(file) else { return other(tr!("the file name cannot be written: {file}",
+            "имя файла не записать: {file}")) };
         name.push(0);
         let mut f = self.open_form(g)?;
         set(&mut f, b"DNAM", Some(&name))?;
@@ -343,7 +352,7 @@ impl Session {
         self.own_only(&branch)?;
         let parent = all.nodes.get(&g).and_then(|n| n.parent);
         let left: Vec<GlobalId> = all.siblings(g).iter().copied().filter(|x| *x != g).collect();
-        self.placing("Удаление анимации", |s| {
+        self.placing(pick("Delete Animation", "Удаление анимации"), |s| {
             if parent.is_some() {
                 s.idle_order(&all, parent, &left)?;
             }

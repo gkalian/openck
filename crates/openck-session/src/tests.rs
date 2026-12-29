@@ -121,10 +121,10 @@ fn edit_with_override_undo_and_save() {
     // Nothing changed: no step.
     let again = s.open_form(coin).unwrap();
     assert!(!s.apply(&again).unwrap());
-    assert_eq!(s.history.labels().0, ["Правка Coin"]);
+    assert_eq!(s.history.labels().0, ["Edit Coin"]);
 
     // Undo returns the form to A alone and the masters list to empty.
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Правка Coin"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Edit Coin"));
     assert_eq!(s.set.chain(coin), [0]);
     assert!(s.set.plugins[t].plugin.masters().is_empty());
     assert_eq!(s.rows(Sig(*b"MISC"))[0].state, RowState::Untouched);
@@ -691,7 +691,7 @@ fn placing() {
     assert!(s.move_refs(&[(marker, at(12810.0)), (chest, at(0.0))]).is_err());
     s.build_world().unwrap();
     assert_eq!(s.scene_ref(marker, &mut bases).unwrap().transform, at(12900.0));
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Перемещение ссылок"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Move References"));
     assert!(s.undo().unwrap().is_none());
     s.build_world().unwrap();
     assert_eq!(s.scene_ref(chest, &mut bases).unwrap().transform.pos, [13000.0, -5000.0, 0.0]);
@@ -871,14 +871,14 @@ fn batch_actions() {
     let r = s.batch(&[chest, marker], None, &rename("mARK", "Beac")).unwrap();
     assert_eq!((r.changed, s.editor_id(marker)), (vec![marker], "Beacer".into()));
     let r = s.batch(&[marker], None, &rename("Beacer", "Guards")).unwrap();
-    assert!(r.changed.is_empty() && r.skipped[0].1.contains("занят"), "{r:?}");
+    assert!(r.changed.is_empty() && r.skipped[0].1.contains("taken"), "{r:?}");
 
     // Aligned in one step; the scale stays.
     s.batch(&[chest, marker], Some(own), &BatchAction::Align { position: true, rotation: false }).unwrap();
     let t = s.world().unwrap().refs[&chest].transform;
     assert_eq!((t.pos, t.rot, t.scale), (at(12800.0).pos, [0.0; 3], 1.0));
     same_world(&mut s);
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Пакетное действие над ссылками"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Batch Action on References"));
 
     // Not a water, no target, no such reference: errors without a trace.
     let n = s.history.labels().0.len();
@@ -978,7 +978,7 @@ fn water_flow() {
     s.flow_draw(&mut k, FlowTool { direction: false, speed: -0.5, ..south }, brush, from, from);
     assert!(s.flow_commit(k));
     assert!((s.flow_map(cell).unwrap().speed(63 - 23, 32) - 0.5).abs() < 0.01);
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Течение воды"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("Water Flow"));
     assert_eq!(s.flow_map(cell).unwrap(), map);
     assert!(!s.is_modified());
     s.redo().unwrap();
@@ -1279,7 +1279,7 @@ fn navmesh_of_a_master() {
     s.nav_delete(&[(nav, 0)], &[]).unwrap();
     assert_eq!(link(&s), None);
     let e = s.nav_delete(&[(nav, 1)], &[]).unwrap_err().to_string();
-    assert!(e.contains("из мастера"), "{e}");
+    assert!(e.contains("from a master"), "{e}");
     s.build_world().unwrap();
     assert_eq!(s.scene_navmeshes(room)[0].triangles.iter().filter(|t| t.live).count(), 1);
     // An exterior navmesh: its cell and world are copied.
@@ -1509,7 +1509,7 @@ fn primitives() {
     assert_eq!((subs(&s, n), cut[2].data.to_vec()), (["NAME", "XPRM", "XTRI", "DATA"].map(String::from).to_vec(), vec![49, 0, 0, 0]));
     s.undo().unwrap();
     assert!(s.place_primitive(PrimitiveKind::Trigger(GlobalId(0x810)), Shape::Box, [64.0; 3], room, at(0.0)).is_err());
-    assert_eq!(s.undo().unwrap().as_deref(), Some("Новый примитив"));
+    assert_eq!(s.undo().unwrap().as_deref(), Some("New Primitive"));
     std::fs::remove_dir_all(root).unwrap();
 }
 

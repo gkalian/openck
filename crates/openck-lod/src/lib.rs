@@ -2,6 +2,8 @@
 //! generation ([`state`]), running external generators ([`tools`]). OpenCK does not build LOD itself (ADR-0009).
 //! The rules are in docs/formats/lod.md.
 
+use openck_lang::tr;
+
 pub mod check;
 pub mod files;
 pub mod state;
@@ -13,9 +15,9 @@ pub enum Error {
     Esp(#[from] openck_esp::Error),
     #[error(transparent)]
     Data(#[from] openck_data::Error),
-    #[error("{what}: данные не той длины")]
+    #[error("{}", tr!("{what}: the length of the data is wrong", "{what}: данные не той длины"))]
     Format { what: &'static str },
-    #[error("файл состояния LOD: строка {0} не читается")]
+    #[error("{}", tr!("LOD state file: line {_0} cannot be read", "файл состояния LOD: строка {_0} не читается"))]
     State(usize),
 }
 

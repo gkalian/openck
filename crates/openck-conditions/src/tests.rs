@@ -153,35 +153,35 @@ fn text_forms() {
 fn parse_errors() {
     let m = Map::new();
     let e = |s: &str| Condition::parse(s, &m).unwrap_err().to_string();
-    assert_eq!(e("GetStag(MQ101) == 1"), "позиция 0: нет функции «GetStag»");
-    assert_eq!(e("GetStage(MQ102) == 1"), "позиция 9: нет формы «MQ102»");
+    assert_eq!(e("GetStag(MQ101) == 1"), "position 0: no function 'GetStag'");
+    assert_eq!(e("GetStage(MQ102) == 1"), "position 9: no form 'MQ102'");
     assert_eq!(
         e("GetStage(MQ101) = 1"),
-        "позиция 16: ждём оператор (==, !=, >, >=, <, <=)"
+        "position 16: expected an operator (==, !=, >, >=, <, <=)"
     );
     assert_eq!(
         e("GetStage() == 1"),
-        "позиция 15: у GetStage нет параметра 1"
+        "position 15: GetStage has no parameter 1"
     );
     assert_eq!(
         e("GetDead(1) == 1"),
-        "позиция 8: у GetDead нет параметра 1: пишите _"
+        "position 8: GetDead has no parameter 1: write _"
     );
     assert_eq!(
         e("Moon.GetDead() == 1").split(" (").next().unwrap(),
-        "позиция 0: нет Run On «Moon»"
+        "position 0: no Run On 'Moon'"
     );
     assert_eq!(
         e("GetDead() == 1 AND [p4]"),
-        "позиция 20: нет метки «p4» (swap, aliases, packdata, p3=N)"
+        "position 20: no label 'p4' (swap, aliases, packdata, p3=N)"
     );
     assert_eq!(
         e("GetDead() == 1 OR x"),
-        "позиция 18: лишнее в конце условия"
+        "position 18: something extra at the end of the condition"
     );
     assert_eq!(
         e("GetActorValue(Mana) == 1"),
-        "позиция 14: нет значения «Mana»"
+        "position 14: no value 'Mana'"
     );
 }
 

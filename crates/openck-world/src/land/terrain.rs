@@ -17,6 +17,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use openck_esp::{FormId, ObjectIds, Plugin, Record, RecordFlags, RecordHeader, RefGroup, Sig};
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 use crate::edit::{
     CellCopies, StringLookup, apply_cell, container_cell, copy_as_override, plan_cell,
@@ -893,7 +894,7 @@ fn paint(l: &mut Land, q: u8, pos: u16, tex: u32, k: f32) -> Result<bool> {
 /// Put the edits into the plugin in one history step (or inside an already open step).
 pub fn apply_edits(history: &mut History, plugin: &mut Plugin, edits: Vec<LandEdit>) -> Result<()> {
     let own_step = !history.is_open();
-    history.begin("Правка ландшафта");
+    history.begin(pick("Edit Landscape", "Правка ландшафта"));
     let r = (|| -> Result<()> {
         for e in edits {
             if e.replace {

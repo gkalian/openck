@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use openck_esp::{Field, FormId, Plugin, Record, RecordFlags, RecordHeader, Sig};
 use openck_history::History;
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 
 use crate::navmesh::navi::{Island, NavmeshInfo, Rules, info_flags, info_of, merge};
@@ -228,7 +229,7 @@ pub fn apply(history: &mut History, plugin: &mut Plugin, navi: Record) -> Result
     let id: FormId = navi.form_id();
     let exists = navi_of(plugin).is_some();
     let own = !history.is_open();
-    history.begin("Пересборка NAVI");
+    history.begin(pick("Rebuild NAVI", "Пересборка NAVI"));
     let r = if exists {
         history.replace(plugin, id, navi)
     } else {

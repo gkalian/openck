@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use openck_data::{DataFs, PluginStrings, table_for};
 use openck_esp::{Field, Plugin, RecordFlags, Sig};
 use openck_data::stringtable::{Kind, StringTable};
+use openck_lang::tr;
 
 use crate::merge::{Error, Result};
 
@@ -288,18 +289,21 @@ pub(crate) fn prepare(
         plugins.insert(m.index, p);
     }
     if fallback > 0 {
-        warnings.push(format!(
-            "строки: {fallback} текстов взяты с другого языка — у участника нет нужного ⚠"
+        warnings.push(tr!(
+            "strings: {fallback} texts are taken from another language, the source plugin does not have the needed one ⚠",
+                "строки: {fallback} текстов взяты с другого языка — у участника нет нужного ⚠"
         ));
     }
     if missing > 0 {
-        warnings.push(format!(
-            "строки: {missing} ID не нашлись в таблицах участников — пустые"
+        warnings.push(tr!(
+            "strings: {missing} IDs are not in the tables of the source plugins and are empty",
+                "строки: {missing} ID не нашлись в таблицах участников — пустые"
         ));
     }
     if odd > 0 {
-        warnings.push(format!(
-            "строки: {odd} lstring-полей не по 4 байта в локализованном плагине — оставлены"
+        warnings.push(tr!(
+            "strings: {odd} lstring fields of a localized plugin are not 4 bytes and are left as they were",
+                "строки: {odd} lstring-полей не по 4 байта в локализованном плагине — оставлены"
         ));
     }
     Ok(Prepared {

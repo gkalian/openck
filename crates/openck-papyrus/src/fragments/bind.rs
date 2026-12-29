@@ -1,6 +1,7 @@
 //! Binding fragments in a record's VMAD as the CK does: each fragment has `unknown` = 1 and the script = the fragment
 //! file, fragment data version 2 (as in all 19,284 fragments of the set).
 
+use openck_lang::tr;
 use crate::vmad::{
     EventFragments, Fragment as VFragment, Fragments, PerkFragment, PerkFragments, PhaseFragment,
     QuestFragment, QuestFragments, SceneFragments, Script, Vmad,
@@ -73,9 +74,11 @@ impl Slot {
 
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum BindError {
-    #[error("у записи уже есть фрагменты в скрипте {have}, а привязываем к {want}")]
+    #[error("{}", tr!("the record already has fragments in script {have}, but {want} is being attached",
+        "у записи уже есть фрагменты в скрипте {have}, а привязываем к {want}"))]
     OtherFile { have: String, want: String },
-    #[error("фрагменты записи другого типа: {have:?}, слот для {want:?}")]
+    #[error("{}", tr!("the fragments of the record are of another type: {have:?}, the slot is for {want:?}",
+        "фрагменты записи другого типа: {have:?}, слот для {want:?}"))]
     WrongKind { have: Kind, want: Kind },
 }
 

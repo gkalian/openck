@@ -7,6 +7,7 @@ use openck_data::PluginStrings;
 use openck_esp::{FormId, Plugin, RecordFlags, Sig};
 use openck_edit::forms::replace::{Filter, Op, What};
 use openck_history::History;
+use openck_lang::{pick, tr};
 use openck_plugins::GlobalId;
 
 use crate::{Args, Ctx, text, write_file};
@@ -38,12 +39,13 @@ pub fn run(cmd: &str, a: &Args) -> Res {
         "tr-export" => tr_export(a),
         "tr-import" => tr_import(a),
         "dialogue" => dialogue(a),
-        _ => Err(format!("неизвестная команда «{cmd}»; список — openck --help")),
+        _ => Err(tr!("unknown command '{cmd}'; for the list run openck --help",
+            "неизвестная команда «{cmd}»; список — openck --help")),
     }
 }
 
 fn load(a: &Args) -> Result<Ctx, String> {
-    Ctx::load(a, &[a.arg(0, "плагин")?])
+    Ctx::load(a, &[a.arg(0, pick("the plugin", "плагин"))?])
 }
 
 /// A list with a length limit.
@@ -51,7 +53,7 @@ fn list<T>(a: &Args, items: &[T], show: impl Fn(&T) -> String) -> Result<(), Str
     let n = a.limit()?;
     items.iter().take(n).for_each(|x| println!("  {}", show(x)));
     if items.len() > n {
-        println!("  … ещё {} (--limit 0 — все)", items.len() - n);
+        println!("{}", tr!("  … {} more (--limit 0 shows all)", "  … ещё {} (--limit 0 — все)", items.len() - n));
     }
     Ok(())
 }
@@ -59,7 +61,7 @@ fn list<T>(a: &Args, items: &[T], show: impl Fn(&T) -> String) -> Result<(), Str
 /// Save a plugin: the header is recomputed from the set's masters. If there are no edits, the file is not written.
 fn save(a: &Args, c: &Ctx, mut p: Plugin) -> Res {
     if p.to_bytes() == c.plugin().to_bytes() {
-        println!("менять нечего, файл не записан");
+        println!("{}", tr!("there is nothing to change, no file is written", "менять нечего, файл не записан"));
         return Ok(true);
     }
     // Master indices of the result may have shifted: look them up by name.
@@ -80,9 +82,11 @@ fn save(a: &Args, c: &Ctx, mut p: Plugin) -> Res {
     });
     // Before writing, read it back: a broken file must not reach the disk.
     let bytes = p.to_bytes();
-    let again = Plugin::parse(bytes.clone().into()).map_err(|e| format!("результат не читается: {e}"))?;
+    let again = Plugin::parse(bytes.clone().into()).map_err(|e| tr!("the result cannot be read: {e}",
+        "результат не читается: {e}"))?;
     if again.to_bytes() != bytes {
-        return Err("результат читается не так, как записан".into());
+        return Err(pick("the result reads back differently from what was written",
+            "результат читается не так, как записан").into());
     }
     write_file(a, &a.out()?, &bytes)?;
     Ok(true)
@@ -114,8 +118,9 @@ fn info(a: &Args) -> Res {
     let p = c.plugin();
     let h = p.hedr();
     println!("{}: form version {}, HEDR {:.2}", c.name(), p.header.header.form_version, h.as_ref().map_or(0.0, |h| h.version()));
-    println!("master {}, light {}, локализован {}", p.is_master(), p.is_light(), p.flags().has(RecordFlags::LOCALIZED));
-    println!("мастера: {}", p.masters().join(", "));
+    println!("{}", tr!("master {}, light {}, localized {}",
+        "master {}, light {}, локализован {}", p.is_master(), p.is_light(), p.flags().has(RecordFlags::LOCALIZED)));
+    println!("{}", tr!("masters: {}", "мастера: {}", p.masters().join(", ")));
     let own = p.masters().len();
     let mut by: BTreeMap<String, [usize; 2]> = BTreeMap::new();
     let mut versions: BTreeMap<u16, usize> = BTreeMap::new();
@@ -123,11 +128,11 @@ fn info(a: &Args) -> Res {
         by.entry(r.sig().to_string()).or_default()[usize::from(usize::from(r.form_id().master_index()) < own)] += 1;
         *versions.entry(r.header.form_version).or_default() += 1;
     }
-    println!("записей {} (своих / override):", p.records().len());
+    println!("{}", tr!("{} records (own / override):", "записей {} (своих / override):", p.records().len()));
     for (s, [n, o]) in by {
         println!("  {s} {n} / {o}");
     }
-    println!("form version записей: {versions:?}");
+    println!("{}", tr!("form version of the records: {versions:?}", "form version записей: {versions:?}"));
     Ok(true)
 }
 
@@ -151,7 +156,7 @@ fn check(a: &Args) -> Res {
         .filter(|i| a.has("--verbose") || i.severity() != openck_ops::check::Severity::Info)
         .collect();
     list(a, &shown, |i| i.to_string())?;
-    println!("записей {}, можно сохранять: {}", r.records, r.can_save());
+    println!("{}", tr!("{} records, can be saved: {}", "записей {}, можно сохранять: {}", r.records, r.can_save()));
     Ok(r.issues.iter().all(|i| i.severity() == openck_ops::check::Severity::Info))
 }
 
@@ -163,42 +168,46 @@ fn quests(a: &Args) -> Res {
         let l = c.set.to_local(c.p, i.form).unwrap_or(FormId(i.form.0));
         format!("{} {l} {} — {:?}", i.sig, edid(c.plugin(), l), i.problem)
     })?;
-    println!("замечаний {}", v.len());
+    println!("{}", tr!("issues: {}", "замечаний {}", v.len()));
     Ok(v.is_empty())
 }
 
 fn esl(a: &Args) -> Res {
     let c = load(a)?;
     let e = openck_ops::esl::check(&c.set, c.p);
-    println!("своих форм {}, вне диапазона light {}", e.own, e.out_of_range.len());
+    println!("{}", tr!("own forms: {}, outside the light range: {}",
+        "своих форм {}, вне диапазона light {}", e.own, e.out_of_range.len()));
     if !e.new_cells.is_empty() {
-        println!("новых ячеек {}: у light-плагинов с ними бывают ошибки игры", e.new_cells.len());
+        println!("{}", tr!("new cells: {}; the game sometimes has errors with them in light plugins",
+            "новых ячеек {}: у light-плагинов с ними бывают ошибки игры", e.new_cells.len()));
     }
     if !e.dependents.is_empty() {
-        println!("от плагина зависят: {}", e.dependents.join(", "));
+        println!("{}", tr!("plugins that depend on this one: {}", "от плагина зависят: {}", e.dependents.join(", ")));
     }
-    println!("под перенумерацию: NPC с FaceGen {}, реплик с озвучкой {}", e.renumbered_npcs.len(), e.renumbered_infos.len());
+    println!("{}", tr!("to be renumbered: {} NPCs with FaceGen, {} voiced responses",
+        "под перенумерацию: NPC с FaceGen {}, реплик с озвучкой {}", e.renumbered_npcs.len(), e.renumbered_infos.len()));
     if !a.has("-o") {
         return Ok(e.out_of_range.is_empty());
     }
     let r = openck_ops::esl::convert(c.plugin()).map_err(text)?;
-    println!("перенумеровано {}", r.renumbered.len());
+    println!("{}", tr!("renumbered: {}", "перенумеровано {}", r.renumbered.len()));
     save(a, &c, r.plugin)
 }
 
 fn seq(a: &Args) -> Res {
     let c = load(a)?;
     let want = openck_dialogue::seq::quests(c.plugin()).map_err(text)?;
-    println!("квестов Start Game Enabled: {}", want.len());
+    println!("{}", tr!("Start Game Enabled quests: {}", "квестов Start Game Enabled: {}", want.len()));
     list(a, &want, |x| format!("{x} {}", edid(c.plugin(), *x)))?;
     let have = match c.fs.read(&openck_dialogue::seq::path(c.name())).map_err(text)? {
         None => {
-            println!("SEQ нет");
+            println!("{}", tr!("there is no SEQ", "SEQ нет"));
             want.is_empty()
         }
         Some(b) => {
             let d = openck_dialogue::seq::diff(&want, &openck_dialogue::seq::decode(&b).map_err(text)?);
-            println!("SEQ: не хватает {}, лишних {}, порядок другой: {}", d.missing.len(), d.extra.len(), d.reordered);
+            println!("{}", tr!("SEQ: {} missing, {} extra, different order: {}",
+                "SEQ: не хватает {}, лишних {}, порядок другой: {}", d.missing.len(), d.extra.len(), d.reordered));
             d.missing.is_empty() && d.extra.is_empty()
         }
     };
@@ -237,12 +246,14 @@ fn voice(a: &Args) -> Res {
     let sp = openck_dialogue::voice::Speakers::build(&c.set);
     let r = openck_dialogue::voice::Report::build(&c.set, &c.fs, &sp, Some(&[c.p]));
     let (m, silent) = split_silent(&c, &r.missing, &r.lines)?;
-    println!("реплик {}, файлов не хватает {}, лишних {}, без губ {}", r.lines.len(), m.len(), r.extra.len(), r.no_lip.len());
+    println!("{}", tr!("{} responses, {} files missing, {} extra, {} without lip sync",
+        "реплик {}, файлов не хватает {}, лишних {}, без губ {}", r.lines.len(), m.len(), r.extra.len(), r.no_lip.len()));
     if silent > 0 {
-        println!("с пустым текстом и без файла (не нужен): {silent}");
+        println!("{}", tr!("with empty text and no file (not needed): {silent}",
+            "с пустым текстом и без файла (не нужен): {silent}"));
     }
-    list(a, &m, |p| format!("нет {p}"))?;
-    list(a, &r.extra, |p| format!("лишний {p}"))?;
+    list(a, &m, |p| tr!("missing {p}", "нет {p}"))?;
+    list(a, &r.extra, |p| tr!("extra {p}", "лишний {p}"))?;
     Ok(m.is_empty() && r.extra.is_empty())
 }
 
@@ -261,21 +272,23 @@ fn assets(a: &Args) -> Res {
         openck_ops::assets::User::File(f) => own.binary_search(f).is_ok(),
     };
     let m = u.missing(&c.fs, mine);
-    println!("файлов мода в архивах {}, названо и нет {}", own.len(), m.len());
-    list(a, &m, |m| format!("нет {} ← {:?}", m.path, m.users[0]))?;
+    println!("{}", tr!("{} files of the mod in archives, {} named but missing",
+        "файлов мода в архивах {}, названо и нет {}", own.len(), m.len()));
+    list(a, &m, |m| tr!("missing {} ← {:?}", "нет {} ← {:?}", m.path, m.users[0]))?;
     for (p, why) in &u.broken {
-        println!("  повреждён {p}: {why}");
+        println!("{}", tr!("  damaged {p}: {why}", "  повреждён {p}: {why}"));
     }
     let mut ok = m.is_empty() && u.broken.is_empty();
     if a.has("--unused") {
         let v = u.unused_deep(&c.fs, &own);
-        println!("никто не называет: {} (скрипт мог собрать имя сам — проверьте)", v.len());
+        println!("{}", tr!("not named by anything: {} (a script may build the name itself, so check)",
+            "никто не называет: {} (скрипт мог собрать имя сам — проверьте)", v.len()));
         list(a, &v, String::clone)?;
         ok &= v.is_empty();
     }
     if a.has("--dups") {
         let v = openck_ops::assets::duplicates(&c.fs, &own).map_err(text)?;
-        println!("групп одинаковых файлов: {}", v.len());
+        println!("{}", tr!("groups of identical files: {}", "групп одинаковых файлов: {}", v.len()));
         list(a, &v, |g| g.join(" = "))?;
     }
     Ok(ok)
@@ -283,7 +296,7 @@ fn assets(a: &Args) -> Res {
 
 fn uses(a: &Args) -> Res {
     let c = load(a)?;
-    let g = c.form(a.arg(1, "форма")?)?;
+    let g = c.form(a.arg(1, pick("the form", "форма"))?)?;
     let idx = openck_ops::refs::RefIndex::build(&c.set, openck_ops::refs::Scope::Winners);
     let u = idx.uses(g);
     list(a, u, |r| {
@@ -292,13 +305,13 @@ fn uses(a: &Args) -> Res {
         let sig = l.plugin.find_record(local).map_or(String::new(), |r| r.sig().to_string());
         format!("{} {sig} {local} {}", l.entry.name, edid(&l.plugin, local))
     })?;
-    println!("ссылаются: {}", u.len());
+    println!("{}", tr!("used by: {}", "ссылаются: {}", u.len()));
     Ok(true)
 }
 
 fn find(a: &Args) -> Res {
     let c = load(a)?;
-    let mut q = openck_edit::find::Query::new(a.arg(1, "текст")?);
+    let mut q = openck_edit::find::Query::new(a.arg(1, pick("the text", "текст"))?);
     q.match_case = a.has("--case");
     q.whole_word = a.has("--word");
     let i = openck_edit::find::TextIndex::build(&c.set, Some(&c.fs), &c.language).map_err(text)?;
@@ -307,7 +320,7 @@ fn find(a: &Args) -> Res {
         let t: String = e.text.chars().take(100).collect();
         format!("{} {} {} {:?} {}: {}", c.set.plugins[e.plugin].entry.name, e.sig, e.form, e.kind, e.name, t.replace(['\r', '\n'], " "))
     })?;
-    println!("найдено {}", hits.len());
+    println!("{}", tr!("found: {}", "найдено {}", hits.len()));
     Ok(true)
 }
 
@@ -320,7 +333,7 @@ fn diff(a: &Args) -> Res {
         };
         Plugin::open(&path).map_err(|e| format!("{}: {e}", path.display()))
     };
-    let (x, y) = (open(0, "плагин A")?, open(1, "плагин B")?);
+    let (x, y) = (open(0, pick("plugin A", "плагин A"))?, open(1, pick("plugin B", "плагин B"))?);
     let map = |p: &Plugin| -> BTreeMap<FormId, openck_esp::Record> {
         p.records().into_iter().map(|r| (r.form_id(), r.clone())).collect()
     };
@@ -344,9 +357,13 @@ fn diff(a: &Args) -> Res {
         }
     }
     for (s, [gone, changed, new]) in &st {
-        println!("  {s}: изменено {changed}, только в A {gone}, только в B {new}");
+        println!("{}", tr!("  {s}: {changed} changed, {gone} only in A, {new} only in B",
+            "  {s}: изменено {changed}, только в A {gone}, только в B {new}"));
     }
-    println!("{} (по полям — esp-diff)", if st.is_empty() { "записи одинаковы" } else { "есть отличия" });
+    println!("{}", tr!("{} (by fields: esp-diff)",
+        "{} (по полям — esp-diff)", if st.is_empty() { pick("the records are the same",
+        "записи одинаковы") } else { pick("there are differences",
+        "есть отличия") }));
     Ok(st.is_empty())
 }
 
@@ -358,7 +375,8 @@ fn clean(a: &Args) -> Res {
     };
     let cmp = openck_ops::clean::Compare { lstrings: Some(&look) };
     let r = openck_ops::clean::analyze_with(&c.set, c.p, &cmp);
-    println!("ITM {}, UDR {}, удалённых навмешей {}", r.itm.len(), r.udr.len(), r.deleted_navmesh.len());
+    println!("{}", tr!("ITM: {}, UDR: {}, deleted navmeshes: {}",
+        "ITM {}, UDR {}, удалённых навмешей {}", r.itm.len(), r.udr.len(), r.deleted_navmesh.len()));
     let show = |h: &openck_ops::clean::Hit| format!("{} {} {}", h.sig, h.local, edid(c.plugin(), h.local));
     list(a, &r.itm, |h| format!("ITM {}", show(h)))?;
     list(a, &r.udr, |h| format!("UDR {}", show(h)))?;
@@ -379,7 +397,8 @@ fn upgrade(a: &Args) -> Res {
         Ok(None) => {}
         Err(e) => refused.push(e.to_string()),
     });
-    println!("переведено {n}, отказов {} (записи остались как были)", refused.len());
+    println!("{}", tr!("converted: {n}, refused: {} (those records are left as they were)",
+        "переведено {n}, отказов {} (записи остались как были)", refused.len()));
     list(a, &refused, String::clone)?;
     match a.has("-o") {
         true => save(a, &c, p),
@@ -391,7 +410,7 @@ fn masters(a: &Args) -> Res {
     let c = load(a)?;
     let mut p = c.plugin().clone();
     let gone = openck_edit::forms::remove_unused_masters(&mut p, &mut History::new()).map_err(text)?;
-    println!("не используются: {}", if gone.is_empty() { "нет".into() } else { gone.join(", ") });
+    println!("{}", tr!("not used: {}", "не используются: {}", if gone.is_empty() { pick("none", "нет").into() } else { gone.join(", ") }));
     match a.has("-o") {
         true => save(a, &c, p),
         false => Ok(gone.is_empty()),
@@ -404,12 +423,12 @@ fn psc(a: &Args) -> Res {
     let mut folders: Vec<PathBuf> = Vec::new();
     let mut names = Vec::new();
     for k in 0.. {
-        let Ok(s) = a.arg(k, "скрипт") else { break };
+        let Ok(s) = a.arg(k, pick("the script", "скрипт")) else { break };
         let p = Path::new(s);
         let files: Vec<PathBuf> = match p.is_dir() {
             true => std::fs::read_dir(p).map_err(|e| format!("{s}: {e}"))?.flatten().map(|e| e.path()).collect(),
             false if p.is_file() => vec![p.to_path_buf()],
-            false if p.components().count() > 1 => return Err(format!("{s}: нет такого файла")),
+            false if p.components().count() > 1 => return Err(tr!("{s}: no such file", "{s}: нет такого файла")),
             false => {
                 names.push(s.to_string());
                 continue;
@@ -424,7 +443,7 @@ fn psc(a: &Args) -> Res {
         }
     }
     if names.is_empty() {
-        return Err("какие скрипты: имя, файл .psc или папка".into());
+        return Err(pick("which scripts: a name, a .psc file or a folder", "какие скрипты: имя, файл .psc или папка").into());
     }
     folders.extend([data.join("Scripts").join("Source"), data.join("Source").join("Scripts")]);
     let lib = openck_papyrus::psc::Library::new(&folders);
@@ -435,10 +454,11 @@ fn psc(a: &Args) -> Res {
         for e in openck_papyrus::psc::check(&lib, n).errors {
             let (line, col) = src.as_ref().map_or((0, 0), |s| openck_papyrus::psc::line_col(&s.text, e.span.from));
             errors += usize::from(!e.warning);
-            out.push(format!("{n}.psc({line},{col}): {}{e}", if e.warning { "внимание: " } else { "" }));
+            out.push(format!("{n}.psc({line},{col}): {}{e}", if e.warning { pick("warning:", "внимание: ") } else { "" }));
         }
     }
-    println!("скриптов {}, ошибок {errors}, предупреждений {}", names.len(), out.len() - errors);
+    println!("{}", tr!("{} scripts, {errors} errors, {} warnings",
+        "скриптов {}, ошибок {errors}, предупреждений {}", names.len(), out.len() - errors));
     list(a, &out, String::clone)?;
     if a.has("-o") {
         let dir = a.out()?;
@@ -453,12 +473,13 @@ fn psc(a: &Args) -> Res {
             let Ok(p) = openck_papyrus::psc::compile(&lib, n, &stamp) else { continue };
             let bytes = p.encode();
             if openck_papyrus::pex::Pex::decode(&bytes).map(|p| p.encode()).as_ref() != Ok(&bytes) {
-                return Err(format!("{n}: собранный PEX не читается обратно"));
+                return Err(tr!("{n}: the built PEX cannot be read back",
+                    "{n}: собранный PEX не читается обратно"));
             }
             write_file(a, &dir.join(&src.script.name.text).with_extension("pex"), &bytes)?;
             built += 1;
         }
-        println!("собрано {built} из {}", names.len());
+        println!("{}", tr!("built {built} of {}", "собрано {built} из {}", names.len()));
     }
     Ok(errors == 0)
 }
@@ -469,14 +490,14 @@ fn navgen(a: &Args) -> Res {
     let world = openck_world::World::build(&c.set).map_err(text)?;
     let mut cells = Vec::new();
     for k in 1.. {
-        let Ok(s) = a.arg(k, "ячейка") else { break };
+        let Ok(s) = a.arg(k, pick("the cell", "ячейка")) else { break };
         cells.push(c.form(s)?);
     }
     if cells.is_empty() {
         let own = |g: &&openck_world::CellInfo| c.set.record(c.p, g.id).is_some() && !g.deleted && world.navmeshes_in(g.id).is_empty();
         cells = world.cells.values().filter(own).filter(|g| !matches!(g.kind, openck_world::CellKind::Persistent { .. })).map(|g| g.id).collect();
         cells.sort();
-        println!("ячеек плагина без навмеша: {}", cells.len());
+        println!("{}", tr!("cells of the plugin without a navmesh: {}", "ячеек плагина без навмеша: {}", cells.len()));
         list(a, &cells, |g| format!("{} {}", c.set.to_local(c.p, *g).unwrap_or(FormId(g.0)), world.cells[g].edid))?;
         return Ok(true);
     }
@@ -499,7 +520,8 @@ fn navgen(a: &Args) -> Res {
         let m = m.map_err(text)?;
         let name = world.cells.get(g).map_or("", |x| &x.edid);
         let b = openck_navgen::place(&mut ed, &world, &c.set, *g, &m, openck_navgen::Extras { soup: Some(&soup), ledges: a.has("--ledges"), ..Default::default() }).map_err(|e| format!("{name} {g}: {e}"))?;
-        println!("{name} {g}: треугольников {}, дверей {}, дверей без пола рядом {}, порталов {}, под водой {}, с укрытием {}, уступов {}", b.triangles, b.doors, b.lost_doors, b.portals, b.water, b.cover, b.ledges);
+        println!("{}", tr!("{name} {g}: {} triangles, {} doors, {} doors without a floor nearby, {} portals, {} under water, {} with cover, {} ledges",
+            "{name} {g}: треугольников {}, дверей {}, дверей без пола рядом {}, порталов {}, под водой {}, с укрытием {}, уступов {}", b.triangles, b.doors, b.lost_doors, b.portals, b.water, b.cover, b.ledges));
     }
     if !a.has("-o") {
         return Ok(true);
@@ -513,16 +535,17 @@ fn navgen(a: &Args) -> Res {
     let navi = openck_world::navmesh::rebuild::rebuild_navi(&c.set, k, Default::default()).map_err(text);
     c.set.plugins[k].plugin = source;
     openck_world::navmesh::rebuild::apply(&mut h, &mut p, navi?).map_err(text)?;
-    println!("предпочтительные пути не расставляются; в игре такой навмеш не проверялся");
+    println!("{}", tr!("preferred paths are not set; such a navmesh has not been tested in the game",
+        "предпочтительные пути не расставляются; в игре такой навмеш не проверялся"));
     save(a, &c, p)
 }
 
 /// Place a region's objects by its RDOT.
 fn region(a: &Args) -> Res {
     let c = load(a)?;
-    let id = c.form(a.arg(1, "регион")?)?;
+    let id = c.form(a.arg(1, pick("the region", "регион"))?)?;
     let seed = match a.value("--seed") {
-        Some(s) => s.parse().map_err(|_| format!("--seed: «{s}» — не число"))?,
+        Some(s) => s.parse().map_err(|_| tr!("--seed: '{s}' is not a number", "--seed: «{s}» — не число"))?,
         None => 1,
     };
     let mut avoid = openck_world::region::objects::Avoid::default();
@@ -531,7 +554,8 @@ fn region(a: &Args) -> Res {
             ("roads", r) => avoid.roads = Some(if r.is_empty() { 256.0 } else { r.parse().map_err(|_| format!("--avoid: «{s}»"))? }),
             ("water", "") => avoid.water = true,
             ("refs", "") => avoid.refs = true,
-            _ => return Err(format!("--avoid: «{s}» — нужно roads, roads=N, water, refs")),
+            _ => return Err(tr!("--avoid: '{s}': roads, roads=N, water or refs is needed",
+                "--avoid: «{s}» — нужно roads, roads=N, water, refs")),
         }
     }
     let world = openck_world::World::build(&c.set).map_err(text)?;
@@ -540,13 +564,14 @@ fn region(a: &Args) -> Res {
     let region = openck_world::region::edit::region(&c.set, c.p, id, Some(&look)).map_err(text)?;
     let rows = region.data.iter().find_map(|d| d.objects()).unwrap_or_default();
     if rows.is_empty() {
-        return Err("в регионе нет объектов (RDOT)".into());
+        return Err(pick("the region has no objects (RDOT)", "в регионе нет объектов (RDOT)").into());
     }
     let made = openck_world::region::objects::scatter(&c.set, &world, c.p, &region, &rows, seed, avoid).map_err(text)?;
     for (i, o) in rows.iter().enumerate() {
         println!("{}: {}", FormId(o.object), made.iter().filter(|m| m.row == i).count());
     }
-    println!("поставлено {}; так ли расставляет CK, не проверялось: образцов нет", made.len());
+    println!("{}", tr!("placed: {}; whether the CK places them this way is not checked: there are no samples",
+        "поставлено {}; так ли расставляет CK, не проверялось: образцов нет", made.len()));
     if !a.has("-o") {
         return Ok(true);
     }
@@ -575,21 +600,25 @@ fn replace(a: &Args) -> Res {
             false => What::Base { from, to },
         }
     } else if let Some([field, op]) = a.values("--field") {
-        let n = |s: &str| s.parse::<f64>().map_err(|_| format!("--field: «{op}» — нужно =N, +N, -N или *N"));
+        let n = |s: &str| s.parse::<f64>().map_err(|_| tr!("--field: '{op}': =N, +N, -N or *N is needed",
+            "--field: «{op}» — нужно =N, +N, -N или *N"));
         let op = match op.split_at_checked(1) {
             Some(("=", x)) => Op::Set(n(x)?),
             Some(("+", x)) => Op::Add(n(x)?),
             Some(("-", x)) => Op::Add(-n(x)?),
             Some(("*", x)) => Op::Mul(n(x)?),
-            _ => return Err(format!("--field: «{op}» — нужно =N, +N, -N или *N")),
+            _ => return Err(tr!("--field: '{op}': =N, +N, -N or *N is needed",
+                "--field: «{op}» — нужно =N, +N, -N или *N")),
         };
         What::Number { field: field.clone(), op }
     } else {
-        return Err("что заменить: --text, --form, --base или --field".into());
+        return Err(pick("what to replace: --text, --form, --base or --field",
+            "что заменить: --text, --form, --base или --field").into());
     };
     let mut types = Vec::new();
     for s in a.value("--type").unwrap_or("").split(',').filter(|s| !s.is_empty()) {
-        types.push(Sig(s.as_bytes().try_into().map_err(|_| format!("--type: «{s}» — не 4 символа"))?));
+        types.push(Sig(s.as_bytes().try_into().map_err(|_| tr!("--type: '{s}' is not 4 characters",
+            "--type: «{s}» — не 4 символа"))?));
     }
     let f = Filter {
         types,
@@ -599,8 +628,8 @@ fn replace(a: &Args) -> Res {
     let mut p = c.plugin().clone();
     let r = openck_edit::forms::replace::replace(&mut p, &mut History::new(), &what, &f, to_type).map_err(text)?;
     list(a, &r.hits, |h| format!("{} {} {} [{}] {}: {} → {}", h.sig, h.form, h.edid, h.sub, h.field, h.old, h.new))?;
-    list(a, &r.skipped, |s| format!("пропущено {} {}: {}", s.sig, s.form, s.why))?;
-    println!("замен {}, пропущено {}", r.hits.len(), r.skipped.len());
+    list(a, &r.skipped, |s| tr!("skipped {} {}: {}", "пропущено {} {}: {}", s.sig, s.form, s.why))?;
+    println!("{}", tr!("{} replacements, {} skipped", "замен {}, пропущено {}", r.hits.len(), r.skipped.len()));
     match a.has("-o") && !r.hits.is_empty() {
         true => save(a, &c, p),
         false => Ok(r.skipped.is_empty()),
@@ -610,20 +639,22 @@ fn replace(a: &Args) -> Res {
 fn merge(a: &Args) -> Res {
     let names: Vec<&str> = a.rest.iter().map(String::as_str).collect();
     if names.len() < 2 {
-        return Err("для слияния нужно хотя бы два плагина".into());
+        return Err(pick("at least two plugins are needed to merge", "для слияния нужно хотя бы два плагина").into());
     }
     let c = Ctx::load(a, &names)?;
     let members: Vec<usize> = names
         .iter()
         .map(|n| {
             let n = Path::new(n).file_name().unwrap().to_string_lossy();
-            c.set.position(&n).ok_or(format!("{n}: не загрузился"))
+            c.set.position(&n).ok_or(tr!("{n}: not loaded", "{n}: не загрузился"))
         })
         .collect::<Result<_, _>>()?;
     let out = a.out()?;
-    let name = out.file_name().ok_or("-o: нужно имя файла")?.to_string_lossy().into_owned();
+    let name = out.file_name().ok_or(pick("-o: a file name is needed",
+        "-o: нужно имя файла"))?.to_string_lossy().into_owned();
     if c.set.position(&name).is_some() {
-        return Err(format!("{name}: плагин с таким именем участвует в слиянии или есть в наборе"));
+        return Err(tr!("{name}: a plugin with this name takes part in the merge or is loaded",
+            "{name}: плагин с таким именем участвует в слиянии или есть в наборе"));
     }
     let o = openck_ops::merge::Options {
         esm: name.to_lowercase().ends_with(".esm"),
@@ -631,13 +662,14 @@ fn merge(a: &Args) -> Res {
         description: None,
     };
     let m = openck_ops::merge::merge_localized(&c.set, &c.fs, &members, &o, &openck_ops::merge::Mode::Auto).map_err(text)?;
-    println!("перенумеровано {}, конфликтов {}", m.renumbered.len(), m.conflicts.len());
+    println!("{}", tr!("{} renumbered, {} conflicts", "перенумеровано {}, конфликтов {}", m.renumbered.len(), m.conflicts.len()));
     for (k, n) in openck_ops::merge::conflict_summary(&m) {
         println!("  {k}: {n}");
     }
-    m.warnings.iter().for_each(|w| println!("  внимание: {w}"));
+    m.warnings.iter().for_each(|w| println!("{}", tr!("  warning: {w}", "  внимание: {w}")));
     if !m.dependents.is_empty() {
-        println!("  от участников зависят: {}", m.dependents.join(", "));
+        println!("{}", tr!("  plugins that depend on the merged ones: {}",
+            "  от участников зависят: {}", m.dependents.join(", ")));
     }
     let plan = openck_ops::merge::assets::plan(&c.set, &c.fs, &m);
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -651,55 +683,62 @@ fn merge(a: &Args) -> Res {
             .filter(|p| p.exists())
             .collect();
         if !busy.is_empty() && !a.has("--force") {
-            list(a, &busy, |p| format!("уже есть {}", p.display()))?;
-            return Err("ресурсы легли бы поверх существующих файлов; чтобы перезаписать — --force".into());
+            list(a, &busy, |p| tr!("already exists: {}", "уже есть {}", p.display()))?;
+            return Err(pick("the assets would land on existing files; to overwrite them use --force",
+                "ресурсы легли бы поверх существующих файлов; чтобы перезаписать — --force").into());
         }
         let data = c.fs.layers.iter().filter_map(|l| std::fs::canonicalize(l).ok());
         std::fs::create_dir_all(dir).map_err(text)?;
         let me = std::fs::canonicalize(dir).map_err(text)?;
         if data.into_iter().any(|d| me.starts_with(&d)) {
-            return Err(format!("{}: в Data и папки модов слияние с ресурсами не пишется; нужна отдельная папка или --no-assets", dir.display()));
+            return Err(tr!("{}: a merge with assets is not written to Data or a mod folder; use a separate folder or --no-assets",
+                "{}: в Data и папки модов слияние с ресурсами не пишется; нужна отдельная папка или --no-assets", dir.display()));
         }
     }
     let bytes = m.plugin.to_bytes();
     write_file(a, &out, &bytes)?;
     if let Some(s) = &m.strings {
         for p in s.write(out.parent().unwrap_or(Path::new(".")), &m.name).map_err(text)? {
-            println!("записан {}", p.display());
+            println!("{}", tr!("written: {}", "записан {}", p.display()));
         }
     }
     if a.has("--no-assets") {
-        println!("ресурсы не перенесены (--no-assets): файлов {}", plan.moves.len());
+        println!("{}", tr!("assets are not copied (--no-assets): {} files",
+            "ресурсы не перенесены (--no-assets): файлов {}", plan.moves.len()));
         return Ok(true);
     }
     let (n, size) = openck_ops::merge::assets::write(&c.fs, &plan, dir).map_err(text)?;
     let mut by: BTreeMap<String, usize> = BTreeMap::new();
     plan.moves.values().for_each(|m| *by.entry(format!("{:?}", m.kind)).or_default() += 1);
-    println!("ресурсов {n}, байт {size}: {by:?}, переименовано {}", plan.moves.values().filter(|m| m.renamed).count());
+    println!("{}", tr!("{n} assets, {size} bytes: {by:?}, {} renamed",
+        "ресурсов {n}, байт {size}: {by:?}, переименовано {}", plan.moves.values().filter(|m| m.renamed).count()));
     if n != plan.moves.len() {
-        return Err(format!("перенесено {n} файлов из {}", plan.moves.len()));
+        return Err(tr!("{n} files of {} are copied", "перенесено {n} файлов из {}", plan.moves.len()));
     }
     if !seq.is_empty() {
         write_file(a, &dir.join(openck_dialogue::seq::path(&m.name).replace('\\', "/")), &openck_dialogue::seq::encode(&seq))?;
     }
     if !plan.orphans.is_empty() {
-        println!("файлы без формы, имя прежнее: {}", plan.orphans.len());
+        println!("{}", tr!("files without a form, the name is kept: {}", "файлы без формы, имя прежнее: {}", plan.orphans.len()));
         list(a, &plan.orphans, String::clone)?;
     }
     if !plan.notes.is_empty() {
-        println!("проверить руками: {}", plan.notes.len());
+        println!("{}", tr!("to check by hand: {}", "проверить руками: {}", plan.notes.len()));
         list(a, &plan.notes, |n| format!("{}: {}", n.path, n.text))?;
     }
-    println!("упаковать в архив: openck pack \"{}\" {} -o папка", dir.display(), m.name);
+    println!("{}", tr!("to pack into an archive: openck pack \"{}\" {} -o folder",
+        "упаковать в архив: openck pack \"{}\" {} -o папка", dir.display(), m.name));
     Ok(true)
 }
 
 fn pack(a: &Args) -> Res {
-    let plan = openck_ops::assets::pack::plan(Path::new(a.arg(0, "папка мода")?), a.arg(1, "плагин")?).map_err(text)?;
+    let plan = openck_ops::assets::pack::plan(Path::new(a.arg(0, pick("the folder of the mod",
+        "папка мода"))?), a.arg(1, pick("the plugin",
+        "плагин"))?).map_err(text)?;
     for (n, f) in &plan.archives {
-        println!("{n}: файлов {}", f.len());
+        println!("{}", tr!("{n}: {} files", "{n}: файлов {}", f.len()));
     }
-    println!("не войдут: {}", plan.skipped.len());
+    println!("{}", tr!("left out: {}", "не войдут: {}", plan.skipped.len()));
     list(a, &plan.skipped, |(p, w)| format!("{w:?} {}", p.display()))?;
     if !a.has("-o") {
         return Ok(true);
@@ -707,14 +746,16 @@ fn pack(a: &Args) -> Res {
     let out = a.out()?;
     std::fs::create_dir_all(&out).map_err(text)?;
     for w in openck_ops::assets::pack::write(&plan, &out, a.has("--force")).map_err(text)? {
-        println!("записан {}, файлов {}, байт {}", w.path.display(), w.files, w.bytes);
+        println!("{}", tr!("written: {}, {} files, {} bytes",
+            "записан {}, файлов {}, байт {}", w.path.display(), w.files, w.bytes));
     }
     Ok(true)
 }
 
 fn codepage(a: &Args) -> Result<openck_translate::Codepage, String> {
     let s = a.value("--encoding").unwrap_or("windows-1252");
-    encoding_rs::Encoding::for_label(s.as_bytes()).ok_or(format!("--encoding: неизвестная кодировка «{s}»"))
+    encoding_rs::Encoding::for_label(s.as_bytes()).ok_or(tr!("--encoding: unknown encoding '{s}'",
+        "--encoding: неизвестная кодировка «{s}»"))
 }
 
 fn is_xml(p: &Path) -> bool {
@@ -736,21 +777,22 @@ fn tr_export(a: &Args) -> Res {
         })
         .map_err(text)?,
     };
-    println!("строк {}", units.len());
+    println!("{}", tr!("{} strings", "строк {}", units.len()));
     write_file(a, &out, data.as_bytes())?;
     Ok(true)
 }
 
 fn tr_import(a: &Args) -> Res {
     let c = load(a)?;
-    let file = Path::new(a.arg(1, "файл перевода")?);
+    let file = Path::new(a.arg(1, pick("the translation file", "файл перевода"))?);
     let s = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let cp = codepage(a)?;
     let t = tables(&c, c.p)?;
     let mut units = openck_translate::extract(c.plugin(), Some(&t), cp).map_err(text)?;
     if is_xml(file) {
         let lost = openck_translate::xml::read(&s, &mut units).map_err(text)?;
-        println!("строк файла, которых нет в плагине: {}", lost.len());
+        println!("{}", tr!("strings of the file that are not in the plugin: {}",
+            "строк файла, которых нет в плагине: {}", lost.len()));
         list(a, &lost, |u| format!("{} {}: {}", u.edid, u.rec, u.source))?;
     } else {
         units = openck_translate::json::read(&s).map_err(text)?.strings;
@@ -767,12 +809,13 @@ fn tr_import(a: &Args) -> Res {
             }
         }
     }
-    println!("переведено {}, замечаний {bad}", done.len());
+    println!("{}", tr!("{} translated, {bad} issues", "переведено {}, замечаний {bad}", done.len()));
     if c.plugin().flags().has(RecordFlags::LOCALIZED) {
         // A localized one has string tables: -o points to a folder.
         let lang = a.value("--language").unwrap_or("english");
         let (tables, r) = openck_translate::tables(c.plugin(), &t, &done, cp).map_err(text)?;
-        println!("строк заменено {}, устарело {}, не найдено {}", r.changed, r.stale.len(), r.missing.len());
+        println!("{}", tr!("{} strings replaced, {} out of date, {} not found",
+            "строк заменено {}, устарело {}, не найдено {}", r.changed, r.stale.len(), r.missing.len()));
         for (k, t) in &tables {
             let p = a.out()?.join(openck_translate::table_path(c.name(), lang, *k).replace('\\', "/"));
             write_file(a, &p, &t.to_bytes())?;
@@ -781,8 +824,10 @@ fn tr_import(a: &Args) -> Res {
     }
     let mut p = c.plugin().clone();
     let r = openck_translate::apply(&mut p, &mut History::new(), &done, cp, encoding_rs::UTF_8).map_err(text)?;
-    println!("строк заменено {}, устарело {}, не найдено {}", r.changed, r.stale.len(), r.missing.len());
-    list(a, &r.stale, |p| format!("исходный текст другой: {}", openck_translate::xml::describe(p)))?;
+    println!("{}", tr!("{} strings replaced, {} out of date, {} not found",
+        "строк заменено {}, устарело {}, не найдено {}", r.changed, r.stale.len(), r.missing.len()));
+    list(a, &r.stale, |p| tr!("the source text is different: {}",
+        "исходный текст другой: {}", openck_translate::xml::describe(p)))?;
     save(a, &c, p)?;
     Ok(r.stale.is_empty() && r.missing.is_empty() && bad == 0)
 }
@@ -793,7 +838,7 @@ fn dialogue(a: &Args) -> Res {
     let look = |q: usize, r: Sig, f: Sig, id: u32| t[q].as_ref()?.lookup(r.0, f.0, id).map(<[u8]>::to_vec);
     // As in the CK: the whole set, not only the plugin; --all is not needed.
     let d = openck_dialogue::quest::export::dialogue(&c.set, &look, |_| true).map_err(text)?;
-    println!("строк {}", d.iter().filter(|x| **x == b'\n').count());
+    println!("{}", tr!("{} lines", "строк {}", d.iter().filter(|x| **x == b'\n').count()));
     write_file(a, &a.out()?, &d)?;
     Ok(true)
 }

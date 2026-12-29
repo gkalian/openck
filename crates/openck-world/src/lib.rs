@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use openck_esp::{FormId, GroupType, Record, Sig};
+use openck_lang::tr;
 use openck_plugins::{GlobalId, PluginSet};
 
 pub mod bounds;
@@ -41,23 +42,26 @@ pub enum Error {
     Model(#[from] openck_model::Error),
     #[error(transparent)]
     History(#[from] openck_history::Error),
-    #[error("формы {0} нет в наборе")]
+    #[error("{}", tr!("form {_0} is not in the loaded plugins", "формы {_0} нет в наборе"))]
     NoForm(GlobalId),
-    #[error("{0} не ссылка")]
+    #[error("{}", tr!("{_0} is not a reference", "{_0} не ссылка"))]
     NotRef(GlobalId),
-    #[error("в мире {world} нет ячейки ({x}, {y})")]
+    #[error("{}", tr!("world {world} has no cell ({x}, {y})", "в мире {world} нет ячейки ({x}, {y})"))]
     NoCell { world: GlobalId, x: i32, y: i32 },
-    #[error("плагин {plugin} не может сослаться на {form}: её файла нет среди его мастеров")]
+    #[error("{}", tr!("plugin {plugin} cannot link to {form}: its file is not among the masters",
+        "плагин {plugin} не может сослаться на {form}: её файла нет среди его мастеров"))]
     Unreachable { plugin: String, form: GlobalId },
-    #[error("тип {0} не разбирается схемой")]
+    #[error("{}", tr!("type {_0} is not decoded by the schema", "тип {_0} не разбирается схемой"))]
     NoSchema(Sig),
-    #[error("{0} {1}: часть подзаписей не разобрана схемой, FormID в них не перевести")]
+    #[error("{}", tr!("{_0} {_1}: some subrecords are not decoded by the schema, the FormIDs in them cannot be converted",
+        "{_0} {_1}: часть подзаписей не разобрана схемой, FormID в них не перевести"))]
     RawFields(Sig, GlobalId),
-    #[error("{0}: копия lstring в локализованный плагин не поддержана")]
+    #[error("{}", tr!("{_0}: copying an lstring into a localized plugin is not supported",
+        "{_0}: копия lstring в локализованный плагин не поддержана"))]
     LocalizedTarget(GlobalId),
-    #[error("нет строки {1} для {0}")]
+    #[error("{}", tr!("no string {_1} for {_0}", "нет строки {_1} для {_0}"))]
     NoString(Sig, u32),
-    #[error("у мира {0} нет постоянной ячейки")]
+    #[error("{}", tr!("world {_0} has no persistent cell", "у мира {_0} нет постоянной ячейки"))]
     NoPersistentCell(GlobalId),
 }
 

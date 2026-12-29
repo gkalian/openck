@@ -1,7 +1,9 @@
 //! Reading and writing little-endian fields.
 
+use openck_lang::tr;
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
-#[error("{what}: данные кончились на байте {at}")]
+#[error("{}", tr!("{what}: the data ended at byte {at}", "{what}: данные кончились на байте {at}"))]
 pub struct Eof {
     pub what: &'static str,
     pub at: usize,

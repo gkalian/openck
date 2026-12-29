@@ -3,6 +3,7 @@
 
 use openck_calc::modt::Modt;
 use openck_esp::{Field, Sig};
+use openck_lang::{pick, tr};
 use openck_mesh::nif::Nif;
 use openck_mesh::nif::scene::scene_from_root;
 use openck_plugins::GlobalId;
@@ -64,7 +65,8 @@ impl Session {
         self.looks += 1;
         self.placing(label, |s| {
             s.ensure_override(g)?;
-            let Some(mut rec) = s.set.record(s.active, g).cloned() else { return other(format!("формы {g} нет в активном плагине")) };
+            let Some(mut rec) = s.set.record(s.active, g).cloned() else { return other(tr!("form {g} is not in the active plugin",
+                "формы {g} нет в активном плагине")) };
             let mut f = rec.fields()?;
             let was = f.iter().position(|x| x.sig == sig);
             f.retain(|x| x.sig != sig);
@@ -107,7 +109,7 @@ impl Session {
         let Some(c) = self.new_tint(npc) else { return Ok(false) };
         let data = c.iter().flat_map(|v| v.to_le_bytes()).collect();
         let after = |f: &[Field]| f.iter().position(|x| [*b"NAM9", *b"NAMA", *b"TINI"].contains(&x.sig.0)).unwrap_or(f.len());
-        self.put_field("Цвет тела", npc, QNAM, data, after)?;
+        self.put_field(pick("Body Color", "Цвет тела"), npc, QNAM, data, after)?;
         Ok(true)
     }
 
@@ -125,14 +127,15 @@ impl Session {
 
     /// «Update Model Bounds» for one form: its OBND out of its model. `false`: there is nothing to compute.
     pub fn update_bounds(&mut self, g: GlobalId) -> Result<bool> {
-        let Some((_, rec)) = self.set.winner(g) else { return other("такой формы нет") };
+        let Some((_, rec)) = self.set.winner(g) else { return other(pick("there is no such form", "такой формы нет")) };
         let (sig, f) = (rec.sig().0, rec.fields()?);
         // On the ground a piece of armour has the male world model.
         let own = find(&f, if sig == *b"ARMO" { b"MOD2" } else { b"MODL" }).map(|m| String::from_utf8_lossy(&m.data).trim_end_matches('\0').to_lowercase()).filter(|m| !m.is_empty());
         let light = find(&f, b"DATA").and_then(|d| d.data.get(12..16)).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()));
         let Some(path) = own.map(|m| format!("meshes\\{}", m.trim_start_matches("meshes\\"))).or_else(|| marker_model(&sig, light).map(String::from)) else { return Ok(false) };
         let read = |path: &str| self.fs.read(path).ok().flatten().and_then(|b| Nif::parse(&b).ok());
-        let Some(nif) = read(&path).or_else(|| read(ERROR_MODEL)) else { return other(format!("модель {path} не читается")) };
+        let Some(nif) = read(&path).or_else(|| read(ERROR_MODEL)) else { return other(tr!("model {path} cannot be read",
+            "модель {path} не читается")) };
         let new = match &sig {
             b"WEAP" => obnd_weapon(&nif),
             b"AMMO" => obnd_ammo(&nif),
@@ -145,12 +148,14 @@ impl Session {
             }
             _ => obnd_of(&nif),
         };
-        let Some(new) = new else { return other("границы модели не помещаются в OBND") };
+        let Some(new) = new else { return other(pick("the bounds of the model do not fit in OBND",
+            "границы модели не помещаются в OBND")) };
         let data = obnd_bytes(&new).to_vec();
         if find(&f, b"OBND").is_some_and(|b| b.data[..] == data[..]) {
             return Ok(false);
         }
-        self.put_field("Границы модели", g, OBND, data, |f| f.iter().position(|x| x.sig.0 == *b"EDID").map_or(0, |k| k + 1))?;
+        self.put_field(pick("Model Bounds",
+            "Границы модели"), g, OBND, data, |f| f.iter().position(|x| x.sig.0 == *b"EDID").map_or(0, |k| k + 1))?;
         Ok(true)
     }
 
@@ -164,7 +169,8 @@ impl Session {
     /// «Update Model Texture Lists» for one form: the hashes of the textures after each of its models. `false`: they are
     /// right already.
     pub fn update_textures(&mut self, g: GlobalId) -> Result<bool> {
-        let Some(rec) = self.set.record(self.active, g) else { return other("формы нет в активном плагине") };
+        let Some(rec) = self.set.record(self.active, g) else { return other(pick("the form is not in the active plugin",
+            "формы нет в активном плагине")) };
         let old = rec.fields()?;
         let mut new: Vec<Field> = Vec::with_capacity(old.len());
         let mut fields = old.iter().peekable();
@@ -174,7 +180,8 @@ impl Session {
             let Some(sig) = list_of(&f.sig.0).filter(|_| is_nif(&f.data)) else { continue };
             let have = fields.next_if(|n| n.sig == sig);
             let path = model_path(&f.data);
-            let Some(nif) = self.fs.read(&path).ok().flatten().and_then(|b| Nif::parse(&b).ok()) else { return other(format!("модель {path} не читается")) };
+            let Some(nif) = self.fs.read(&path).ok().flatten().and_then(|b| Nif::parse(&b).ok()) else { return other(tr!("model {path} cannot be read",
+                "модель {path} не читается")) };
             let made = Modt::of_nif(&nif);
             // The order of the hashes means nothing: a list with the same ones stays as it is.
             if let Some(h) = have.filter(|h| Modt::decode(&h.data).is_some_and(|m| m.same_set(&made))) {
@@ -190,7 +197,7 @@ impl Session {
         let mut rec = rec.clone();
         rec.set_fields(new);
         self.looks += 1;
-        self.placing("Списки текстур модели", |s| {
+        self.placing(pick("Model Texture Lists", "Списки текстур модели"), |s| {
             s.edit_refs(|_, history, plugin| {
                 history.replace(plugin, rec.header.form_id, rec)?;
                 Ok(Vec::new())
@@ -213,7 +220,8 @@ impl Session {
     /// neighbour too.
     pub fn update_normals(&mut self, cell: GlobalId) -> Result<usize> {
         self.build_world()?;
-        let Some(CellKind::Exterior { world: space, x, y }) = self.world.as_ref().unwrap().cells.get(&cell).map(|c| c.kind) else { return other("нужна ячейка открытого мира") };
+        let Some(CellKind::Exterior { world: space, x, y }) = self.world.as_ref().unwrap().cells.get(&cell).map(|c| c.kind) else { return other(pick("a cell of an open world is needed",
+            "нужна ячейка открытого мира")) };
         let mut sources = Default::default();
         let mut n = 0;
         let state = self.terrain(self.world.as_ref().unwrap(), space, State::default(), |t| {
@@ -223,7 +231,7 @@ impl Session {
             Ok(())
         })?;
         if n > 0 {
-            self.placing("Нормали ландшафта", |s| s.store_land(space, state, sources))?;
+            self.placing(pick("Landscape Normals", "Нормали ландшафта"), |s| s.store_land(space, state, sources))?;
         }
         Ok(n)
     }

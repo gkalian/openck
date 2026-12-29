@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use openck_data::PluginStrings;
 use openck_esp::{FormId, GroupHeader, HeaderChanges, Hedr, Record, RecordFlags, Sig};
+use openck_lang::{pick, tr};
 use openck_model::{FormLookup, Item, Value, decode_opts, sub_def};
 use openck_plugins::{GlobalId, PluginSet};
 
@@ -130,58 +131,70 @@ impl std::fmt::Display for Issue {
             write!(f, "{sig} {:08X}: ", id.0)?;
         }
         match &self.problem {
-            DuplicateFormId => write!(f, "FormID повторяется в файле"),
-            BadMasterIndex => write!(f, "индекс мастера в FormID больше числа мастеров"),
+            DuplicateFormId => write!(f, "{}", tr!("the FormID is repeated in the file", "FormID повторяется в файле")),
+            BadMasterIndex => write!(f, "{}", tr!("the master index in the FormID is larger than the number of masters",
+                "индекс мастера в FormID больше числа мастеров")),
             MisplacedRecord { group } => {
-                write!(f, "запись лежит в группе {}", sig_str(group))
+                write!(f, "{}", tr!("the record lies in group {}", "запись лежит в группе {}", sig_str(group)))
             }
             LightOutOfRange { hedr_171 } => write!(
                 f,
-                "номер вне диапазона light-плагина ({})",
+                "{}", tr!("the number is outside the range of a light plugin ({})", "номер вне диапазона light-плагина ({})",
                 if *hedr_171 {
-                    "001–FFF при HEDR 1.71"
+                    pick("001–FFF with HEDR 1.71", "001–FFF при HEDR 1.71")
                 } else {
-                    "800–FFF при HEDR 1.70"
+                    pick("800–FFF with HEDR 1.70", "800–FFF при HEDR 1.70")
                 }
-            ),
+            )),
             LightTooMany { own, max } => {
-                write!(f, "своих форм {own}, а в light-плагине помещается {max}")
+                write!(f, "{}", tr!("{own} own forms, but a light plugin holds {max}",
+                    "своих форм {own}, а в light-плагине помещается {max}"))
             }
-            DeletedNavmesh => write!(f, "удалённый навмеш: игра упадёт при загрузке ячейки"),
+            DeletedNavmesh => write!(f, "{}", tr!("a deleted navmesh: the game will crash when the cell loads",
+                "удалённый навмеш: игра упадёт при загрузке ячейки")),
             BrokenRef { sig, target } => {
-                write!(f, "{}: ссылка на {target}, такой формы нет", sig_str(sig))
+                write!(f, "{}", tr!("{}: link to {target}, there is no such form",
+                    "{}: ссылка на {target}, такой формы нет", sig_str(sig)))
             }
             BadMasterRef { sig, target } => write!(
                 f,
-                "{}: ссылка на {target:08X} — мастера с таким индексом нет",
+                "{}", tr!("{}: link to {target:08X}, there is no master with this index",
+                    "{}: ссылка на {target:08X} — мастера с таким индексом нет",
                 sig_str(sig)
-            ),
+            )),
             RefToDeleted { sig, target } => {
-                write!(f, "{}: ссылка на удалённую форму {target}", sig_str(sig))
+                write!(f, "{}", tr!("{}: link to the deleted form {target}",
+                    "{}: ссылка на удалённую форму {target}", sig_str(sig)))
             }
-            Orphan => write!(f, "override без оригинала в мастерах"),
+            Orphan => write!(f, "{}", tr!("an override without the original in the masters",
+                "override без оригинала в мастерах")),
             DeletedReference => write!(
                 f,
-                "удалённая ссылка (UDR): лучше Clean Plugin — отключить вместо удаления"
-            ),
-            LightNewCell => write!(f, "новая ячейка в light-плагине"),
+                "{}", tr!("a deleted reference (UDR): better use Clean Plugin to disable it instead of deleting",
+                    "удалённая ссылка (UDR): лучше Clean Plugin — отключить вместо удаления"
+            )),
+            LightNewCell => write!(f, "{}", tr!("a new cell in a light plugin", "новая ячейка в light-плагине")),
             DuplicateEditorId {
                 edid,
                 other_plugin,
                 other,
-            } => write!(f, "editor ID «{edid}» уже у {other} ({other_plugin})"),
+            } => write!(f, "{}", tr!("editor ID '{edid}' already belongs to {other} ({other_plugin})",
+                "editor ID «{edid}» уже у {other} ({other_plugin})")),
             MissingString { sig, id } => {
-                write!(f, "{}: нет строки {id:08X} в таблицах", sig_str(sig))
+                write!(f, "{}", tr!("{}: string {id:08X} is not in the tables",
+                    "{}: нет строки {id:08X} в таблицах", sig_str(sig)))
             }
-            Undecodable { message } => write!(f, "не разбирается схемой: {message}"),
+            Undecodable { message } => write!(f, "{}", tr!("not decoded by the schema: {message}",
+                "не разбирается схемой: {message}")),
             NextObjectId { next, max_used } => write!(
                 f,
-                "Next Object ID {next:06X} не больше занятого {max_used:06X}"
-            ),
+                "{}", tr!("Next Object ID {next:06X} is not larger than the used {max_used:06X}",
+                    "Next Object ID {next:06X} не больше занятого {max_used:06X}"
+            )),
             HeaderStale(ch) => {
                 let mut what = Vec::new();
                 if ch.num_records {
-                    what.push("число записей");
+                    what.push(pick("number of records", "число записей"));
                 }
                 if ch.interior_cells {
                     what.push("INCC");
@@ -189,11 +202,12 @@ impl std::fmt::Display for Issue {
                 if ch.onam {
                     what.push("ONAM");
                 }
-                write!(f, "заголовок устарел: {}", what.join(", "))
+                write!(f, "{}", tr!("the header is out of date: {}", "заголовок устарел: {}", what.join(", ")))
             }
-            NoEffects => write!(f, "у магического предмета нет эффектов"),
+            NoEffects => write!(f, "{}", tr!("the magic item has no effects", "у магического предмета нет эффектов")),
             AimedWithoutProjectile => {
-                write!(f, "доставка прицельная, но ни у одного эффекта нет снаряда")
+                write!(f, "{}", tr!("the delivery is aimed, but no effect has a projectile",
+                    "доставка прицельная, но ни у одного эффекта нет снаряда"))
             }
         }
     }

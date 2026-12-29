@@ -14,6 +14,7 @@ mod tests;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use openck_esp::{FormId, Plugin, RecordFlags, Sig};
+use openck_lang::{pick, tr};
 use openck_plugins::{GlobalId, PluginSet};
 
 pub use build::{merge, merge_localized};
@@ -29,17 +30,19 @@ pub enum Error {
     Data(#[from] openck_data::Error),
     #[error(transparent)]
     Bsa(#[from] openck_data::bsa::Error),
-    #[error("ввод-вывод: {0}")]
+    #[error("{}", tr!("input/output: {_0}", "ввод-вывод: {_0}"))]
     Io(#[from] std::io::Error),
-    #[error("нечего сливать: нужно хотя бы два плагина")]
+    #[error("{}", tr!("nothing to merge: at least two plugins are needed", "нечего сливать: нужно хотя бы два плагина"))]
     TooFew,
-    #[error("{0}: локализованный плагин (строки в .strings) — сливать через merge_localized")]
+    #[error("{}", tr!("{_0}: a localized plugin (strings in .strings) is merged with merge_localized",
+        "{_0}: локализованный плагин (строки в .strings) — сливать через merge_localized"))]
     Localized(String),
-    #[error("{0}: локализованный, но таблиц строк в Data нет")]
+    #[error("{}", tr!("{_0}: localized, but there are no string tables in Data",
+        "{_0}: локализованный, но таблиц строк в Data нет"))]
     NoStrings(String),
-    #[error("{0} нет в наборе")]
+    #[error("{}", tr!("{_0} is not in the loaded plugins", "{_0} нет в наборе"))]
     NotInSet(String),
-    #[error("слишком много своих форм: object ID кончились")]
+    #[error("{}", tr!("too many own forms: no object IDs are left", "слишком много своих форм: object ID кончились"))]
     OutOfIds,
 }
 
@@ -188,10 +191,12 @@ pub fn conflict_summary(m: &Merged) -> BTreeMap<&'static str, usize> {
     let mut out = BTreeMap::new();
     for c in &m.conflicts {
         let k = match (c.master_form, c.identical) {
-            _ if c.combined => "NAVI: навмеши участников объединены",
-            (true, false) => "форма мастера, правки разные",
-            (true, true) => "форма мастера, правки одинаковые",
-            (false, _) => "форма участника, правит поздний участник",
+            _ if c.combined => pick("NAVI: the navmeshes of the source plugins are joined",
+                "NAVI: навмеши участников объединены"),
+            (true, false) => pick("a form of a master, the edits differ", "форма мастера, правки разные"),
+            (true, true) => pick("a form of a master, the edits are the same", "форма мастера, правки одинаковые"),
+            (false, _) => pick("a form of a source plugin, edited by a later one",
+                "форма участника, правит поздний участник"),
         };
         *out.entry(k).or_default() += 1;
     }

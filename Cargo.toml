@@ -34,6 +34,7 @@ openck-mesh = { path = "crates/openck-mesh" }
 openck-papyrus = { path = "crates/openck-papyrus" }
 openck-world = { path = "crates/openck-world" }
 openck-dialogue = { path = "crates/openck-dialogue" }
+openck-lang = { path = "crates/openck-lang" }
 openck-lod = { path = "crates/openck-lod" }
 openck-ops = { path = "crates/openck-ops" }
 openck-edit = { path = "crates/openck-edit" }

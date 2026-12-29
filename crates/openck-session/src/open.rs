@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use openck_data::DataFs;
 use openck_esp::{Field, FormId, Hedr, Plugin, Record, RecordFlags, RecordHeader, Sig};
 use openck_history::History;
+use openck_lang::tr;
 use openck_plugins::{IMPLICIT_MASTERS, LoadOrder, PluginSet, parse_ccc, parse_plugins_txt};
 
 use crate::{Encoding, Result, Session, other};
@@ -141,10 +142,11 @@ impl Session {
         };
         if new {
             if !is_plugin(&active_name) || Path::new(&active_name).components().count() != 1 {
-                return other(format!("«{active_name}»: нужно имя файла .esp, .esm или .esl"));
+                return other(tr!("'{active_name}': the name of an .esp, .esm or .esl file is needed",
+                    "«{active_name}»: нужно имя файла .esp, .esm или .esl"));
             }
             if data.join(&active_name).exists() {
-                return other(format!("{active_name} уже есть в Data"));
+                return other(tr!("{active_name} is already in Data", "{active_name} уже есть в Data"));
             }
         }
         let mut checked: Vec<String> = opts.plugins.clone();
@@ -162,7 +164,8 @@ impl Session {
             }
             match files.iter().find(|a| a.name.eq_ignore_ascii_case(&n)) {
                 Some(a) => queue.extend(a.masters.iter().cloned()),
-                None => return other(format!("{n}: нет в Data или заголовок не читается")),
+                None => return other(tr!("{n}: not in Data or its header cannot be read",
+                    "{n}: нет в Data или заголовок не читается")),
             }
             on.push(n);
         }
@@ -195,7 +198,8 @@ impl Session {
             }
             set = PluginSet::from_plugins(list)?;
         }
-        let active = set.position(&active_name).ok_or_else(|| crate::Error::Other(format!("{active_name} не загружен")))?;
+        let active = set.position(&active_name).ok_or_else(|| crate::Error::Other(tr!("{active_name} is not loaded",
+            "{active_name} не загружен")))?;
         let order = LoadOrder { entries: set.plugins.iter().map(|l| l.entry.clone()).collect() };
         let (fs, settings) = DataFs::for_game(&opts.game, &order)?;
         let encoding = Encoding::for_language(&settings.language);

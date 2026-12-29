@@ -1,6 +1,7 @@
 //! PEX bytes ↔ structure. All numbers are big-endian.
 
 use crate::pex::*;
+use openck_lang::pick;
 
 struct R<'a> {
     d: &'a [u8],
@@ -54,30 +55,30 @@ impl<'a> R<'a> {
     }
 
     fn data(&mut self) -> Result<Data> {
-        const W: &str = "значение";
+        let what = pick("value", "значение");
         let at = self.pos;
-        Ok(match self.u8(W)? {
+        Ok(match self.u8(what)? {
             0 => Data::None,
-            1 => Data::Ident(self.u16(W)?),
-            2 => Data::Str(self.u16(W)?),
-            3 => Data::Int(self.arr(W).map(i32::from_be_bytes)?),
-            4 => Data::Float(self.arr(W).map(f32::from_be_bytes)?),
-            5 => Data::Bool(self.u8(W)?),
+            1 => Data::Ident(self.u16(what)?),
+            2 => Data::Str(self.u16(what)?),
+            3 => Data::Int(self.arr(what).map(i32::from_be_bytes)?),
+            4 => Data::Float(self.arr(what).map(f32::from_be_bytes)?),
+            5 => Data::Bool(self.u8(what)?),
             ty => return Err(Error::DataType { at, ty }),
         })
     }
 
     fn function(&mut self) -> Result<Function> {
-        const W: &str = "функция";
-        let ret = self.u16(W)?;
-        let doc = self.u16(W)?;
-        let user_flags = self.u32(W)?;
-        let flags = self.u8(W)?;
-        let params = self.list("параметры", |r| r.pair("параметр"))?;
-        let locals = self.list("локальные", |r| r.pair("локальная"))?;
-        let code = self.list("инструкции", |r| {
+        let what = pick("function", "функция");
+        let ret = self.u16(what)?;
+        let doc = self.u16(what)?;
+        let user_flags = self.u32(what)?;
+        let flags = self.u8(what)?;
+        let params = self.list(pick("parameters", "параметры"), |r| r.pair(pick("parameter", "параметр")))?;
+        let locals = self.list(pick("locals", "локальные"), |r| r.pair(pick("local", "локальная")))?;
+        let code = self.list(pick("instructions", "инструкции"), |r| {
             let at = r.pos;
-            let op = r.u8("инструкция")?;
+            let op = r.u8(pick("instruction", "инструкция"))?;
             let Some(&(_, fixed, var)) = OPCODES.get(op as usize) else {
                 return Err(Error::Opcode { at, op });
             };
@@ -109,30 +110,30 @@ impl<'a> R<'a> {
     }
 
     fn object(&mut self) -> Result<Object> {
-        const W: &str = "объект";
-        let name = self.u16(W)?;
-        let size = self.u32(W)?;
-        let parent = self.u16(W)?;
-        let doc = self.u16(W)?;
-        let user_flags = self.u32(W)?;
-        let auto_state = self.u16(W)?;
-        let variables = self.list("переменные", |r| {
+        let what = pick("object", "объект");
+        let name = self.u16(what)?;
+        let size = self.u32(what)?;
+        let parent = self.u16(what)?;
+        let doc = self.u16(what)?;
+        let user_flags = self.u32(what)?;
+        let auto_state = self.u16(what)?;
+        let variables = self.list(pick("variables", "переменные"), |r| {
             Ok(Variable {
-                name: r.u16("переменная")?,
-                ty: r.u16("переменная")?,
-                user_flags: r.u32("переменная")?,
+                name: r.u16(pick("variable", "переменная"))?,
+                ty: r.u16(pick("variable", "переменная"))?,
+                user_flags: r.u32(pick("variable", "переменная"))?,
                 value: r.data()?,
             })
         })?;
-        let properties = self.list("свойства", |r| {
-            const W: &str = "свойство";
-            let name = r.u16(W)?;
-            let ty = r.u16(W)?;
-            let doc = r.u16(W)?;
-            let user_flags = r.u32(W)?;
-            let flags = r.u8(W)?;
+        let properties = self.list(pick("properties", "свойства"), |r| {
+            let what = pick("property", "свойство");
+            let name = r.u16(what)?;
+            let ty = r.u16(what)?;
+            let doc = r.u16(what)?;
+            let user_flags = r.u32(what)?;
+            let flags = r.u8(what)?;
             let auto = flags & property_flag::AUTO != 0;
-            let auto_var = if auto { Some(r.u16(W)?) } else { None };
+            let auto_var = if auto { Some(r.u16(what)?) } else { None };
             let read = if !auto && flags & property_flag::READ != 0 {
                 Some(r.function()?)
             } else {
@@ -154,10 +155,10 @@ impl<'a> R<'a> {
                 write,
             })
         })?;
-        let states = self.list("состояния", |r| {
+        let states = self.list(pick("states", "состояния"), |r| {
             Ok(State {
-                name: r.u16("состояние")?,
-                functions: r.list("функции", |r| Ok((r.u16("функция")?, r.function()?)))?,
+                name: r.u16(pick("state", "состояние"))?,
+                functions: r.list(pick("functions", "функции"), |r| Ok((r.u16(pick("function", "функция"))?, r.function()?)))?,
             })
         })?;
         Ok(Object {
@@ -176,47 +177,47 @@ impl<'a> R<'a> {
 
 pub(crate) fn decode(data: &[u8]) -> Result<Pex> {
     let mut r = R { d: data, pos: 0 };
-    let magic = r.u32("сигнатуру")?;
+    let magic = r.u32(pick("the signature", "сигнатуру"))?;
     if magic != MAGIC {
         return Err(Error::Magic(magic));
     }
-    let major = r.u8("версию")?;
-    let minor = r.u8("версию")?;
-    let game = r.u16("игру")?;
-    let compiled = r.u64("время компиляции")?;
-    let source = r.str("имя исходника")?;
-    let user = r.str("пользователя")?;
-    let machine = r.str("компьютер")?;
-    let strings = r.list("таблицу строк", |r| r.str("строку"))?;
-    let has_debug = r.u8("отладку")?;
+    let major = r.u8(pick("the version", "версию"))?;
+    let minor = r.u8(pick("the version", "версию"))?;
+    let game = r.u16(pick("the game", "игру"))?;
+    let compiled = r.u64(pick("the compilation time", "время компиляции"))?;
+    let source = r.str(pick("the name of the source", "имя исходника"))?;
+    let user = r.str(pick("the user", "пользователя"))?;
+    let machine = r.str(pick("the computer", "компьютер"))?;
+    let strings = r.list(pick("the string table", "таблицу строк"), |r| r.str(pick("a string", "строку")))?;
+    let has_debug = r.u8(pick("the debug information", "отладку"))?;
     let debug = if has_debug != 0 {
         Some(DebugInfo {
-            modified: r.u64("отладку")?,
-            functions: r.list("отладку функций", |r| {
-                const W: &str = "отладку функции";
+            modified: r.u64(pick("the debug information", "отладку"))?,
+            functions: r.list(pick("the debug information of functions", "отладку функций"), |r| {
+                let what = pick("the debug information of a function", "отладку функции");
                 Ok(DebugFunction {
-                    object: r.u16(W)?,
-                    state: r.u16(W)?,
-                    function: r.u16(W)?,
-                    kind: r.u8(W)?,
-                    lines: r.list(W, |r| r.u16(W))?,
+                    object: r.u16(what)?,
+                    state: r.u16(what)?,
+                    function: r.u16(what)?,
+                    kind: r.u8(what)?,
+                    lines: r.list(what, |r| r.u16(what))?,
                 })
             })?,
         })
     } else {
         None
     };
-    let user_flags = r.list("пользовательские флаги", |r| {
+    let user_flags = r.list(pick("user flags", "пользовательские флаги"), |r| {
         Ok(UserFlag {
-            name: r.u16("флаг")?,
-            bit: r.u8("флаг")?,
+            name: r.u16(pick("flag", "флаг"))?,
+            bit: r.u8(pick("flag", "флаг"))?,
         })
     })?;
-    let objects = r.list("объекты", |r| r.object())?;
+    let objects = r.list(pick("objects", "объекты"), |r| r.object())?;
     if r.pos != data.len() {
         return Err(Error::Eof {
             at: r.pos,
-            what: "конец файла (лишние байты)",
+            what: pick("the end of the file (extra bytes)", "конец файла (лишние байты)"),
         });
     }
     Ok(Pex {

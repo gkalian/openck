@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use openck_data::DataFs;
 use openck_data::bsa::{Archive, ArchiveBuilder, presets};
+use openck_lang::pick;
 
 use crate::assets::{Error, Result};
 
@@ -236,7 +237,7 @@ fn write_one(name: &str, files: &BTreeMap<String, PathBuf>, tmp: &Path) -> Resul
     let a = Archive::open(tmp)?;
     let bad = |p: &str| Error::Verify(name.into(), p.into());
     if a.files.len() != files.len() {
-        return Err(bad("число файлов"));
+        return Err(bad(pick("the number of files", "число файлов")));
     }
     for i in 0..a.files.len() {
         let p = String::from_utf8_lossy(&a.path_of(i)).to_lowercase();

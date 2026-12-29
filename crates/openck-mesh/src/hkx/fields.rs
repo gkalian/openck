@@ -3,6 +3,7 @@
 //! follow open Havok descriptions (knowledge), checked on all game files (tests/fields.rs).
 
 use crate::hkx::{Error, Result, View};
+use openck_lang::pick;
 
 /// Field kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,7 +220,7 @@ pub fn get(v: &View, f: &Field) -> Result<Value> {
         Kind::Bool => match v.bytes(f.at, 1)?[0] {
             0 => Value::Bool(false),
             1 => Value::Bool(true),
-            _ => return Err(Error::Field("логическое не 0 и не 1")),
+            _ => return Err(Error::Field(pick("a boolean that is neither 0 nor 1", "логическое не 0 и не 1"))),
         },
         Kind::I8 => Value::Int(i64::from(v.bytes(f.at, 1)?[0] as i8)),
         Kind::I16 => Value::Int(i64::from(v.i16(f.at)?)),

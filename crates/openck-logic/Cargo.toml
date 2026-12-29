@@ -11,6 +11,7 @@ publish.workspace = true
 openck-conditions = { path = "../openck-conditions" }
 openck-defs.workspace = true
 openck-esp.workspace = true
+openck-lang.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

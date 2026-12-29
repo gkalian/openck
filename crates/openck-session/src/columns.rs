@@ -5,6 +5,7 @@
 //! Form ID, Count and Users are always shown; the editor draws them itself, so [`columns`] leaves them out.
 
 use openck_conditions::{Condition, ParamKind, enum_name_raw, flag, run_on};
+use openck_lang::tr;
 use openck_plugins::GlobalId;
 use openck_esp::{Field, FormId, Record, Sig};
 use openck_papyrus::vmad::Vmad;
@@ -423,7 +424,8 @@ impl Session {
             if id == 0 {
                 return String::new();
             }
-            return self.lstring(p, sig, f.sig, id).unwrap_or_else(|| format!("<строка {id:08X}?>"));
+            return self.lstring(p, sig, f.sig, id).unwrap_or_else(|| tr!("<string {id:08X}?>",
+                "<строка {id:08X}?>"));
         }
         self.encoding.decode(&f.data)
     }
@@ -502,7 +504,8 @@ impl Session {
             b'f' => format!("{:.6}", f32_at(&data.data, 0).unwrap_or(0.0)),
             b's' if self.localized(p) && data.data.len() == 4 => match number as u32 {
                 0 => String::new(),
-                id => self.lstring(p, Sig(*b"GMST"), data.sig, id).unwrap_or_else(|| format!("<строка {id:08X}?>")),
+                id => self.lstring(p, Sig(*b"GMST"), data.sig, id).unwrap_or_else(|| tr!("<string {id:08X}?>",
+                    "<строка {id:08X}?>")),
             },
             b's' => self.encoding.decode(&data.data),
             _ => number.to_string(),

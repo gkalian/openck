@@ -605,6 +605,7 @@ version = "1.0.0"
 dependencies = [
  "bytes",
  "openck-esp",
+ "openck-lang",
  "openck-model",
  "openck-testdata",
 ]
@@ -617,6 +618,7 @@ dependencies = [
  "openck-data",
  "openck-esp",
  "openck-json",
+ "openck-lang",
 ]
 
 [[package]]
@@ -1581,6 +1583,7 @@ version = "1.0.0"
 dependencies = [
  "openck-data",
  "openck-esp",
+ "openck-lang",
  "openck-mesh",
  "openck-plugins",
  "openck-testdata",
@@ -1603,6 +1606,7 @@ dependencies = [
  "openck-facegen",
  "openck-history",
  "openck-json",
+ "openck-lang",
  "openck-lod",
  "openck-logic",
  "openck-mesh",
@@ -1622,6 +1626,7 @@ version = "1.0.0"
 dependencies = [
  "openck-defs",
  "openck-esp",
+ "openck-lang",
  "openck-plugins",
  "openck-testdata",
  "thiserror 2.0.21",
@@ -1634,6 +1639,7 @@ dependencies = [
  "lz4-sys",
  "lz4_flex",
  "openck-esp",
+ "openck-lang",
  "openck-model",
  "openck-plugins",
  "openck-testdata",
@@ -1652,6 +1658,7 @@ dependencies = [
  "openck-conditions",
  "openck-data",
  "openck-esp",
+ "openck-lang",
  "openck-papyrus",
  "openck-plugins",
  "openck-testdata",
@@ -1669,6 +1676,7 @@ dependencies = [
  "openck-defs",
  "openck-esp",
  "openck-history",
+ "openck-lang",
  "openck-model",
  "openck-ops",
  "openck-papyrus",
@@ -1689,6 +1697,7 @@ dependencies = [
  "openck-data",
  "openck-defs",
  "openck-esp",
+ "openck-lang",
  "openck-mesh",
  "openck-model",
  "openck-plugins",
@@ -1704,6 +1713,7 @@ version = "1.0.0"
 dependencies = [
  "bytes",
  "flate2",
+ "openck-lang",
  "openck-testdata",
  "thiserror 2.0.21",
 ]
@@ -1714,6 +1724,7 @@ version = "1.0.0"
 dependencies = [
  "openck-data",
  "openck-esp",
+ "openck-lang",
  "openck-mesh",
  "openck-plugins",
  "openck-testdata",
@@ -1748,6 +1759,7 @@ name = "openck-history"
 version = "1.0.0"
 dependencies = [
  "openck-esp",
+ "openck-lang",
  "openck-testdata",
  "thiserror 2.0.21",
 ]
@@ -1761,6 +1773,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "openck-esp",
+ "openck-lang",
  "openck-model",
  "openck-testdata",
  "serde",
@@ -1769,12 +1782,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "openck-lang"
+version = "1.0.0"
+
+[[package]]
 name = "openck-lod"
 version = "1.0.0"
 dependencies = [
  "encoding_rs",
  "openck-data",
  "openck-esp",
+ "openck-lang",
  "openck-mesh",
  "openck-plugins",
  "openck-testdata",
@@ -1789,6 +1807,7 @@ dependencies = [
  "openck-conditions",
  "openck-defs",
  "openck-esp",
+ "openck-lang",
  "openck-plugins",
  "openck-testdata",
  "thiserror 2.0.21",
@@ -1801,6 +1820,7 @@ dependencies = [
  "bcdec_rs",
  "flate2",
  "openck-data",
+ "openck-lang",
  "openck-testdata",
  "thiserror 2.0.21",
 ]
@@ -1811,6 +1831,7 @@ version = "1.0.0"
 dependencies = [
  "openck-defs",
  "openck-esp",
+ "openck-lang",
  "openck-plugins",
  "openck-testdata",
  "thiserror 2.0.21",
@@ -1824,6 +1845,7 @@ dependencies = [
  "openck-data",
  "openck-esp",
  "openck-history",
+ "openck-lang",
  "openck-plugins",
  "openck-testdata",
  "openck-world",
@@ -1840,6 +1862,7 @@ dependencies = [
  "openck-defs",
  "openck-dialogue",
  "openck-esp",
+ "openck-lang",
  "openck-mesh",
  "openck-model",
  "openck-papyrus",
@@ -1857,6 +1880,7 @@ dependencies = [
  "openck-conditions",
  "openck-data",
  "openck-esp",
+ "openck-lang",
  "openck-plugins",
  "openck-testdata",
  "thiserror 2.0.21",
@@ -1867,6 +1891,7 @@ name = "openck-plugins"
 version = "1.0.0"
 dependencies = [
  "openck-esp",
+ "openck-lang",
  "openck-testdata",
  "thiserror 2.0.21",
 ]
@@ -1886,6 +1911,7 @@ dependencies = [
  "openck-facegen",
  "openck-history",
  "openck-json",
+ "openck-lang",
  "openck-lod",
  "openck-logic",
  "openck-mesh",
@@ -1913,6 +1939,7 @@ dependencies = [
  "openck-defs",
  "openck-esp",
  "openck-history",
+ "openck-lang",
  "openck-model",
  "openck-plugins",
  "openck-testdata",
@@ -1928,6 +1955,7 @@ dependencies = [
  "openck-defs",
  "openck-esp",
  "openck-history",
+ "openck-lang",
  "openck-mesh",
  "openck-model",
  "openck-plugins",

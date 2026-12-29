@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use openck_esp::{FormId, Record, RecordFlags, Sig};
+use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
 use crate::{CellKind, World};
 
@@ -99,7 +100,7 @@ pub fn check_land(set: &PluginSet, p: usize, rec: &Record, out: &mut Vec<Problem
         for (what, bit, present) in [
             ("VNML/VHGT", flags::NORMALS_HEIGHTS, hn),
             ("VCLR", flags::COLORS, land.colors.is_some()),
-            ("слои", flags::LAYERS, !land.layers.is_empty()),
+            (pick("layers", "слои"), flags::LAYERS, !land.layers.is_empty()),
         ] {
             let flag = fl & bit != 0;
             // A flag without subrecords is common (the CK does not clear the layers flag: 405 LAND in vanilla and DLC);

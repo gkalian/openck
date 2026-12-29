@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use eframe::glow::{self, HasContext, PixelPackData, PixelUnpackData};
 use glam::{Mat4, Vec3};
+use openck_lang::{pick, tr};
 use openck_mesh::dds::Format;
 
 use super::{Face, Line, TextureId};
@@ -34,7 +35,7 @@ impl Program {
                 gl.shader_source(s, text);
                 gl.compile_shader(s);
                 if !gl.get_shader_compile_status(s) {
-                    return Err(format!("шейдер: {}", gl.get_shader_info_log(s)));
+                    return Err(tr!("shader: {}", "шейдер: {}", gl.get_shader_info_log(s)));
                 }
                 gl.attach_shader(id, s);
                 // Freed together with the program.
@@ -42,7 +43,7 @@ impl Program {
             }
             gl.link_program(id);
             if !gl.get_program_link_status(id) {
-                return Err(format!("шейдер: {}", gl.get_program_info_log(id)));
+                return Err(tr!("shader: {}", "шейдер: {}", gl.get_program_info_log(id)));
             }
             let mut uniforms = HashMap::new();
             for i in 0..gl.get_active_uniforms(id) {
@@ -381,7 +382,7 @@ impl Shade {
             let ok = gl.check_framebuffer_status(glow::FRAMEBUFFER);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             if ok != glow::FRAMEBUFFER_COMPLETE {
-                return Err(format!("кадр теней не создан: {ok:#x}"));
+                return Err(tr!("the shadow frame was not created: {ok:#x}", "кадр теней не создан: {ok:#x}"));
             }
             Ok(Shade { frame, texture })
         }
@@ -429,7 +430,8 @@ impl GpuTexture {
                 Format::Bc4 => glow::COMPRESSED_RED_RGTC1,
                 Format::Bc5 => glow::COMPRESSED_RG_RGTC2,
                 Format::Bc7 => glow::COMPRESSED_RGBA_BPTC_UNORM,
-                Format::Bc6h | Format::Uncompressed { .. } => return Err("формат не для видеокарты".into()),
+                Format::Bc6h | Format::Uncompressed { .. } => return Err(pick("the format is not for a graphics card",
+                    "формат не для видеокарты").into()),
             }),
         };
         // SAFETY: GL calls on the current context; the loader gives every level at its full size
@@ -619,7 +621,7 @@ impl Target {
             }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             if ok != glow::FRAMEBUFFER_COMPLETE {
-                return Err(format!("кадр {w}×{h} не создан: {ok:#x}"));
+                return Err(tr!("the frame {w}×{h} was not created: {ok:#x}", "кадр {w}×{h} не создан: {ok:#x}"));
             }
         }
         self.size = size;

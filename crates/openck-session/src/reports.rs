@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use openck_dialogue::voice::{Report as Voices, Speakers};
 use openck_esp::{Field, RecordFlags, Sig};
+use openck_lang::{pick, tr};
 use openck_mesh::nif::Nif;
 use openck_plugins::GlobalId;
 use openck_world::rooms::Rooms;
@@ -138,7 +139,8 @@ impl Session {
     /// Make a report. `cell` is the cell of the Render Window, `chosen` the references selected there.
     pub fn report(&mut self, what: Report, cell: Option<GlobalId>, chosen: &[GlobalId]) -> Result<ReportTable> {
         self.build_world()?;
-        let here = || cell.ok_or_else(|| Error::Other("откройте ячейку в окне рендера".into()));
+        let here = || cell.ok_or_else(|| Error::Other(pick("open a cell in the Render Window",
+            "откройте ячейку в окне рендера").into()));
         match what {
             Report::CocData => Ok(self.coc_data()),
             Report::Components => Ok(self.components()),
@@ -146,7 +148,8 @@ impl Session {
                 let refs = self.world().unwrap().refs_in(here()?);
                 Ok(self.placements(&refs))
             }
-            Report::ChosenPlacements if chosen.is_empty() => other("ничего не выделено в окне рендера"),
+            Report::ChosenPlacements if chosen.is_empty() => other(pick("nothing is selected in the Render Window",
+                "ничего не выделено в окне рендера")),
             Report::ChosenPlacements => Ok(self.placements(chosen)),
             Report::Models => Ok(self.bad_models()),
             Report::Textures => Ok(self.missing_textures()),
@@ -172,7 +175,8 @@ impl Session {
             Report::PlayerDialogue => Ok(self.player_dialogue()),
             Report::Aliases => self.all_aliases(),
             Report::SceneLines => Ok(self.scene_lines()),
-            Report::Comments | Report::RenderFailures => other("отчёт читается из файла"),
+            Report::Comments | Report::RenderFailures => other(pick("the report is read from a file",
+                "отчёт читается из файла")),
         }
     }
 
@@ -266,7 +270,7 @@ impl Session {
     fn bad_models(&self) -> ReportTable {
         let all = self.models();
         let found = each(&all, |(path, _)| match self.fs.read(path) {
-            Ok(None) => Some("нет файла".to_string()),
+            Ok(None) => Some(pick("no file", "нет файла").to_string()),
             Err(e) => Some(e.to_string()),
             Ok(Some(b)) => Nif::parse(&b).err().map(|e| e.to_string()),
         });
@@ -314,16 +318,18 @@ impl Session {
         let mut models: HashMap<GlobalId, bool> = HashMap::new();
         for r in w.refs.values().filter(|r| !r.deleted) {
             let Some(b) = r.base else {
-                found.push((r.id, "нет базового объекта".into()));
+                found.push((r.id, pick("no base object", "нет базового объекта").into()));
                 continue;
             };
             match self.set.winner(b) {
-                None => found.push((r.id, format!("базового объекта {b} нет в наборе"))),
-                Some((_, x)) if x.header.flags.has(RecordFlags::DELETED) => found.push((r.id, format!("базовый объект {b} удалён"))),
+                None => found.push((r.id, tr!("base object {b} is not in the loaded plugins",
+                    "базового объекта {b} нет в наборе"))),
+                Some((_, x)) if x.header.flags.has(RecordFlags::DELETED) => found.push((r.id, tr!("base object {b} is deleted",
+                    "базовый объект {b} удалён"))),
                 _ => {
                     let missing = *models.entry(b).or_insert_with(|| self.model_of(b).is_some_and(|m| !self.fs.exists(&m.path)));
                     if missing {
-                        found.push((r.id, format!("нет модели {}", self.describe(b))));
+                        found.push((r.id, tr!("no model of {}", "нет модели {}", self.describe(b))));
                     }
                 }
             }
@@ -472,8 +478,9 @@ impl Session {
             let d = r.transform.degrees();
             let tilted = d[..2].iter().any(|a| a.min(360.0 - a) > 0.1);
             let why = match level {
-                _ if tilted => "наклонена",
-                Some(z) if (z - r.transform.pos[2]).abs() < 1.0 => "на уровне воды ячейки",
+                _ if tilted => pick("tilted", "наклонена"),
+                Some(z) if (z - r.transform.pos[2]).abs() < 1.0 => pick("at the water level of the cell",
+                    "на уровне воды ячейки"),
                 _ => continue,
             };
             t.add(Some(g), vec![self.cell_name(cell), hex(g), self.editor_id(b), why.into()]);

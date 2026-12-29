@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use openck_data::Source;
 use openck_esp::{Backups, save_atomic};
+use openck_lang::{pick, tr};
 use openck_papyrus::pex::Library;
 use openck_papyrus::{Compiler, psc, vmad::Vmad};
 use openck_plugins::GlobalId;
@@ -64,7 +65,7 @@ pub(crate) fn is_name(t: &str) -> bool {
 fn doc_of(t: &str) -> Result<String> {
     let t = t.trim().replace("\r\n", "\n").replace('\n', "\r\n");
     match t.contains('}') {
-        true => other("в строке документации не может быть «}»"),
+        true => other(pick("a documentation string cannot have '}'", "в строке документации не может быть «}»")),
         false if t.is_empty() => Ok(t),
         false => Ok(format!("{{{t}}}\r\n")),
     }
@@ -161,17 +162,19 @@ impl Session {
     /// the backups. The script is to be compiled.
     pub fn add_property(&self, script: &str, p: &NewProperty) -> Result<PathBuf> {
         let Some(path) = self.script_source(script) else {
-            return other(format!("исходника {script}.psc нет или его нельзя править: свойство добавить некуда"));
+            return other(tr!("there is no source {script}.psc or it cannot be edited: there is nowhere to add the property",
+                "исходника {script}.psc нет или его нельзя править: свойство добавить некуда"));
         };
         if !is_name(&p.name) {
-            return other(format!("«{}» — не имя свойства: нужны латинские буквы, цифры и _, первой не цифра", p.name));
+            return other(tr!("'{}' is not a property name: Latin letters, digits and _ are needed, the first is not a digit",
+                "«{}» — не имя свойства: нужны латинские буквы, цифры и _, первой не цифра", p.name));
         }
         let ty = p.ty.trim();
         if !is_name(ty) {
-            return other(format!("«{ty}» — не тип"));
+            return other(tr!("'{ty}' is not a type", "«{ty}» — не тип"));
         }
         if self.script_props_all(script).iter().any(|x| x.eq_ignore_ascii_case(&p.name)) {
-            return other(format!("свойство {} у скрипта уже есть", p.name));
+            return other(tr!("the script already has the property {}", "свойство {} у скрипта уже есть", p.name));
         }
         let mut value = p.value.trim().to_string();
         if !value.is_empty() && ty.eq_ignore_ascii_case("string") && !p.array && !value.starts_with('"') {
@@ -185,15 +188,18 @@ impl Session {
         }
         let text = format!("\r\n{line}\r\n{}", doc_of(&p.doc)?);
         let old = std::fs::read(&path).map_err(|e| Error::Other(format!("{}: {e}", path.display())))?;
-        let more = self.encoding.encode(&text).map_err(|c| Error::Other(format!("в кодовой странице нет знака «{c}»")))?;
+        let more = self.encoding.encode(&text).map_err(|c| Error::Other(tr!("the code page has no character '{c}'",
+            "в кодовой странице нет знака «{c}»")))?;
         let new = [&old[..], &more].concat();
         let (tree, errors) = psc::parse(&new);
         // What was wrong before is not the property's.
         if let Some(e) = errors.iter().find(|e| e.span.to as usize > old.len()) {
-            return other(format!("так свойство не объявить: {}", e.text));
+            return other(tr!("the property cannot be declared this way: {}",
+                "так свойство не объявить: {}", e.text));
         }
         if !tree.properties.iter().any(|x| x.name.text.eq_ignore_ascii_case(&p.name)) {
-            return other("исходник не разбирается: свойство не попало бы в скрипт");
+            return other(pick("the source is not parsed: the property would not get into the script",
+                "исходник не разбирается: свойство не попало бы в скрипт"));
         }
         self.write_source(&path, &new)?;
         Ok(path)
@@ -202,14 +208,15 @@ impl Session {
     /// «New Script»: a source with the name, the parent and the flags. The script is to be compiled.
     pub fn new_script(&self, n: &NewScript) -> Result<PathBuf> {
         if !is_name(&n.name) {
-            return other(format!("«{}» — не имя скрипта: нужны латинские буквы, цифры и _, первой не цифра", n.name));
+            return other(tr!("'{}' is not a script name: Latin letters, digits and _ are needed, the first is not a digit",
+                "«{}» — не имя скрипта: нужны латинские буквы, цифры и _, первой не цифра", n.name));
         }
         if self.source_of(&n.name).is_some() || self.fs.exists(&format!("scripts\\{}.pex", n.name)) {
-            return other(format!("скрипт {} уже есть", n.name));
+            return other(tr!("script {} already exists", "скрипт {} уже есть", n.name));
         }
         let parent = n.parent.trim();
         if !parent.is_empty() && !is_name(parent) {
-            return other(format!("«{parent}» — не имя скрипта"));
+            return other(tr!("'{parent}' is not a script name", "«{parent}» — не имя скрипта"));
         }
         let mut line = format!("Scriptname {}", n.name);
         for (on, t) in [(!parent.is_empty(), format!("extends {parent}")), (n.hidden, "Hidden".into()), (n.conditional, "Conditional".into())] {
@@ -218,7 +225,8 @@ impl Session {
             }
         }
         let text = format!("{line}\r\n{}", doc_of(&n.doc)?);
-        let bytes = self.encoding.encode(&text).map_err(|c| Error::Other(format!("в кодовой странице нет знака «{c}»")))?;
+        let bytes = self.encoding.encode(&text).map_err(|c| Error::Other(tr!("the code page has no character '{c}'",
+            "в кодовой странице нет знака «{c}»")))?;
         let path = self.new_source(&n.name);
         self.write_source(&path, &bytes)?;
         Ok(path)

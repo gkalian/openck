@@ -9,6 +9,7 @@ mod set;
 pub use load_order::{
     IMPLICIT_MASTERS, LoadEntry, LoadOrder, MAX_FULL, MAX_LIGHT, Slot, find_file, parse_ccc, parse_plugins_txt,
 };
+use openck_lang::{pick, tr};
 pub use set::{GlobalId, LAID, Loaded, PluginSet};
 
 #[derive(Debug, thiserror::Error)]
@@ -19,13 +20,13 @@ pub enum Error {
         #[source]
         source: openck_esp::Error,
     },
-    #[error("{plugin}: нет мастера {master}")]
+    #[error("{}", tr!("{plugin}: master {master} is missing", "{plugin}: нет мастера {master}"))]
     MissingMaster { plugin: String, master: String },
-    #[error("{plugin}: мастер {master} грузится после плагина")]
+    #[error("{}", tr!("{plugin}: master {master} loads after the plugin", "{plugin}: мастер {master} грузится после плагина"))]
     MasterAfterPlugin { plugin: String, master: String },
-    #[error("слишком много {} плагинов", if *light { "light" } else { "обычных" })]
+    #[error("{}", tr!("too many {} plugins", "слишком много {} плагинов", if *light { "light" } else { pick("regular", "обычных") }))]
     TooManyPlugins { light: bool },
-    #[error("{name} нет в порядке загрузки")]
+    #[error("{}", tr!("{name} is not in the load order", "{name} нет в порядке загрузки"))]
     NotInLoadOrder { name: String },
 }
 

@@ -2,6 +2,7 @@
 
 use crate::hkx::spline::{Block, Layout};
 use crate::hkx::{Error, Result, View};
+use openck_lang::pick;
 
 /// Translation, rotation (x, y, z, w), scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,7 +87,7 @@ impl Animation {
         let n = |off: usize| v.u32(off).map(|x| x as usize);
         let (tracks, float_tracks, frames, count) = (n(24)?, n(28)?, n(56)?, n(60)?);
         if [tracks, float_tracks, frames, count].iter().any(|x| *x > MANY) {
-            return Err(Error::Animation("числа слишком велики"));
+            return Err(Error::Animation(pick("the numbers are too large", "числа слишком велики")));
         }
         let (list, k) = v.array(40, 24)?;
         let mut annotations = Vec::with_capacity(k);
@@ -100,7 +101,8 @@ impl Animation {
         let (data, len) = v.array(152, 1)?;
         let data = if len == 0 { &[][..] } else { data.bytes(0, len)? };
         if m != count {
-            return Err(Error::Animation("смещений блоков не столько, сколько блоков"));
+            return Err(Error::Animation(pick("the number of block offsets is not the number of blocks",
+                "смещений блоков не столько, сколько блоков")));
         }
         let (floats, fm) = v.array(104, 4)?;
         let layout = Layout { tracks, floats: float_tracks, mask: n(68)? };
@@ -108,13 +110,13 @@ impl Animation {
         for i in 0..m {
             let from = off.u32(4 * i)? as usize;
             let to = if i + 1 < m { off.u32(4 * i + 4)? as usize } else { len };
-            let part = data.get(from..to).ok_or(Error::Animation("блок вне данных"))?;
+            let part = data.get(from..to).ok_or(Error::Animation(pick("a block outside the data", "блок вне данных")))?;
             let float_at = if i < fm { floats.u32(4 * i)? as usize } else { part.len() };
             blocks.push(Block::read(part, &layout, float_at)?);
         }
         let a = Animation { duration: v.f32(20)?, tracks, float_tracks, frames, frame_duration: v.f32(80)?, block_duration: v.f32(72)?, frames_per_block: n(64)?, blocks, annotations, movement: movement(&v)? };
         if !(a.duration.is_finite() && a.frame_duration.is_finite() && a.block_duration.is_finite()) || a.frames == 0 || a.frames_per_block < 2 {
-            return Err(Error::Animation("время или кадры"));
+            return Err(Error::Animation(pick("time or frames", "время или кадры")));
         }
         Ok(a)
     }

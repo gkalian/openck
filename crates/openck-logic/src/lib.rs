@@ -10,26 +10,27 @@ pub mod perk;
 pub mod procedures;
 
 use openck_esp::{Field, FormId, Sig};
+use openck_lang::tr;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum Error {
     #[error(transparent)]
     Condition(#[from] openck_conditions::Error),
-    #[error("{0} не на своём месте")]
+    #[error("{}", tr!("{_0} is in the wrong place", "{_0} не на своём месте"))]
     Order(Sig),
-    #[error("{0}: {1} байт — так не бывает")]
+    #[error("{}", tr!("{_0}: {_1} bytes, which never happens", "{_0}: {_1} байт — так не бывает"))]
     Size(Sig, usize),
-    #[error("списка условий {0} нет")]
+    #[error("{}", tr!("no condition list {_0}", "списка условий {_0} нет"))]
     NoList(usize),
-    #[error("входных данных с номером {0} нет")]
+    #[error("{}", tr!("no input data with number {_0}", "входных данных с номером {_0} нет"))]
     NoInput(u8),
-    #[error("значение не того вида: у входных данных «{0}»")]
+    #[error("{}", tr!("a value of the wrong kind: the input data are '{_0}'", "значение не того вида: у входных данных «{_0}»"))]
     Kind(String),
-    #[error("у пакета свои данные: шаблон {0} — не тот")]
+    #[error("{}", tr!("the package has its own data: {_0} is not its template", "у пакета свои данные: шаблон {_0} — не тот"))]
     Template(FormId),
-    #[error("дерево процедур не сходится с числом ветвей")]
+    #[error("{}", tr!("the procedure tree does not match the number of branches", "дерево процедур не сходится с числом ветвей"))]
     Tree,
-    #[error("номера входных данных кончились")]
+    #[error("{}", tr!("no free numbers for input data are left", "номера входных данных кончились"))]
     Full,
 }
 

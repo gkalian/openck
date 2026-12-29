@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use openck_lang::{pick, tr};
 use openck_ops::check::Report;
 use openck_defs::ValueDef;
 use openck_esp::{Backups, CellPlace, FormId, Plugin, Record, Sig};
@@ -93,7 +94,8 @@ impl Session {
         };
         match openck_model::decode_opts(rec, &opts)? {
             Some(v) => Ok(v),
-            None => other(format!("тип {} не описан в схеме — форма не открывается", rec.sig())),
+            None => other(tr!("type {} is not described in the schema: the form cannot be opened",
+                "тип {} не описан в схеме — форма не открывается", rec.sig())),
         }
     }
 
@@ -102,9 +104,9 @@ impl Session {
         let base = self.base_version(g);
         let p = match base.or_else(|| self.set.chain(g).last().copied()) {
             Some(p) => p,
-            None => return other(format!("формы {g} нет")),
+            None => return other(tr!("no form {g}", "формы {g} нет")),
         };
-        let rec = self.set.record(p, g).ok_or_else(|| Error::Other(format!("формы {g} нет")))?;
+        let rec = self.set.record(p, g).ok_or_else(|| Error::Other(tr!("no form {g}", "формы {g} нет")))?;
         let mut value = self.decode_in(p, rec)?;
         value.map_form_ids(|id| self.set.to_global(p, FormId(id)).0);
         Ok(Form {
@@ -128,7 +130,8 @@ impl Session {
         if g.0 < 0x800 {
             return Ok(0);
         }
-        other(format!("ссылка на форму {g}, которой в наборе нет"))
+        other(tr!("a link to form {g}, which is not in the loaded plugins",
+            "ссылка на форму {g}, которой в наборе нет"))
     }
 
     /// Make plugins `need` (and their masters) masters of the active plugin.
@@ -142,7 +145,8 @@ impl Session {
             }
             if q > p {
                 let n = &self.set.plugins[q].entry.name;
-                return other(format!("{n} загружен после активного плагина — на его формы ссылаться нельзя"));
+                return other(tr!("{n} loads after the active plugin: its forms cannot be linked to",
+                    "{n} загружен после активного плагина — на его формы ссылаться нельзя"));
             }
             stack.extend(self.set.plugins[q].masters.iter().copied());
         }
@@ -172,7 +176,8 @@ impl Session {
             return Ok(());
         }
         if self.base_version(g).is_none() {
-            return other(format!("форма {g} есть только в плагинах после активного"));
+            return other(tr!("form {g} is only in the plugins after the active one",
+                "форма {g} есть только в плагинах после активного"));
         }
         // All earlier versions become masters, so the copy is the last of them; then whatever the copy
         // references.
@@ -230,9 +235,9 @@ impl Session {
         let label = match self.set.winner(form.form) {
             Some((q, rec)) => {
                 let (edid, _) = self.names_of(q, rec);
-                format!("Правка {}", if edid.is_empty() { form.form.to_string() } else { edid })
+                tr!("Edit {}", "Правка {}", if edid.is_empty() { form.form.to_string() } else { edid })
             }
-            None => format!("Правка {}", form.form),
+            None => tr!("Edit {}", "Правка {}", form.form),
         };
         if self.is_reference(form) {
             return self.placing(&label, |s| s.apply_reference(form)).map(|_| true);
@@ -258,7 +263,8 @@ impl Session {
     pub fn set_plugin_info(&mut self, author: &str, description: &str) -> Result<bool> {
         let p = self.active;
         if self.set.plugins[p].plugin.header.header.flags.has(openck_esp::RecordFlags::ESM) {
-            return other("у мастера автор и описание не правятся");
+            return other(pick("the author and the description of a master cannot be edited",
+                "у мастера автор и описание не правятся"));
         }
         let mut fields = self.set.plugins[p].plugin.header.fields().unwrap_or_default();
         for (sig, text, after) in [(b"CNAM", author, &[*b"HEDR", *b"OFST", *b"DELE"][..]), (b"SNAM", description, &[*b"HEDR", *b"OFST", *b"DELE", *b"CNAM"])] {
@@ -281,7 +287,7 @@ impl Session {
         if was.fields().ok() == new.fields().ok() {
             return Ok(false);
         }
-        self.history.begin("Автор и описание плагина");
+        self.history.begin(pick("Author and Description", "Автор и описание плагина"));
         self.history.set_header(&mut self.set.plugins[p].plugin, new);
         self.history.commit();
         Ok(true)
@@ -310,11 +316,14 @@ impl Session {
         self.ensure_override(form.form)?;
         self.ensure_masters(need)?;
         let p = self.active;
-        let local = self.set.to_local(p, form.form).ok_or_else(|| Error::Other(format!("форма {}", form.form)))?;
-        let rec = self.set.record(p, form.form).ok_or_else(|| Error::Other(format!("формы {} нет", form.form)))?;
+        let local = self.set.to_local(p, form.form).ok_or_else(|| Error::Other(tr!("form {}",
+            "форма {}", form.form)))?;
+        let rec = self.set.record(p, form.form).ok_or_else(|| Error::Other(tr!("no form {}",
+            "формы {} нет", form.form)))?;
         let target = self.decode_in(p, rec)?;
         if target.items.len() != form.original.items.len() {
-            return other("запись в активном плагине устроена иначе, чем открытая форма — откройте её заново");
+            return other(pick("the record in the active plugin is built differently from the open form: open the form again",
+                "запись в активном плагине устроена иначе, чем открытая форма — откройте её заново"));
         }
         let localized = self.localized(p);
         let mut items = Vec::with_capacity(form.value.items.len());
@@ -338,7 +347,8 @@ impl Session {
                 }
             });
             if let Some(id) = missing {
-                return other(format!("форма {id:08X} не видна активному плагину"));
+                return other(tr!("form {id:08X} is not visible to the active plugin",
+                    "форма {id:08X} не видна активному плагину"));
             }
             let mut item = one.items.pop().unwrap();
             if let Item::Sub { path, value } = &mut item
@@ -410,7 +420,7 @@ impl Session {
     pub(crate) fn delete_form(&mut self, g: GlobalId) -> Result<Deleted> {
         let p = self.active;
         let Some(local) = self.set.to_local(p, g).filter(|_| self.set.chain(g).contains(&p)) else {
-            return other(format!("формы {g} в активном плагине нет"));
+            return other(tr!("form {g} is not in the active plugin", "формы {g} в активном плагине нет"));
         };
         let sig = self.set.record(p, g).map(|r| r.sig());
         let mut work = self.set.plugins[p].plugin.clone();

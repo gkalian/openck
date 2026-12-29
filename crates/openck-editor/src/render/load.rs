@@ -6,6 +6,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use glam::{Mat4, Vec3};
 use openck_data::DataFs;
+use openck_lang::pick;
 use openck_mesh::dds::{Dds, Format};
 use openck_mesh::nif::blocks::{AlphaProperty, ShaderExtra, Transform};
 use openck_mesh::nif::cloud::{Dot, Live, Rib};
@@ -672,7 +673,8 @@ impl TextureData {
         let mut levels = Vec::with_capacity(faces * mips);
         if direct {
             for (at, size) in d.levels().into_iter().take(faces * mips) {
-                levels.push(file.get(at..at + size).ok_or("файл текстуры обрезан")?.to_vec());
+                levels.push(file.get(at..at + size).ok_or(pick("the texture file is cut off",
+                    "файл текстуры обрезан"))?.to_vec());
             }
         } else {
             for face in 0..faces as u32 {
@@ -718,12 +720,13 @@ pub struct Loader {
 }
 
 fn read(fs: &DataFs, path: &str) -> Result<Vec<u8>, String> {
-    fs.read(path).map_err(|e| e.to_string())?.ok_or_else(|| "нет такого файла".to_string())
+    fs.read(path).map_err(|e| e.to_string())?.ok_or_else(|| pick("no such file", "нет такого файла").to_string())
 }
 
 /// A bad file must not take a thread down: the parsers are fuzzed, but a panic here would leave the picture loading.
 fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err("сбой при разборе файла".into()))
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(pick("a failure while reading the file",
+        "сбой при разборе файла").into()))
 }
 
 type Read<'a> = dyn Fn(&str) -> Result<Arc<Vec<u8>>, String> + 'a;

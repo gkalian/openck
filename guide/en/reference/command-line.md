@@ -4,8 +4,7 @@
 openck.exe <command> [options] <plugin>…
 ```
 
-A plugin is the name of a file in `Data` or a path. `openck.exe --help` prints the full help; for now the help and the messages are in Russian
-only.
+A plugin is the name of a file in `Data` or a path. `openck.exe --help` prints the full help.
 
 Without `-o` the commands write nothing. The original plugin is never overwritten.
 
@@ -53,6 +52,7 @@ Without `-o` the commands write nothing. The original plugin is never overwritte
 | `--full` | the whole load order, not only the masters of the plugin |
 | `--language LANGUAGE` | the language of the string tables |
 | `--encoding NAME` | the encoding of the strings in the plugin, if it is not UTF-8 |
+| `--lang en` or `ru` | the language of the messages; the language of Windows if not given |
 | `--force` | overwrite an existing `-o` file; the old one goes to `openck_backup` beside it |
 | `--limit N` | rows in lists, 50 if not given; `0` for all |
 

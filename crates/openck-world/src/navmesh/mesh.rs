@@ -4,33 +4,36 @@
 //! from other plugins. A deleted triangle becomes degenerate: all three vertices are the same, with no edges or
 //! flags (the idea of CKPE `NavMeshPseudoDelete`; how the game takes it is not verified ⚠).
 
+use openck_lang::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::navmesh::nvnm::{EdgeLink, Geometry, Triangle, tri_flags};
 
 #[derive(Debug, thiserror::Error, Clone, Copy, PartialEq, Eq)]
 pub enum MeshError {
-    #[error("вершины {0} нет")]
+    #[error("{}", tr!("no vertex {_0}", "вершины {_0} нет"))]
     NoVertex(usize),
-    #[error("треугольника {0} нет или он удалён")]
+    #[error("{}", tr!("triangle {_0} does not exist or is deleted", "треугольника {_0} нет или он удалён"))]
     NoTriangle(usize),
-    #[error("координата вершины — не число")]
+    #[error("{}", tr!("a coordinate of a vertex is not a number", "координата вершины — не число"))]
     NotFinite,
-    #[error("у треугольника нет площади в плане")]
+    #[error("{}", tr!("the triangle has no area when seen from above", "у треугольника нет площади в плане"))]
     Flat,
-    #[error("треугольник {0} от этого перевернётся")]
+    #[error("{}", tr!("triangle {_0} would turn over", "треугольник {_0} от этого перевернётся"))]
     Flipped(usize),
-    #[error("ребро занято треугольником {0}")]
+    #[error("{}", tr!("the edge is taken by triangle {_0}", "ребро занято треугольником {_0}"))]
     EdgeTaken(usize),
-    #[error("вершин или треугольников больше, чем помещается в NVNM")]
+    #[error("{}", tr!("more vertices or triangles than NVNM holds", "вершин или треугольников больше, чем помещается в NVNM"))]
     TooMany,
-    #[error("у ребра {edge} треугольника {triangle} уже есть сосед или переход")]
+    #[error("{}", tr!("edge {edge} of triangle {triangle} already has a neighbour or a link",
+        "у ребра {edge} треугольника {triangle} уже есть сосед или переход"))]
     HasNeighbour { triangle: usize, edge: usize },
-    #[error("у ребра нет треугольника с другой стороны")]
+    #[error("{}", tr!("there is no triangle on the other side of the edge", "у ребра нет треугольника с другой стороны"))]
     NotShared,
-    #[error("четырёхугольник двух треугольников не выпуклый: перекинуть ребро нельзя")]
+    #[error("{}", tr!("the quadrilateral of the two triangles is not convex: the edge cannot be flipped",
+        "четырёхугольник двух треугольников не выпуклый: перекинуть ребро нельзя"))]
     NotConvex,
-    #[error("эти биты флагов ставит сам редактор")]
+    #[error("{}", tr!("these flag bits are set by the editor itself", "эти биты флагов ставит сам редактор"))]
     ReservedFlags,
 }
 

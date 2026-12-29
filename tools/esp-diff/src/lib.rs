@@ -22,6 +22,7 @@ use openck_esp::{Body, GroupHeader, GroupType, Plugin, Record, RecordFlags, Sig}
 
 pub use leaves::{Forms, Leaf, SubText, Val, text};
 use leaves::{editor_id, flag_changes, record_subs};
+use openck_lang::{pick, tr};
 pub use report::Render;
 
 /// What to compare.
@@ -211,10 +212,10 @@ pub fn diff(a: &Plugin, b: &Plugin, opts: &Options) -> Report {
                 id: key.clone(),
                 editor_id: editor_id(ra),
                 kind: Kind::OnlyA,
-                lines: vec![Line::Header(format!("место: {}", sa.places[*pa as usize]))],
+                lines: vec![Line::Header(tr!("place: {}", "место: {}", sa.places[*pa as usize]))],
             });
             *rep.patterns
-                .entry(format!("{sig}: только в A"))
+                .entry(tr!("{sig}: only in A", "{sig}: только в A"))
                 .or_default() += 1;
             continue;
         };
@@ -253,10 +254,10 @@ pub fn diff(a: &Plugin, b: &Plugin, opts: &Options) -> Report {
                 id: key.clone(),
                 editor_id: editor_id(rb),
                 kind: Kind::OnlyB,
-                lines: vec![Line::Header(format!("место: {}", sb.places[*pb as usize]))],
+                lines: vec![Line::Header(tr!("place: {}", "место: {}", sb.places[*pb as usize]))],
             });
             *rep.patterns
-                .entry(format!("{sig}: только в B"))
+                .entry(tr!("{sig}: only in B", "{sig}: только в B"))
                 .or_default() += 1;
         }
     }
@@ -292,13 +293,13 @@ fn compare(
     let mut out = Vec::new();
     let (ha, hb) = (&a.header, &b.header);
     if ha.sig != hb.sig {
-        out.push(Line::Header(format!("тип {} → {}", ha.sig, hb.sig)));
+        out.push(Line::Header(tr!("type {} → {}", "тип {} → {}", ha.sig, hb.sig)));
         return out;
     }
     let def = openck_model::defs::record(ha.sig.0);
     let flags = flag_changes(def, ha.flags, hb.flags);
     if !flags.is_empty() {
-        out.push(Line::Header(format!("флаги {}", flags.join(" "))));
+        out.push(Line::Header(tr!("flags {}", "флаги {}", flags.join(" "))));
     }
     if ha.form_version != hb.form_version {
         out.push(Line::Header(format!(
@@ -321,7 +322,7 @@ fn compare(
     if let Some((pa, pb)) = places
         && pa != pb
     {
-        out.push(Line::Header(format!("место: {pa} → {pb}")));
+        out.push(Line::Header(tr!("place: {pa} → {pb}", "место: {pa} → {pb}")));
     }
     if let (Body::Raw(x), Body::Raw(y)) = (a.body(), b.body())
         && x == y
@@ -332,17 +333,18 @@ fn compare(
         (Ok(x), Ok(y)) if x == y => {
             if a.is_compressed() && b.is_compressed() && disk_body(a) != disk_body(b) {
                 out.push(Line::Header(
-                    "сжатие: другие байты при том же содержимом".into(),
+                    pick("compression: other bytes with the same contents",
+                        "сжатие: другие байты при том же содержимом").into(),
                 ));
             }
             return out;
         }
         (Ok(_), Ok(_)) => {}
         (x, y) => {
-            out.push(Line::Header(format!(
-                "не распаковывается: A {}, B {}",
-                x.err().map_or("ок".into(), |e| e.to_string()),
-                y.err().map_or("ок".into(), |e| e.to_string())
+            out.push(Line::Header(tr!(
+                "cannot be unpacked: A {}, B {}", "не распаковывается: A {}, B {}",
+                x.err().map_or(pick("ok", "ок").into(), |e| e.to_string()),
+                y.err().map_or(pick("ok", "ок").into(), |e| e.to_string())
             )));
             return out;
         }
@@ -515,13 +517,17 @@ fn note_patterns(p: &mut BTreeMap<String, usize>, sig: Sig, lines: &[Line]) {
     let mut kinds = BTreeSet::new();
     for l in lines {
         kinds.insert(match l {
-            Line::Header(h) if h.starts_with("место:") => "место в дереве групп".to_string(),
-            Line::Header(h) if h.starts_with("VC ") => "поля VC".to_string(),
+            Line::Header(h) if h.starts_with(pick("place:", "место:")) => pick("place in the group tree",
+                "место в дереве групп").to_string(),
+            Line::Header(h) if h.starts_with("VC ") => pick("VC fields", "поля VC").to_string(),
             Line::Header(h) => h.clone(),
-            Line::Changed { sig, key, .. } => format!("[{sig}] {} — изменено", strip_index(key)),
-            Line::Removed { sig, key, .. } => format!("[{sig}] {} — только в A", strip_index(key)),
-            Line::Added { sig, key, .. } => format!("[{sig}] {} — только в B", strip_index(key)),
-            Line::Moved { sig, .. } => format!("[{sig}] — переставлена"),
+            Line::Changed { sig, key, .. } => tr!("[{sig}] {}: changed",
+                "[{sig}] {} — изменено", strip_index(key)),
+            Line::Removed { sig, key, .. } => tr!("[{sig}] {}: only in A",
+                "[{sig}] {} — только в A", strip_index(key)),
+            Line::Added { sig, key, .. } => tr!("[{sig}] {}: only in B",
+                "[{sig}] {} — только в B", strip_index(key)),
+            Line::Moved { sig, .. } => tr!("[{sig}]: moved", "[{sig}] — переставлена"),
         });
     }
     for k in kinds {
@@ -592,17 +598,17 @@ fn place(groups: &[&GroupHeader], forms: &Forms) -> String {
             let (x, y) = g.label_grid();
             match g.group_type {
                 GroupType::Top => g.label_sig().to_string(),
-                GroupType::WorldChildren => format!("мир {}", id()),
-                GroupType::InteriorBlock => format!("блок {n}"),
-                GroupType::InteriorSubBlock => format!("подблок {n}"),
-                GroupType::ExteriorBlock => format!("блок {x},{y}"),
-                GroupType::ExteriorSubBlock => format!("подблок {x},{y}"),
-                GroupType::CellChildren => format!("ячейка {}", id()),
-                GroupType::TopicChildren => format!("тема {}", id()),
+                GroupType::WorldChildren => tr!("world {}", "мир {}", id()),
+                GroupType::InteriorBlock => tr!("block {n}", "блок {n}"),
+                GroupType::InteriorSubBlock => tr!("sub-block {n}", "подблок {n}"),
+                GroupType::ExteriorBlock => tr!("block {x},{y}", "блок {x},{y}"),
+                GroupType::ExteriorSubBlock => tr!("sub-block {x},{y}", "подблок {x},{y}"),
+                GroupType::CellChildren => tr!("cell {}", "ячейка {}", id()),
+                GroupType::TopicChildren => tr!("topic {}", "тема {}", id()),
                 GroupType::CellPersistent => "persistent".into(),
                 GroupType::CellTemporary => "temporary".into(),
                 GroupType::CellVisibleDistant => "visible distant".into(),
-                GroupType::Unknown(t) => format!("группа {t} {:08X}", n as u32),
+                GroupType::Unknown(t) => tr!("group {t} {:08X}", "группа {t} {:08X}", n as u32),
             }
         })
         .collect();

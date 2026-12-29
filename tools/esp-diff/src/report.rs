@@ -1,5 +1,6 @@
 //! The text report.
 
+use openck_lang::{pick, tr};
 use std::fmt::Write;
 
 use crate::{Kind, Line, Report, Val};
@@ -28,28 +29,30 @@ impl Report {
         let mut o = String::new();
         let _ = writeln!(o, "A: {a}\nB: {b}");
         if self.identical {
-            let _ = writeln!(o, "\nФайлы совпадают байт в байт.");
+            let _ = writeln!(o, "{}", tr!("\nThe files match byte for byte.", "\nФайлы совпадают байт в байт."));
             return o;
         }
         if self.is_same() {
             let _ = writeln!(
                 o,
-                "\nПо записям отличий нет (байты различаются в том, что не сравнивается: поля VC, заголовки групп)."
-            );
+                "{}", tr!("\nThe records do not differ (the bytes differ in what is not compared: VC fields, group headers).",
+                    "\nПо записям отличий нет (байты различаются в том, что не сравнивается: поля VC, заголовки групп)."
+            ));
         }
         if self.duplicates != (0, 0) {
             let _ = writeln!(
                 o,
-                "\nДубликаты FormID: A {}, B {} (сравнивается первая запись).",
+                "{}", tr!("\nRepeated FormIDs: A {}, B {} (the first record is compared).",
+                    "\nДубликаты FormID: A {}, B {} (сравнивается первая запись).",
                 self.duplicates.0, self.duplicates.1
-            );
+            ));
         }
 
-        let _ = writeln!(o, "\n== Типы записей");
+        let _ = writeln!(o, "{}", tr!("\n== Record types", "\n== Типы записей"));
         let _ = writeln!(
             o,
             "{:<5} {:>8} {:>8} {:>8} {:>8} {:>8} {:>8}",
-            "тип", "A", "B", "равны", "разные", "только A", "только B"
+            pick("type", "тип"), "A", "B", pick("same", "равны"), pick("differ", "разные"), pick("only A", "только A"), pick("only B", "только B")
         );
         let mut total = crate::Stats::default();
         for (sig, s) in &self.stats {
@@ -74,11 +77,11 @@ impl Report {
         let _ = writeln!(
             o,
             "{:<5} {:>8} {:>8} {:>8} {:>8} {:>8} {:>8}",
-            "всего", total.a, total.b, total.same, total.changed, total.only_a, total.only_b
+            pick("total", "всего"), total.a, total.b, total.same, total.changed, total.only_a, total.only_b
         );
 
         if !self.patterns.is_empty() {
-            let _ = writeln!(o, "\n== Что меняется (записей)");
+            let _ = writeln!(o, "{}", tr!("\n== What changes (records)", "\n== Что меняется (записей)"));
             let mut p: Vec<_> = self.patterns.iter().collect();
             p.sort_by(|x, y| y.1.cmp(x.1).then(x.0.cmp(y.0)));
             for (k, n) in p {
@@ -95,19 +98,20 @@ impl Report {
             };
             let _ = writeln!(
                 o,
-                "\n== Порядок top-групп\nA: {}\nB: {}",
+                "{}", tr!("\n== Order of top groups\nA: {}\nB: {}", "\n== Порядок top-групп\nA: {}\nB: {}",
                 show(ta),
                 show(tb)
-            );
+            ));
         }
         if !self.order.is_empty() {
             let _ = writeln!(
                 o,
-                "\n== Порядок записей в группах ({} групп)",
+                "{}", tr!("\n== Order of records in groups ({} groups)", "\n== Порядок записей в группах ({} групп)",
                 self.order.len()
-            );
+            ));
             for d in self.order.iter().take(lim(r.per_type)) {
-                let _ = writeln!(o, "{}: с позиции {} — A {}, B {}", d.place, d.at, d.a, d.b);
+                let _ = writeln!(o, "{}", tr!("{}: from position {}: A {}, B {}",
+                    "{}: с позиции {} — A {}, B {}", d.place, d.at, d.a, d.b));
             }
         }
 
@@ -119,7 +123,7 @@ impl Report {
         }
 
         if !self.records.is_empty() {
-            let _ = writeln!(o, "\n== Записи");
+            let _ = writeln!(o, "{}", tr!("\n== Records", "\n== Записи"));
             let mut shown: std::collections::HashMap<openck_esp::Sig, usize> = Default::default();
             let mut hidden = 0usize;
             for d in &self.records {
@@ -130,9 +134,9 @@ impl Report {
                 }
                 *n += 1;
                 let what = match d.kind {
-                    Kind::OnlyA => "только в A",
-                    Kind::OnlyB => "только в B",
-                    Kind::Changed => "различается",
+                    Kind::OnlyA => pick("only in A", "только в A"),
+                    Kind::OnlyB => pick("only in B", "только в B"),
+                    Kind::Changed => pick("differs", "различается"),
                 };
                 let edid = d
                     .editor_id
@@ -144,11 +148,12 @@ impl Report {
                     let _ = writeln!(o, "  {}", line(l));
                 }
                 if d.lines.len() > lim(r.per_record) {
-                    let _ = writeln!(o, "  … ещё {} строк", d.lines.len() - lim(r.per_record));
+                    let _ = writeln!(o, "{}", tr!("  … {} more lines", "  … ещё {} строк", d.lines.len() - lim(r.per_record)));
                 }
             }
             if hidden > 0 {
-                let _ = writeln!(o, "\n… ещё {hidden} записей не показано (--limit 0 — все)");
+                let _ = writeln!(o, "{}", tr!("\n… {hidden} more records are not shown (--limit 0 shows all)",
+                    "\n… ещё {hidden} записей не показано (--limit 0 — все)"));
             }
         }
         o
@@ -169,8 +174,9 @@ fn line(l: &Line) -> String {
                     .zip(y)
                     .position(|(p, q)| p != q)
                     .unwrap_or(x.len().min(y.len()));
-                format!(
-                    "~ [{sig}] {key}: {} → {} (первое отличие на байте {at})",
+                tr!(
+                    "~ [{sig}] {key}: {} → {} (the first difference is at byte {at})",
+                        "~ [{sig}] {key}: {} → {} (первое отличие на байте {at})",
                     bytes(x, at),
                     bytes(y, at)
                 )
@@ -179,7 +185,7 @@ fn line(l: &Line) -> String {
         },
         Line::Removed { sig, key, val: v } => format!("- [{sig}] {key} = {}", val(v)),
         Line::Added { sig, key, val: v } => format!("+ [{sig}] {key} = {}", val(v)),
-        Line::Moved { sig, key } => format!("↕ [{sig}] {key}: на другом месте"),
+        Line::Moved { sig, key } => tr!("↕ [{sig}] {key}: in another place", "↕ [{sig}] {key}: на другом месте"),
     }
 }
 
@@ -195,8 +201,8 @@ fn bytes(b: &[u8], at: usize) -> String {
     let from = at.saturating_sub(4).min(b.len());
     let to = (from + 24).min(b.len());
     let hex: Vec<String> = b[from..to].iter().map(|x| format!("{x:02X}")).collect();
-    format!(
-        "({} байт) {}{}{}",
+    tr!(
+        "({} bytes) {}{}{}", "({} байт) {}{}{}",
         b.len(),
         if from > 0 { "… " } else { "" },
         hex.join(" "),

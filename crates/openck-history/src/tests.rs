@@ -44,7 +44,7 @@ fn undo_redo_bytes() {
     h.insert_record(&mut p, rec(b"MISC", 0x803, "M")).unwrap(); // a new top group
     let after = p.to_bytes();
     assert!(h.is_modified());
-    assert_eq!(h.labels().0, ["Новая запись", "Удаление записи", "Правка записи"]);
+    assert_eq!(h.labels().0, ["New Record", "Delete Record", "Edit Record"]);
     assert_eq!(
         h.changed_since_save().unwrap().into_iter().collect::<Vec<_>>(),
         [FormId(0x800), FormId(0x802), FormId(0x803)]

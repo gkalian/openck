@@ -8,6 +8,8 @@
 //! Nothing is recomputed automatically: the editor calls a computation on command or when a field is edited (ADR-0006).
 //! The rules were taken from finished Bethesda records and checked against them (`tests/real_data.rs`).
 
+use openck_lang::tr;
+
 pub mod cost;
 pub mod leveled;
 pub mod modt;
@@ -17,13 +19,14 @@ pub mod npc;
 pub enum Error {
     #[error(transparent)]
     Esp(#[from] openck_esp::Error),
-    #[error("{0}: подзапись {1} короче, чем нужно")]
+    #[error("{}", tr!("{_0}: subrecord {_1} is shorter than needed", "{_0}: подзапись {_1} короче, чем нужно"))]
     Short(openck_esp::FormId, openck_esp::Sig),
-    #[error("{0}: нет подзаписи {1}")]
+    #[error("{}", tr!("{_0}: no subrecord {_1}", "{_0}: нет подзаписи {_1}"))]
     Missing(openck_esp::FormId, openck_esp::Sig),
-    #[error("{0}: форма {1} из подзаписи {2} не найдена в наборе")]
+    #[error("{}", tr!("{_0}: form {_1} from subrecord {_2} is not in the loaded plugins",
+        "{_0}: форма {_1} из подзаписи {_2} не найдена в наборе"))]
     NoForm(openck_esp::FormId, openck_esp::FormId, openck_esp::Sig),
-    #[error("тип {0} здесь не считается")]
+    #[error("{}", tr!("type {_0} is not calculated here", "тип {_0} здесь не считается"))]
     WrongType(openck_esp::Sig),
 }
 
