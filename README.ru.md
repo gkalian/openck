@@ -28,12 +28,11 @@ Creation Kit. Написан на Rust, работает на Windows x64.
 |---|---|
 | Движение губ (`.lip`) | LipGenerator (Bethesda) |
 | Компиляция скриптов из окна редактора | PapyrusCompiler (Bethesda); `openck.exe psc` обходится без него |
-| Прослушивание звуков xWMA и озвучки | xWMAEncode (Bethesda) |
+| Запись голоса, прослушивание звуков xWMA и озвучки | xWMAEncode (Bethesda) |
 | Генерация LOD | AnvilLOD или xLODGen, TexGen и DynDOLOD |
 
 ## Что пока не работает
 
-- Запись голоса и упаковка файлов `.fuz` из окна редактора.
 - Симуляция Havok в окне рендера.
 - Создание локальных карт.
 - Соединение и разъединение плоскостей перекрытия.

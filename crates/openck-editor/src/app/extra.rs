@@ -64,7 +64,7 @@ impl App {
             Cmd::Palette => self.extra.palette.get_or_insert_with(PaletteWin::new).open = true,
             Cmd::Lips => {
                 let Some(s) = &self.s else { return };
-                match LipsWin::new(s, false) {
+                match LipsWin::new(s, false, false) {
                     Ok(w) => self.extra.lips = Some(w),
                     Err(e) => self.ask = error(e.to_string()),
                 }

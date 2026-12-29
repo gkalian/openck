@@ -136,6 +136,12 @@ pub fn hear(s: &Session, note: &str, voices: &HashMap<String, GlobalId>, last: &
     }
 }
 
+/// Play a WAV file that is in memory.
+pub fn play_wav(wav: Vec<u8>) -> bool {
+    TURN.fetch_add(1, Ordering::SeqCst);
+    start(wav)
+}
+
 /// Play a file of the game or of a mod.
 pub fn play_file(s: &Session, path: &str) -> Result<(), String> {
     TURN.fetch_add(1, Ordering::SeqCst);

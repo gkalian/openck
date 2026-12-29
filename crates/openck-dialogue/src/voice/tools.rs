@@ -89,17 +89,27 @@ impl VoiceTools {
     /// `<game>\Tools\LipGen\LipGenerator\LipGenerator.exe` (`FonixData.cdf` is required next to it) and
     /// `<game>\Tools\Audio\xwmaencode.exe`.
     pub fn for_game(root: &Path) -> Result<VoiceTools, ToolError> {
-        let lipdir = root.join("Tools").join("LipGen").join("LipGenerator");
-        let t = VoiceTools {
-            lipgen: lipdir.join("LipGenerator.exe"),
-            xwma: root.join("Tools").join("Audio").join("xwmaencode.exe"),
-        };
-        for p in [&t.lipgen, &lipdir.join("FonixData.cdf"), &t.xwma] {
+        let t = VoiceTools::places(root);
+        for p in [&t.lipgen, &t.lipgen.with_file_name("FonixData.cdf"), &t.xwma] {
             if !p.is_file() {
                 return Err(ToolError::Missing(p.clone()));
             }
         }
         Ok(t)
+    }
+
+    /// Where the tools are, there or not.
+    pub fn places(root: &Path) -> VoiceTools {
+        let tools = root.join("Tools");
+        VoiceTools {
+            lipgen: tools.join("LipGen").join("LipGenerator").join("LipGenerator.exe"),
+            xwma: tools.join("Audio").join("xwmaencode.exe"),
+        }
+    }
+
+    /// LipGenerator with its data is there.
+    pub fn has_lips(&self) -> bool {
+        self.lipgen.is_file() && self.lipgen.with_file_name("FonixData.cdf").is_file()
     }
 
     /// WAV → LIP from the response text.
@@ -159,15 +169,27 @@ impl VoiceTools {
 
     /// WAV + text → FUZ (LIP and XWM in temporary files next to `out`, deleted afterwards).
     pub fn fuz(&self, wav: &Path, text: &str, opts: &LipOptions, bitrate: Option<u32>, out: &Path) -> Result<Fuz, ToolError> {
+        self.fuz_with(wav, Lip::Text(text, opts), bitrate, out)
+    }
+
+    /// The same with lips from anywhere.
+    pub fn fuz_with(&self, wav: &Path, lips: Lip, bitrate: Option<u32>, out: &Path) -> Result<Fuz, ToolError> {
         if let Some(d) = out.parent() {
             std::fs::create_dir_all(d)?;
         }
         let lip = out.with_extension("lip.tmp");
         let xwm = out.with_extension("xwm.tmp");
         let r = (|| {
-            self.lip(wav, text, opts, &lip)?;
+            let mouth = match lips {
+                Lip::Text(text, opts) => {
+                    self.lip(wav, text, opts, &lip)?;
+                    std::fs::read(&lip)?
+                }
+                Lip::File(ready) => std::fs::read(ready)?,
+                Lip::None => Vec::new(),
+            };
             self.xwm(wav, &xwm, bitrate)?;
-            let f = Fuz::new(std::fs::read(&lip)?, std::fs::read(&xwm)?);
+            let f = Fuz::new(mouth, std::fs::read(&xwm)?);
             let tmp = out.with_extension("fuz.tmp");
             std::fs::write(&tmp, f.encode())?;
             std::fs::rename(&tmp, out)?;
@@ -177,6 +199,17 @@ impl VoiceTools {
         let _ = std::fs::remove_file(&xwm);
         r
     }
+}
+
+/// Where the lips of a FUZ come from.
+#[derive(Clone, Copy, Debug)]
+pub enum Lip<'a> {
+    /// LipGenerator makes them by the text of the response.
+    Text(&'a str, &'a LipOptions),
+    /// A `.lip` made before.
+    File(&'a Path),
+    /// A FUZ may have none: 1346 files of the game are such.
+    None,
 }
 
 /// A build job for one response.

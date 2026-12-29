@@ -416,6 +416,8 @@ type Made = (usize, std::result::Result<(), String>);
 pub struct LipsWin {
     pub open: bool,
     again: bool,
+    /// Make FUZ files with the sound in them.
+    pack: bool,
     lips: Arc<Lips>,
     /// The results as they come, and the way to stop.
     work: Option<(Receiver<Made>, Arc<AtomicBool>)>,
@@ -430,8 +432,8 @@ impl Drop for LipsWin {
 }
 
 impl LipsWin {
-    pub fn new(s: &Session, again: bool) -> Result<LipsWin> {
-        Ok(LipsWin { open: true, again, lips: Arc::new(s.lip_jobs(again)?), work: None, done: 0, errors: Vec::new() })
+    pub fn new(s: &Session, again: bool, pack: bool) -> Result<LipsWin> {
+        Ok(LipsWin { open: true, again, pack, lips: Arc::new(s.lip_jobs(again, pack)?), work: None, done: 0, errors: Vec::new() })
     }
 
     fn stop(&self) {
@@ -484,9 +486,11 @@ impl LipsWin {
         dock::window(ctx, tl("Facial Animation")).id(egui::Id::new("lips")).open(&mut open).default_size([560.0, 340.0]).resizable(true).show(ctx, |ui| {
             ui.label(tl("LIP files are made beside the WAV files of Data\\Sound\\Voice by Bethesda's LipGenerator"));
             let busy = self.work.is_some();
-            let mut again = self.again;
-            if ui.add_enabled(!busy, egui::Checkbox::new(&mut again, tl("Make anew those that are there"))).changed() {
-                match LipsWin::new(s, again) {
+            let (mut again, mut pack) = (self.again, self.pack);
+            let mut other = ui.add_enabled(!busy, egui::Checkbox::new(&mut again, tl("Make anew those that are there"))).changed();
+            other |= ui.add_enabled(!busy, egui::Checkbox::new(&mut pack, tl("Pack the sound and the lips into FUZ"))).changed();
+            if other {
+                match LipsWin::new(s, again, pack) {
                     Ok(w) => *self = w,
                     Err(e) => act = Some(WorldAct::Error(e.to_string())),
                 }

@@ -13,6 +13,7 @@ use crate::batch::{Choices, form_combo, forms};
 use crate::forms::{FormView, branch_flags, topic_head};
 use crate::look;
 use crate::i18n::tl;
+use crate::voice_take::TakeWin;
 
 #[derive(Default)]
 pub struct TalkOut {
@@ -22,6 +23,8 @@ pub struct TalkOut {
     pub status: Option<String>,
     /// Export the dialogue of the quest.
     pub export: Option<GlobalId>,
+    /// A voice file was written: the list of the game's files is to be read again.
+    pub files: bool,
 }
 
 /// What a name is asked for.
@@ -76,6 +79,13 @@ pub struct TalkWin {
     assets: Option<(GlobalId, usize, usize)>,
     /// The voice files of an info, shown under the list.
     files: Option<(GlobalId, Vec<VoiceLine>)>,
+    /// The window where a voice is recorded.
+    take: Option<TakeWin>,
+}
+
+/// The path of a voice file without its extension.
+fn stem(file: &str) -> &str {
+    file.rsplit_once('.').map_or(file, |x| x.0)
 }
 
 /// Names of forms changed by the active plugin are marked with an asterisk, as in the Object Window.
@@ -98,6 +108,12 @@ impl TalkWin {
         self.topic = self.topics().first().copied();
         self.jump = true;
         self.take(s);
+    }
+
+    /// The window of a voice for the first response of an info (`--tool voice:FORMID`).
+    pub fn record_first(&mut self, s: &Session, info: GlobalId) {
+        self.open = true;
+        self.take = s.voice_lines(info).into_iter().next().map(|l| TakeWin::new(l, s.voice_maker()));
     }
 
     /// Open with what an actor can say.
@@ -187,6 +203,7 @@ impl TalkWin {
         });
         ui.expand_to_include_rect(whole);
         self.end(ui, s, was, act, &mut out);
+        self.record(ui.ctx(), &mut out);
         out
     }
 
@@ -206,6 +223,7 @@ impl TalkWin {
         let mut act = None;
         self.lists(ui, s, &mut act, out);
         self.end(ui, s, was, act, out);
+        self.record(ui.ctx(), out);
     }
 
     /// Something typed is not in the plugin yet.
@@ -555,11 +573,26 @@ impl TalkWin {
         });
     }
 
-    /// Who can say the chosen info, and the buttons to hear it.
+    /// The window of a take, and the row of its file once it is there.
+    fn record(&mut self, ctx: &egui::Context, out: &mut TalkOut) {
+        let Some(w) = &mut self.take else { return };
+        if let Some(made) = w.show(ctx) {
+            for l in self.files.iter_mut().flat_map(|f| &mut f.1).filter(|l| l.voice == w.line.voice && l.number == w.line.number && stem(&l.file) == stem(&made.file)) {
+                (l.file, l.there) = (made.file.clone(), true);
+            }
+            out.status = Some(format!("{}: {}", tl("Voice saved"), made.file));
+            out.files = true;
+        }
+        if !w.open {
+            self.take = None;
+        }
+    }
+
+    /// Who can say the chosen info, and the buttons to hear it and to record it.
     fn voice_files(&mut self, ui: &mut Ui, s: &Session, out: &mut TalkOut) {
         let Some((_, lines)) = &self.files else { return };
         let there = lines.iter().filter(|l| l.there).count();
-        let mut close = false;
+        let (mut close, mut record) = (false, None);
         ui.horizontal(|ui| {
             ui.strong(tl("Voice"));
             ui.label(format!("{}: {there} / {}", tl("Files"), lines.len()));
@@ -577,6 +610,9 @@ impl TalkWin {
                     {
                         out.error = Some(e);
                     }
+                    if ui.small_button("⏺").on_hover_text(tl("Record Voice")).clicked() {
+                        record = Some(l.clone());
+                    }
                     ui.label(format!("{} · {}", l.number, l.voice));
                     ui.add(egui::Label::new(RichText::new(&l.text).weak()).truncate()).on_hover_text(&l.file);
                 });
@@ -584,6 +620,9 @@ impl TalkWin {
         });
         if close {
             self.files = None;
+        }
+        if let Some(l) = record {
+            self.take = Some(TakeWin::new(l, s.voice_maker()));
         }
     }
 

@@ -23,6 +23,7 @@ nav = [
     "how-to/landscape.md",
     "how-to/navmesh.md",
     "how-to/scripts.md",
+    "how-to/voice.md",
     "how-to/check-and-clean.md",
     "how-to/light-plugin.md",
     "how-to/archive.md",

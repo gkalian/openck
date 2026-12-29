@@ -14,6 +14,7 @@
 **Plugin**
 
 - [Work with Papyrus scripts](scripts.md)
+- [Record a voice](voice.md)
 - [Check and clean a plugin](check-and-clean.md)
 - [Make a plugin light (ESL)](light-plugin.md)
 - [Pack a mod into an archive](archive.md)

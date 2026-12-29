@@ -18,6 +18,7 @@ When you report a crash, attach both logs.
 |---|---|
 | `Data\<plugin>` | the active plugin itself |
 | `OpenCK_backup\` | the previous versions of the plugin, the last 20 |
+| `OpenCK_backup\Voice` | the same for voice files |
 
 A backup is called `<plugin>.<date-time>Z.bak`, the time is UTC. To restore it, copy the file to `Data` and remove everything after `.esp` from
 its name.

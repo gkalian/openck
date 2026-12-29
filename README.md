@@ -28,12 +28,11 @@ These are not included. The Bethesda tools come with the Creation Kit, so for th
 |---|---|
 | Lip sync (`.lip`) | LipGenerator (Bethesda) |
 | Compiling scripts from the editor window | PapyrusCompiler (Bethesda); `openck.exe psc` does without it |
-| Playing xWMA sounds and voice files | xWMAEncode (Bethesda) |
+| Recording voice, playing xWMA sounds and voice files | xWMAEncode (Bethesda) |
 | Generating LOD | AnvilLOD, or xLODGen, TexGen and DynDOLOD |
 
 ## What does not work yet
 
-- Recording voice, and packing `.fuz` files from the editor window.
 - Havok simulation in the Render Window.
 - Creating local maps.
 - Joining and breaking occlusion planes.

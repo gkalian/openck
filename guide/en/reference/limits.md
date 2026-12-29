@@ -1,6 +1,5 @@
 # What is missing
 
-- Recording voice and packing `.fuz` files from the editor window.
 - Havok simulation in the Render Window.
 - Creating local maps.
 - Joining and breaking occlusion planes.
@@ -17,5 +16,5 @@ OpenCK runs other programs for these tasks. They are not part of its archive.
 |---|---|---|
 | Compiling scripts from the window | PapyrusCompiler | Creation Kit |
 | Lip sync (`.lip`) | LipGenerator | Creation Kit |
-| Listening to xWMA and voice files | xWMAEncode | Creation Kit |
+| Recording voice, listening to xWMA and voice files | xWMAEncode | Creation Kit |
 | Generating LOD | AnvilLOD, or xLODGen, TexGen and DynDOLOD | the sites of their authors |

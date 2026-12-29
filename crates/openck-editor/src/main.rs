@@ -39,6 +39,7 @@ mod made_game;
 mod look;
 mod magic_dialogs;
 mod model_pane;
+mod microphone;
 mod model_window;
 mod actor;
 mod animation_pages;
@@ -98,6 +99,7 @@ mod toolbar;
 mod tools;
 mod unload_event;
 mod use_info;
+mod voice_take;
 mod world_tools;
 
 use eframe::egui;

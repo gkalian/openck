@@ -95,7 +95,7 @@ const USAGE: &str = "openck-editor [options]
   --lang en|ru          language of the interface
   --strings LANGUAGE    language of plugin strings (english, russian…)
   --data                open the Data dialog
-  --tool about|preferences|hotkeys|launch|validate|archive|scripts|compile|clean|esl|find:TEXT|batch:N|land|flow|navmesh|height:WORLD|lod|regions:WORLD/REGION/TAB|dialogue:QUEST/TAB|story:TEXT|form:FORMID/TAB|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:NAME|show:TOGGLE|menu:ITEM|ITEM|do:ITEM  a tool window after loading
+  --tool about|preferences|hotkeys|launch|validate|archive|scripts|voice:FORMID|compile|clean|esl|find:TEXT|batch:N|land|flow|navmesh|height:WORLD|lod|regions:WORLD/REGION/TAB|dialogue:QUEST/TAB|story:TEXT|form:FORMID/TAB|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:NAME|show:TOGGLE|menu:ITEM|ITEM|do:ITEM  a tool window after loading
   --screenshot FILE.png a picture of the window after loading, then exit";
 
 const USAGE_RU: &str = "openck-editor [ключи]
@@ -116,7 +116,7 @@ const USAGE_RU: &str = "openck-editor [ключи]
   --lang en|ru          язык интерфейса
   --strings ЯЗЫК        язык строк плагинов (english, russian…)
   --data                открыть диалог Data
-  --tool about|preferences|hotkeys|launch|validate|archive|scripts|compile|clean|esl|find:ТЕКСТ|batch:N|land|flow|navmesh|height:МИР|lod|regions:МИР/РЕГИОН/ВКЛАДКА|dialogue:КВЕСТ/ВКЛАДКА|story:ТЕКСТ|form:FORMID/ВКЛАДКА|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:ИМЯ|show:ПЕРЕКЛЮЧАТЕЛЬ|menu:ПУНКТ|ПУНКТ|do:ПУНКТ  окно инструмента после загрузки
+  --tool about|preferences|hotkeys|launch|validate|archive|scripts|voice:FORMID|compile|clean|esl|find:ТЕКСТ|batch:N|land|flow|navmesh|height:МИР|lod|regions:МИР/РЕГИОН/ВКЛАДКА|dialogue:КВЕСТ/ВКЛАДКА|story:ТЕКСТ|form:FORMID/ВКЛАДКА|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:ИМЯ|show:ПЕРЕКЛЮЧАТЕЛЬ|menu:ПУНКТ|ПУНКТ|do:ПУНКТ  окно инструмента после загрузки
   --screenshot ФАЙЛ.png снимок окна после загрузки и выход";
 
 fn usage() -> &'static str {
@@ -929,6 +929,11 @@ impl App {
         if let Some(q) = out.export {
             self.export_talk(q);
         }
+        if out.files
+            && let Some(Err(e)) = self.s.as_mut().map(|s| s.reload_files())
+        {
+            self.ask = Some(Ask::Message(tl("Dialogue").into(), e.to_string()));
+        }
     }
 
     fn export_talk(&mut self, quest: GlobalId) {
@@ -1135,6 +1140,11 @@ impl App {
                 Err(e) => self.ask = Some(Ask::Message(tl("Error").into(), e.to_string())),
             },
             ("scripts", _) => self.papyrus.get_or_insert_with(|| Papyrus::new(s)).open_manager(),
+            ("voice", id) => {
+                if let Some(g) = u32::from_str_radix(id, 16).ok().map(GlobalId) {
+                    self.talk.get_or_insert_with(TalkWin::default).record_first(s, g);
+                }
+            }
             ("compile", _) => self.papyrus.get_or_insert_with(|| Papyrus::new(s)).open_pick(),
             ("esl", _) => self.esl = Some(EslWin::new(s)),
             ("find", text) => {
