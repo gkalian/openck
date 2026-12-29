@@ -5,7 +5,7 @@
 An open-source plugin editor for Skyrim Special Edition / Anniversary Edition, meant as a replacement for the
 Creation Kit. Written in Rust, runs on Windows x64. 
 
-**Status: early version (0.1).** The code is tested against the game's own files, keep backups of your mods.
+**Status: early version** The code is tested against the game's own files, keep backups of your mods.
 
 ## What works
 
