@@ -23,6 +23,8 @@ const AT_ONCE: usize = 3;
 pub enum ScriptAct {
     Open(GlobalId),
     Compile(Vec<String>),
+    /// Open the source in the editor of scripts.
+    Edit(String),
     /// Compilation is over: the scripts in Data changed.
     Reload,
     Message(String),
@@ -273,6 +275,9 @@ impl Papyrus {
                                     selected.insert(x.name.clone());
                                 }
                             }
+                            if r.double_clicked() && x.source.is_some() {
+                                acts.push(ScriptAct::Edit(x.name.clone()));
+                            }
                             r.context_menu(|ui| {
                                 let ready: Vec<String> = self
                                     .scripts
@@ -288,7 +293,11 @@ impl Papyrus {
                                     info = Some(x.name.clone());
                                     ui.close_menu();
                                 }
-                                // Ours: the CK's editor of sources is not made.
+                                if ui.add_enabled(x.source.is_some(), egui::Button::new(tl("Edit Source"))).clicked() {
+                                    acts.push(ScriptAct::Edit(x.name.clone()));
+                                    ui.close_menu();
+                                }
+                                // Ours: in the program Windows has for such files.
                                 if ui.add_enabled(x.source.is_some(), egui::Button::new(tl("Open the source"))).clicked() {
                                     if let Some(p) = &x.source
                                         && let Err(e) = Command::new("explorer").arg(p).spawn()

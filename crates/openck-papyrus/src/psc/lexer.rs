@@ -164,3 +164,77 @@ pub fn lex(s: &[u8], errors: &mut Vec<Error>) -> Vec<Token> {
     out.push(Token { tok: Tok::End, span: end });
     out
 }
+
+/// What a piece of a source is, for an editor to colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Paint {
+    Keyword,
+    Number,
+    Str,
+    /// `{…}`
+    Doc,
+    Comment,
+}
+
+/// The coloured pieces of a source, in order; what is between them has no colour.
+pub fn paint(s: &[u8]) -> Vec<(Span, Paint)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    for t in lex(s, &mut Vec::new()) {
+        // Between tokens there are only spaces, comments and the ends of continued lines.
+        comments(s, from, t.span.from as usize, &mut out);
+        from = t.span.to as usize;
+        let kind = match t.tok {
+            Tok::Ident if keyword(&s[t.span.from as usize..from]) => Paint::Keyword,
+            Tok::Int | Tok::Float => Paint::Number,
+            Tok::Str => Paint::Str,
+            Tok::Doc => Paint::Doc,
+            _ => continue,
+        };
+        out.push((t.span, kind));
+    }
+    out
+}
+
+fn keyword(word: &[u8]) -> bool {
+    crate::psc::parser::KEYWORDS.iter().any(|k| word.eq_ignore_ascii_case(k.as_bytes()))
+}
+
+fn comments(s: &[u8], mut i: usize, to: usize, out: &mut Vec<(Span, Paint)>) {
+    while i < to {
+        if s[i] != b';' {
+            i += 1;
+            continue;
+        }
+        let from = i;
+        if s.get(i + 1) == Some(&b'/') {
+            i += 2;
+            while i < to && !(s[i] == b'/' && s.get(i + 1) == Some(&b';')) {
+                i += 1;
+            }
+            i = (i + 2).min(to);
+        } else {
+            while i < to && s[i] != b'\n' && s[i] != b'\r' {
+                i += 1;
+            }
+        }
+        out.push((Span { from: from as u32, to: i as u32 }, Paint::Comment));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pieces_to_colour() {
+        let s = b"ScriptName A ; one\n{doc ; no}\nint x = -5 ;/ two\n ; 7 /; + 1.5 \\ ; three\n + \"; no\" ;/ open";
+        let got: Vec<(&str, Paint)> = paint(s).into_iter().map(|(p, k)| (std::str::from_utf8(&s[p.from as usize..p.to as usize]).unwrap(), k)).collect();
+        use Paint::*;
+        assert_eq!(
+            got,
+            [("ScriptName", Keyword), ("; one", Comment), ("{doc ; no}", Doc), ("int", Keyword), ("-5", Number), (";/ two\n ; 7 /;", Comment),
+             ("1.5", Number), ("; three", Comment), ("\"; no\"", Str), (";/ open", Comment)]
+        );
+    }
+}

@@ -6,7 +6,7 @@ use crate::psc::{Error, Kind};
 use openck_lang::{pick, tr};
 
 /// Words that are never names.
-const KEYWORDS: [&str; 40] = [
+pub(super) const KEYWORDS: [&str; 40] = [
     "as", "auto", "autoreadonly", "bool", "else", "elseif", "endevent", "endfunction", "endif", "endproperty", "endstate", "endwhile",
     "event", "extends", "false", "float", "function", "global", "if", "import", "int", "length", "native", "new", "none", "parent",
     "property", "return", "scriptname", "self", "state", "string", "true", "while", "endif", "endwhile", "endstate", "endevent",

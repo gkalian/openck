@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use openck_data::Source;
-use openck_esp::{Backups, save_atomic};
 use openck_lang::{pick, tr};
 use openck_papyrus::pex::Library;
 use openck_papyrus::{Compiler, psc, vmad::Vmad};
@@ -13,7 +12,7 @@ use openck_plugins::GlobalId;
 use crate::{Error, Result, Session, other};
 
 /// Folders with sources, the first one wins: the CK's of SSE lies second, as in [`Compiler::for_game`].
-const SOURCES: [&str; 2] = ["scripts\\source\\", "source\\scripts\\"];
+pub(crate) const SOURCES: [&str; 2] = ["scripts\\source\\", "source\\scripts\\"];
 
 /// A script of the game.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -233,13 +232,7 @@ impl Session {
     }
 
     fn write_source(&self, path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-        let fail = |e: String| Error::Other(format!("{}: {e}", path.display()));
-        if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| fail(e.to_string()))?;
-        }
-        let backups = Backups { dir: self.game.join("OpenCK_backup").join("Scripts"), keep: 20 };
-        save_atomic(path, bytes, Some(&backups)).map_err(|e| fail(e.to_string()))?;
-        Ok(())
+        self.script_desk().write(path, bytes)
     }
 
     /// The names of all properties of a script and its parents, compiled or only written.

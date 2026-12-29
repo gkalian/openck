@@ -36,7 +36,6 @@ These are not included. The Bethesda tools come with the Creation Kit, so for th
 - Havok simulation in the Render Window.
 - Creating local maps.
 - Joining and breaking occlusion planes.
-- A built-in script editor: sources open in the program you have set for `.psc`.
 
 ## Building
 

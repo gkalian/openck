@@ -3,7 +3,6 @@
 - Havok simulation in the Render Window.
 - Creating local maps.
 - Joining and breaking occlusion planes.
-- A built-in script editor.
 - Skyrim Legendary Edition and other games are not supported.
 
 Menu items that are not made yet are in their places, but greyed out.

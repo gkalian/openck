@@ -31,6 +31,7 @@ use crate::i18n::{is_ru, set_ru, tl};
 use crate::objects::{Action, Objects};
 use crate::nav_jobs::{JobAct, JobWin};
 use crate::papyrus::{Papyrus, ScriptAct};
+use crate::script_editor::{self, CodeAct, CodeWin};
 use crate::preview::{Preview, Screen, screen, under_meshes};
 use crate::render::Renderer;
 use crate::render_window::keys::{Act, Chord, KEYS};
@@ -95,7 +96,7 @@ const USAGE: &str = "openck-editor [options]
   --lang en|ru          language of the interface
   --strings LANGUAGE    language of plugin strings (english, russian…)
   --data                open the Data dialog
-  --tool about|preferences|hotkeys|launch|validate|archive|scripts|voice:FORMID|compile|clean|esl|find:TEXT|batch:N|land|flow|navmesh|height:WORLD|lod|regions:WORLD/REGION/TAB|dialogue:QUEST/TAB|story:TEXT|form:FORMID/TAB|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:NAME|show:TOGGLE|menu:ITEM|ITEM|do:ITEM  a tool window after loading
+  --tool about|preferences|hotkeys|launch|validate|archive|scripts|source:NAME|voice:FORMID|compile|clean|esl|find:TEXT|batch:N|land|flow|navmesh|height:WORLD|lod|regions:WORLD/REGION/TAB|dialogue:QUEST/TAB|story:TEXT|form:FORMID/TAB|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:NAME|show:TOGGLE|menu:ITEM|ITEM|do:ITEM  a tool window after loading
   --screenshot FILE.png a picture of the window after loading, then exit";
 
 const USAGE_RU: &str = "openck-editor [ключи]
@@ -116,7 +117,7 @@ const USAGE_RU: &str = "openck-editor [ключи]
   --lang en|ru          язык интерфейса
   --strings ЯЗЫК        язык строк плагинов (english, russian…)
   --data                открыть диалог Data
-  --tool about|preferences|hotkeys|launch|validate|archive|scripts|voice:FORMID|compile|clean|esl|find:ТЕКСТ|batch:N|land|flow|navmesh|height:МИР|lod|regions:МИР/РЕГИОН/ВКЛАДКА|dialogue:КВЕСТ/ВКЛАДКА|story:ТЕКСТ|form:FORMID/ВКЛАДКА|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:ИМЯ|show:ПЕРЕКЛЮЧАТЕЛЬ|menu:ПУНКТ|ПУНКТ|do:ПУНКТ  окно инструмента после загрузки
+  --tool about|preferences|hotkeys|launch|validate|archive|scripts|source:NAME|voice:FORMID|compile|clean|esl|find:ТЕКСТ|batch:N|land|flow|navmesh|height:МИР|lod|regions:МИР/РЕГИОН/ВКЛАДКА|dialogue:КВЕСТ/ВКЛАДКА|story:ТЕКСТ|form:FORMID/ВКЛАДКА|form:FORMID/model|form:FORMID/head|form:FORMID/effect|hover:FORMID|report:ИМЯ|show:ПЕРЕКЛЮЧАТЕЛЬ|menu:ПУНКТ|ПУНКТ|do:ПУНКТ  окно инструмента после загрузки
   --screenshot ФАЙЛ.png снимок окна после загрузки и выход";
 
 fn usage() -> &'static str {
@@ -313,6 +314,10 @@ pub struct App {
     check: Option<CheckWin>,
     archive: Option<ArchiveWin>,
     papyrus: Option<Papyrus>,
+    /// The editor of scripts; it outlives a set of plugins, as what is typed there is not theirs.
+    code: Option<CodeWin>,
+    /// The script to open there (`--tool source:NAME`).
+    source: Option<String>,
     batch: Option<BatchWin>,
     height: Option<HeightWin>,
     regions: Option<RegionWin>,
@@ -393,6 +398,8 @@ impl App {
             job: None,
             archive: None,
             papyrus: None,
+            code: None,
+            source: None,
             batch: None,
             height: None,
             regions: None,
@@ -1129,7 +1136,7 @@ impl App {
         self.job = None;
     }
 
-    /// `validate`, `archive`, `scripts`, `compile`, `clean`, `esl`, `find`, `find:ТЕКСТ`, `land`, `flow`, `navmesh`, `height[:МИР]`, `lod`, `regions[:МИР[/РЕГИОН[/номер вкладки]]]`, `batch` or `batch:N` with the action's number (the menu and `--tool`).
+    /// `validate`, `archive`, `scripts`, `source:ИМЯ`, `compile`, `clean`, `esl`, `find`, `find:ТЕКСТ`, `land`, `flow`, `navmesh`, `height[:МИР]`, `lod`, `regions[:МИР[/РЕГИОН[/номер вкладки]]]`, `batch` or `batch:N` with the action's number (the menu and `--tool`).
     fn open_tool(&mut self, t: &str) {
         let Some(s) = &self.s else { return };
         match t.split_once(':').map_or((t, ""), |(a, b)| (a, b)) {
@@ -1145,6 +1152,7 @@ impl App {
                     self.talk.get_or_insert_with(TalkWin::default).record_first(s, g);
                 }
             }
+            ("source", name) => self.source = Some(name.to_string()),
             ("compile", _) => self.papyrus.get_or_insert_with(|| Papyrus::new(s)).open_pick(),
             ("esl", _) => self.esl = Some(EslWin::new(s)),
             ("find", text) => {
@@ -1424,13 +1432,42 @@ impl App {
         }
     }
 
+    /// The source of a script in the editor.
+    fn edit_script(&mut self, ctx: &egui::Context, name: &str) {
+        let Some(s) = &self.s else { return };
+        crash::crumb(&format!("edit script {name}"));
+        CodeWin::of(&mut self.code, s.script_desk(), ctx).open(ctx, name);
+    }
+
+    fn code_window(&mut self, ctx: &egui::Context) {
+        if let Some(name) = script_editor::asked(ctx).or(self.source.take()) {
+            self.edit_script(ctx, &name);
+        }
+        let Some(w) = &mut self.code else { return };
+        let acts = w.show(ctx);
+        if !w.open {
+            self.code = None;
+        }
+        for CodeAct::Compile(name) in acts {
+            let Some(s) = &self.s else { continue };
+            if let Err(e) = self.papyrus.get_or_insert_with(|| Papyrus::new(s)).compile(ctx, s, vec![name]) {
+                self.ask = Some(Ask::Message(tl("Script Editor").into(), e));
+            }
+        }
+    }
+
     fn script_windows(&mut self, ctx: &egui::Context) {
+        self.code_window(ctx);
         let (Some(s), Some(w)) = (&mut self.s, &mut self.papyrus) else { return };
         for a in w.show(ctx, s) {
             let failed = match a {
                 ScriptAct::Open(g) => {
                     self.open_form(g);
                     return;
+                }
+                ScriptAct::Edit(name) => {
+                    CodeWin::of(&mut self.code, s.script_desk(), ctx).open(ctx, &name);
+                    Ok(())
                 }
                 ScriptAct::Message(e) => Err(e),
                 ScriptAct::Compile(names) => {
@@ -2484,7 +2521,9 @@ impl App {
                 });
             }
             Ask::Close => {
-                let name = self.s.as_ref().map(|s| s.active_name().to_string()).unwrap_or_default();
+                let mut names: Vec<&str> = self.s.iter().filter(|s| s.is_modified()).map(|s| s.active_name()).collect();
+                names.extend(self.code.iter().flat_map(|w| w.unsaved()));
+                let name = names.join(", ");
                 modal("close", tl("Unsaved changes"), &mut |ui| {
                     ui.label(format!("{} {name}?", tl("Save changes to")));
                     look::buttons(ui, |ui| {
@@ -2494,10 +2533,12 @@ impl App {
                                 a.save_heights();
                                 a.save_region();
                                 a.save_talk();
-                                if a.ask.is_none() {
+                                if a.ask.is_none() && a.s.as_ref().is_some_and(|s| s.is_modified()) {
                                     a.save(false);
                                 }
-                                if a.ask.is_none() {
+                                // What was not written tells why in its own window.
+                                let scripts = a.code.as_mut().is_none_or(CodeWin::save_all);
+                                if a.ask.is_none() && scripts {
                                     a.may_close = true;
                                 }
                             }));
@@ -2702,7 +2743,7 @@ impl App {
             return;
         }
         let ready = self.loading.is_none() && (self.s.is_some() || self.data.is_some() || self.ask.is_some());
-        let drawing = matches!(&self.renderer, Some(Ok(r)) if r.busy() || (self.st.render && self.render.busy()));
+        let drawing = matches!(&self.renderer, Some(Ok(r)) if r.busy() || (self.st.render && self.render.busy())) || self.code.as_ref().is_some_and(CodeWin::checking);
         if ready {
             // Models and textures come from worker threads.
             self.settled = if drawing { 0 } else { self.settled + 1 };
@@ -2734,7 +2775,7 @@ impl eframe::App for App {
             self.title = title;
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.may_close {
-            if (self.s.as_ref().is_some_and(|s| s.is_modified()) || self.height.as_ref().is_some_and(|h| h.edited) || self.regions.as_ref().is_some_and(RegionWin::edited)) && self.args.screenshot.is_none() {
+            if (self.s.as_ref().is_some_and(|s| s.is_modified()) || self.height.as_ref().is_some_and(|h| h.edited) || self.regions.as_ref().is_some_and(RegionWin::edited) || self.code.as_ref().is_some_and(CodeWin::edited)) && self.args.screenshot.is_none() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.ask = Some(Ask::Close);
             } else {

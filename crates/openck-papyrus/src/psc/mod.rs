@@ -16,6 +16,7 @@ mod parser;
 pub use ast::{Script, Span};
 pub use check::{Analysis, Def, DefKind, Reference, Type, check, references};
 pub use compile::{Stamp, compile, compile_with};
+pub use lexer::{Paint, paint};
 pub use library::{Library, Source};
 pub use parser::parse;
 

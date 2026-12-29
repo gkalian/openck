@@ -384,7 +384,12 @@ fn window(ui: &mut Ui, s: &mut Session, v: &mut [Script], view: &mut FormView, s
         }
         if props.is_empty() && script.properties.is_empty() {
             ui.label(tl("The script has no properties"));
-            add_property(ui, s, &name, sv);
+            ui.horizontal(|ui| {
+                add_property(ui, s, &name, sv);
+                if ui.add_enabled(s.script_desk().has(&name), egui::Button::new(tl("Edit Source"))).clicked() {
+                    crate::script_editor::ask_open(ui.ctx(), &name);
+                }
+            });
             return;
         }
         ui.columns(2, |c| {
@@ -449,6 +454,9 @@ fn names(ui: &mut Ui, s: &mut Session, script: &mut Script, props: &[PropInfo], 
     ui.horizontal(|ui| {
         let name = shown(&script.name);
         add_property(ui, s, &name, sv);
+        if ui.add_enabled(s.script_desk().has(&name), egui::Button::new(tl("Edit Source"))).clicked() {
+            crate::script_editor::ask_open(ui.ctx(), &name);
+        }
         if ui.button(tl("Auto-Fill All")).on_hover_text(tl("Forms whose ID is the name of the property")).clicked() {
             for p in props {
                 if script.property(&p.name).is_none() {

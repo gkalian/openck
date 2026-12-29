@@ -63,6 +63,8 @@ mod rule_knobs;
 mod scene;
 mod scene_dialogs;
 mod scene_list;
+mod script_check;
+mod script_editor;
 mod scripts;
 mod service_forms;
 mod settings_window;

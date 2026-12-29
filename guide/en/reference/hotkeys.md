@@ -141,3 +141,14 @@ The keys of the modes, of copying and undo, and those held together with the mou
 | `Ctrl+F` | select a triangle by its number |
 | `3`, `4` | generation, advanced generation |
 | `Ctrl+F1`, `Ctrl+F2` | finalize the cell, find cover |
+
+## Script Editor
+
+| Key | Action |
+|---|---|
+| `Ctrl+S` | save the script |
+| `F7` | save and compile |
+| `F12`, `Ctrl` and a click | go to the definition |
+| `Alt+←` | back |
+| `Ctrl+F` | search |
+| `F3`, `Shift+F3` | next match, previous match |
