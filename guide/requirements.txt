@@ -1,0 +1,3 @@
+# Python 3.11 or newer. Tarn 1.1.0 is tested with Zensical up to 0.1.7.
+zensical==0.1.7
+zensical-tarn==1.1.0

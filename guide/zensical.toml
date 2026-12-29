@@ -1,0 +1,79 @@
+# The English user guide, the root of the site. Zensical has one language per project, so every language has a config of its own.
+# Build: zensical build -f guide/zensical.toml --strict
+[project]
+site_name = "OpenCK"
+site_description = "User guide of OpenCK, a plugin editor for Skyrim Special Edition"
+site_url = "https://gkalian.github.io/openck/"
+repo_url = "https://github.com/gkalian/openck"
+repo_name = "gkalian/openck"
+docs_dir = "en"
+site_dir = "site"
+nav = [
+  {"Home" = "index.md"},
+  {"Getting started" = [
+    "tutorials/index.md",
+    "tutorials/install.md",
+    "tutorials/first-plugin.md",
+    "tutorials/first-object.md",
+  ]},
+  {"How-to guides" = [
+    "how-to/index.md",
+    "how-to/windows.md",
+    "how-to/find.md",
+    "how-to/render-window.md",
+    "how-to/landscape.md",
+    "how-to/navmesh.md",
+    "how-to/scripts.md",
+    "how-to/check-and-clean.md",
+    "how-to/light-plugin.md",
+    "how-to/archive.md",
+    "how-to/translate.md",
+  ]},
+  {"Reference" = [
+    "reference/index.md",
+    "reference/command-line.md",
+    "reference/hotkeys.md",
+    "reference/files.md",
+    "reference/limits.md",
+  ]},
+  {"How it works" = [
+    "explanation/index.md",
+    "explanation/saving.md",
+    "explanation/creation-kit.md",
+  ]},
+]
+
+[project.theme]
+name = "tarn"
+language = "en"
+# This list replaces the theme's own one, so its two defaults are repeated.
+features = [
+  "navigation.tabs",
+  "navigation.indexes",
+  "navigation.footer",
+  "navigation.top",
+  "toc.follow",
+  "search.highlight",
+  "content.code.copy",
+]
+
+# As in the Russian guide: the fonts of the theme have no Cyrillic letters.
+[project.theme.font]
+text = "Noto Sans"
+code = "Noto Sans Mono"
+
+[project.extra]
+alternate = [
+  { name = "English", link = "/openck/", lang = "en" },
+  { name = "Русский", link = "/openck/ru/", lang = "ru" },
+]
+
+[project.extra.tarn.labels]
+tutorial = "Tutorial"
+howto = "How-to guide"
+reference = "Reference"
+explanation = "Explanation"
+
+# Without this Zensical copies the package files of the theme into the site.
+[project.plugins.exclude]
+glob = ["__init__.py", "__pycache__/*", "mkdocs_theme.yml"]

@@ -1,0 +1,68 @@
+name: Guide
+
+# The user guide on GitHub Pages. It describes the latest release, so a push to main does not publish it:
+# - after a successful Release: from the files of its tag, but not for a pre-release (v1.1.0-beta.1);
+# - by hand (Actions → Guide → Run workflow): from any branch or tag, for the first time or a correction between releases.
+# Both run on main, the only branch the github-pages environment lets deploy by default.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or tag to publish the guide from
+        default: main
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    # head_branch is the name of the tag; a hyphen in it means a pre-release.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && !contains(github.event.workflow_run.head_branch, '-'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || format('refs/tags/{0}', github.event.workflow_run.head_branch) }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: guide/requirements.txt
+
+      - run: pip install -r guide/requirements.txt
+
+      # English is the root of the site, Russian goes into its folder: the order matters.
+      - name: Build the site
+        run: |
+          zensical build -f guide/zensical.toml --strict
+          zensical build -f guide/zensical.ru.toml --strict
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: guide/site
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

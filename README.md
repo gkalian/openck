@@ -65,6 +65,8 @@ Tests that need real game files are skipped unless you point to the game folder:
 
 ## Documentation
 
+The [user guide](https://gkalian.github.io/openck/) describes the latest release; its source is in `guide/`.
+
 The design documentation (file formats, design decisions, roadmap) will be published later; until then, comments that refer to
 `docs/` lead nowhere. Libraries are in `crates/`, command-line tools in `tools/`; each crate starts with a module comment describing it.
 
