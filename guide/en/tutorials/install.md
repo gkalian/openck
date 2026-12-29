@@ -26,8 +26,8 @@ There are four programs in the archive:
 
 ## Language
 
-The editor starts in Russian. To switch it to English, open the last menu, **Расширения**, then **Язык → English**. The menu is now called
-**Extensions**.
+On the first start the editor takes the language of Windows: Russian on a Russian Windows, English on any other. To change it, open
+**Extensions → Language**. The choice is remembered.
 
 **Extensions → Language of strings** is a different setting: it chooses the language of the names and texts of the game itself.
 
