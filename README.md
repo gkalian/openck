@@ -14,7 +14,9 @@ Creation Kit. Written in Rust, runs on Windows x64.
 - **Forms:** Object Window, edit windows for 112 form types laid out as in the Creation Kit, Use Info, text search, batch actions.
 - **World:** Cell View and Render Window (place, move, rotate and scale references), landscape, Heightmap Editor, water flow, regions.
 - **Navmesh:** editing and generation, with Recast or from collision.
-- **Quests and dialogue:** quests, aliases, scenes, packages, conditions, dialogue branches and views, Story Manager.
+- **Quests and dialogue:** quests, aliases, scenes, packages, conditions, dialogue branches and views, Story Manager,
+  recording voice into `.fuz`.
+- **Papyrus:** a script editor that shows errors as you type, Papyrus Manager, compiling, script properties.
 - **Previews:** models, actors, animations, particles, weather, existing distant LOD.
 - **Tools:** BSA packing, cleaning (ITM and UDR), ESL conversion, JSON export, reports.
 - **Command line:** `openck.exe` checks, cleans and merges plugins, compiles Papyrus, exports and imports translations, builds navmeshes and

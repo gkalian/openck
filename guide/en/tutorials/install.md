@@ -5,7 +5,7 @@
 - Windows x64;
 - Skyrim Special Edition or Anniversary Edition, installed.
 
-The Creation Kit is not required. You will want it if you compile scripts from the editor window, make lip sync or listen to voice files:
+The Creation Kit is not required. You will want it if you compile scripts from the editor window, make lip sync, record voice or listen to voice files:
 OpenCK runs [Bethesda's tools](../reference/limits.md#other-programs) for that.
 
 ## Download and run
