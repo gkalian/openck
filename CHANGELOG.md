@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 (2026-12-30)
+
+- docs: minor update according to the recent changes ([ed09e05](https://github.com/gkalian/openck/commit/ed09e05ad4074a21e6a758d8f9ace66e4e65caa1))
+- feat: add a Papyrus script editor ([3e81242](https://github.com/gkalian/openck/commit/3e81242b8a1c33d4247b3f624e905a66d429ce93))
+- feat: record voice and pack it into FUZ from the editor ([f27f6cb](https://github.com/gkalian/openck/commit/f27f6cb7964fd5530e5fb05393251bd5b43b6fba))
+- fix: show all messages in English or Russian ([e54f59a](https://github.com/gkalian/openck/commit/e54f59a1a65ecaaf06108781d07ec375f2604a79))
+- fix: take the interface language from Windows on the first start ([18c24ec](https://github.com/gkalian/openck/commit/18c24ece371a1b6db9a18b246a3f3a38f056095b))
+- docs: add the user guide in English and Russian, publish it with releases ([6a25e09](https://github.com/gkalian/openck/commit/6a25e095196c5e3e9d7ea1ebe55e274c4384ad54))
+
 ## 1.0.0 (2026-12-28)
 
 - ci: take the version and the changelog from the release tag ([370f43c](https://github.com/gkalian/openck/commit/370f43c264790229a7fde68a3f019d046bb8e83f))
