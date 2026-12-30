@@ -122,7 +122,7 @@ pub fn armature(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormVi
     let all: Vec<(usize, GlobalId)> = (0..n).filter_map(|i| Some((i, GlobalId(number(form, &at, i, col)? as u32)))).collect();
     let v: Vec<_> = all.iter().copied().filter(|(_, g)| view.all_models || race.is_none_or(|r| s.addon_fits(*g, r))).collect();
     let row = view.rows.get("Armature").copied().unwrap_or(usize::MAX);
-    let cols = [Col { title: "Biped Model", share: 1.0, center: false }];
+    let cols = [Col { title: "", share: 1.0, center: false }];
     let can = Can { new: &["Add"], delete: true, open: true, ..Can::default() };
     let id = ui.id().with("armature");
     let out = list_box::show(ui, id, ui.available_size(), &cols, v.len(), row, can, &mut |i, _| s.editor_id(v[i].1).into());
@@ -194,7 +194,7 @@ fn slot_rows(ui: &mut Ui, h: f32, names: &[String], x: &mut u32) {
         if on {
             ui.painter().rect_filled(r, 0.0, v.selection.bg_fill);
         }
-        let text = format!("{} - {}", 30 + i, names.get(i).map_or("", |n| n));
+        let text = format!("{} - {}", 30 + i, names.get(i).filter(|n| !n.is_empty()).map_or(tl("Unnamed"), |n| n));
         let color = if on { v.selection.stroke.color } else { v.widgets.inactive.fg_stroke.color };
         let font = eframe::egui::TextStyle::Body.resolve(ui.style());
         ui.painter().with_clip_rect(r).text(r.left_center() + vec2(4.0, 0.0), eframe::egui::Align2::LEFT_CENTER, text, font, color);

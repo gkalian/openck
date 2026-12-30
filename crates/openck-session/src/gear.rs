@@ -92,6 +92,11 @@ impl Session {
         out
     }
 
+    /// The weapons and arrows that lie in the inventory themselves: the CK's picture shows none from leveled lists.
+    pub(crate) fn at_hand(&self, npc: &Fields) -> Vec<GlobalId> {
+        self.links_in(npc, b"CNTO", 0).into_iter().filter(|g| [*b"WEAP", *b"AMMO"].contains(&self.kind(*g))).collect()
+    }
+
     /// What is in the inventory of an actor.
     pub(crate) fn carried(&self, npc: &Fields) -> Vec<GlobalId> {
         let mut out = Vec::new();

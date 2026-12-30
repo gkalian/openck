@@ -49,8 +49,13 @@ pub static COLUMNS: layout::Table = &[
     // With the seconds it takes to fade, to a whole number.
     (col("Duration", 0.12), layout::Show::With(|s, f, at, i| look(s, f, at, i).map_or_else(String::new, |e| (e.duration as f32 + e.taper).round().to_string()))),
     (col("Cost", 0.09), layout::Show::With(|s, f, at, i| look(s, f, at, i).map_or_else(String::new, |e| (e.cost as i32).to_string()))),
-    (col("Magic School", 0.23), layout::Show::With(|s, f, at, i| look(s, f, at, i).map_or_else(String::new, |e| e.school.into()))),
+    (col("Magic School", 0.23), layout::Show::With(|s, f, at, i| look(s, f, at, i).map_or_else(String::new, |e| school_name(&e).into()))),
 ];
+
+/// The CK leaves an effect of no school empty.
+fn school_name(e: &EffectLook) -> &'static str {
+    if e.school == "None" { "" } else { e.school }
+}
 
 /// The name of the magic effect, its editor ID if it has none, with the actor value it works on.
 fn name(s: &Session, form: &Form, at: Path, i: usize) -> String {
@@ -295,7 +300,7 @@ pub fn school(ui: &mut Ui, s: &mut Session, form: &mut Form, _: &mut FormView) {
     let at = form.list(EFFECTS.name).unwrap_or_default();
     let all = (0..form.value.element_count(&at)).filter_map(|i| look(s, form, &at, i));
     let top = all.reduce(|a, b| if b.cost as i32 > a.cost as i32 { b } else { a });
-    label(ui, crate::i18n::tl(top.map_or("(No Effects)", |e| e.school)));
+    label(ui, crate::i18n::tl(top.map_or("(No Effects)", |e| school_name(&e))));
 }
 
 /// Test concatenated effect descriptions: what the game will show, with the numbers in it.

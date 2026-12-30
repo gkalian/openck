@@ -3528,6 +3528,8 @@ static PAIRS: &[(&str, &str)] = &[
     ("No Player Activation", "Игрок не активирует"),
     ("Papyrus Scripts", "Скрипты Papyrus"),
     ("Pause", "Пауза"),
+    ("Resume", "Продолжить"),
+    ("Unnamed", "Без имени"),
     ("Perk Entry", "Запись перка"),
     ("Perk icon", "Иконка перка"),
     ("Phase", "Фаза"),

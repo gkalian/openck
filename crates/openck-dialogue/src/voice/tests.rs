@@ -83,6 +83,10 @@ fn names() {
         "dialoguena_"
     );
     assert_eq!(
+        shown_stem("MQ201Malborn", "MQ201MalbornPostQuestTopic", 0x0104_CBB4, 1),
+        "MQ201Malbo_MQ201MalbornPos_0004CBB4_1"
+    );
+    assert_eq!(
         file_stem("DialogueGeneric", "", 0x0210_9C70, 1),
         "dialoguegeneric__00109c70_1"
     );

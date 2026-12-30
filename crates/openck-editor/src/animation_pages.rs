@@ -500,7 +500,7 @@ pub fn walk(ui: &mut Ui, _: &mut Session, _: &mut Form, view: &mut FormView) {
 
 pub fn pause(ui: &mut Ui, _: &mut Session, _: &mut Form, view: &mut FormView) {
     let m = &mut view.portrait.figure.moves.clock;
-    if button(ui, if m.stopped { "Play" } else { "Pause" }).clicked() {
+    if button(ui, short(if m.stopped { "Resume" } else { "Pause" })).clicked() {
         m.stopped = !m.stopped;
     }
 }

@@ -2124,11 +2124,12 @@ fn dressed_game(tag: &str) -> Session {
         list(0x861, 4, &[0x831, 0x842, 0x840]),
         rec(b"OTFT", 0x870, vec![(b"EDID", zs("Suit")), (b"INAM", [id(0x861), id(0x833)].concat())]),
         rec(b"OTFT", 0x871, vec![(b"EDID", zs("Ride")), (b"INAM", id(0x834))]),
-        npc(0x880, 0x800, 1, &[0x840, 0x860, 0x845, 0x831, 0x832, 0x834]),
+        npc(0x880, 0x800, 1, &[0x840, 0x841, 0x860, 0x845, 0x831, 0x832, 0x834]),
         npc(0x881, 0x800, 3, &[0x842, 0x843, 0x844, 0x846, 0x850, 0x851, 0x852, 0x840]),
         npc(0x882, 0x801, 3, &[0x840]),
         npc(0x883, 0x800, 0, &[0x840]),
         npc(0x884, 0x800, 2, &[0x844, 0x840, 0x850, 0x851, 0x852]),
+        npc(0x885, 0x800, 1, &[0x860]),
     ]);
     Session::open(&OpenOptions { game: root, plugins: vec!["D.esm".into()], active: Active::New("T.esp".into()) }).unwrap()
 }
@@ -2157,6 +2158,7 @@ fn gear_of_actors() {
     assert_eq!(holders, ["", "WeaponBow", "QUIVER"]);
     assert_eq!(worn_by(&of(0x882)), ["w840"], "a child carries a weapon too, and the skin is not for it");
     assert_eq!(worn_by(&of(0x883)), ["skin", "w840"], "none is geared up");
+    assert_eq!(worn_by(&of(0x885)), ["skin"], "a weapon of a leveled list is not shown");
     std::fs::remove_dir_all(&s.game).unwrap();
 }
 
@@ -2497,8 +2499,8 @@ fn indexes_of_addon_nodes() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Export Quest Dialogue: topics of branches first, then by category; in a topic by voice types and then by infos. `Y` is
-/// for infos that require post-processing; a file that is not found is named as a wav.
+/// Export Quest Dialogue: topics of branches first, the last of a branch first, then by category; in a topic by voice types
+/// and then by infos. `Y` is for infos that require post-processing; a file that is not found is named as an xwm.
 #[test]
 fn rows_of_quest_dialogue() {
     let root = game("talk-rows");
@@ -2515,20 +2517,32 @@ fn rows_of_quest_dialogue() {
         let f = vec![(b"EDID", zs(name)), (b"QNAM", four(0x810)), (b"DATA", vec![0, category, 0, 0]), (b"SNAM", b"CUST".to_vec())];
         p.insert_record(rec(b"DIAL", id, f)).unwrap();
     }
+    p.insert_record(rec(b"DLBR", 0x828, vec![(b"EDID", zs("Branch")), (b"QNAM", four(0x810)), (b"SNAM", four(0x823))])).unwrap();
+    for (id, name) in [(0x822u32, "Answer"), (0x823, "Start")] {
+        let f = vec![(b"EDID", zs(name)), (b"BNAM", four(0x828)), (b"QNAM", four(0x810)), (b"DATA", vec![0; 4]), (b"SNAM", b"CUST".to_vec())];
+        p.insert_record(rec(b"DIAL", id, f)).unwrap();
+        let f = vec![(b"ENAM", vec![0; 4]), (b"PNAM", four(0)), (b"CNAM", vec![0]), (b"ANAM", four(0x803)), (b"TRDT", vec![0; 24]), (b"NAM1", zs("Yes.")), (b"NAM2", zs(""))];
+        p.insert_info(FormId(id), rec(b"INFO", id + 0x20, f), None).unwrap();
+    }
+    let action = [(b"ANAM", vec![0, 0]), (b"ALID", four(0)), (b"SNAM", four(2)), (b"DATA", four(0x823)), (b"ANAM", vec![])];
+    let scene = [(b"EDID", zs("Talk"))].into_iter().chain(action).chain([(b"PNAM", four(0x810))]).collect();
+    p.insert_record(rec(b"SCEN", 0x829, scene)).unwrap();
     for (topic, id, prev, text, flags) in [(0x820u32, 0x830u32, 0u32, "Hm.", 0x10u8), (0x821, 0x831, 0, "One.", 0), (0x821, 0x832, 0x831, "Two.", 0)] {
         let f = vec![(b"ENAM", vec![0, flags, 0, 0]), (b"PNAM", four(prev)), (b"CNAM", vec![0]), (b"TRDT", vec![0; 24]), (b"NAM1", zs(text)), (b"NAM2", zs(""))];
         p.insert_info(FormId(topic), rec(b"INFO", id, f), None).unwrap();
     }
     std::fs::write(root.join("Data").join("A.esm"), p.to_bytes()).unwrap();
-    let s = Session::open(&OpenOptions { game: root.clone(), plugins: vec!["A.esm".into()], active: Active::New("T.esp".into()) }).unwrap();
+    let mut s = Session::open(&OpenOptions { game: root.clone(), plugins: vec!["A.esm".into()], active: Active::New("T.esp".into()) }).unwrap();
     let quest = GlobalId(0x810);
     let to = root.join("out.txt");
-    assert_eq!(s.export_quest_dialogue(quest, &to).unwrap(), 6);
+    assert_eq!(s.export_quest_dialogue(quest, &to).unwrap(), 8);
     let text = String::from_utf8(std::fs::read(&to).unwrap()).unwrap();
     let rows: Vec<Vec<&str>> = text.lines().skip(1).map(|l| l.split('\t').collect()).collect();
     let short: Vec<[&str; 4]> = rows.iter().map(|r| [r[11], r[5], r[20], r[22]]).collect();
     let row = |t, v, x, y| [t, v, x, y];
     assert_eq!(short, [
+        row("Start", "VoiceA", "Yes.", ""),
+        row("Answer", "VoiceA", "Yes.", ""),
         row("First", "VoiceA", "One.", ""),
         row("First", "VoiceA", "Two.", ""),
         row("First", "VoiceB", "One.", ""),
@@ -2536,7 +2550,14 @@ fn rows_of_quest_dialogue() {
         row("Later", "VoiceA", "Hm.", "Y"),
         row("Later", "VoiceB", "Hm.", "Y"),
     ]);
-    assert!(rows.iter().all(|r| r[15].ends_with(".wav") && r[16] == "File Not Found"));
+    assert!(rows.iter().all(|r| r[15].ends_with(".xwm") && r[16] == "File Not Found"));
+    assert!(rows.iter().all(|r| r.len() == 25 && r[0] == "FFFFFFFF" && r[19].is_empty()), "a tab ends the row");
+    assert_eq!([rows[0][1], rows[0][2], rows[2][2], rows[2][4]], ["NpcVoiceA", "NpcVoiceA", "--", "--"]);
+    assert_eq!(rows[0][15], "Data\\Sound\\Voice\\A.esm\\VoiceA\\Quest_Start_00000843_0.xwm");
+    // Export Scene Dialogue: the quest first in the name of the file, no tab at the end of a row.
+    assert_eq!(s.export_scene_dialogue(quest, &[GlobalId(0x801)], &root).unwrap(), 1);
+    let text = String::from_utf8(std::fs::read(root.join("SceneDialogue_QuestVoiceA.txt")).unwrap()).unwrap();
+    assert_eq!(text.lines().nth(1).unwrap(), "FFFFFFFF\tQuest\tTalk\t\tVoiceA\tQuest_Start_00000843_0\tYes.\t\tNeutral 0\t\t\t2");
     std::fs::remove_dir_all(&root).unwrap();
 }
 

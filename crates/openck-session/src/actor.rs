@@ -224,7 +224,8 @@ impl Session {
         for a in worn {
             self.addons(a, &who, 0, &mut out.body);
         }
-        for (weapon, holder) in self.weapons(&items) {
+        let arms = gear.as_ref().map(|g| self.at_hand(g)).unwrap_or_default();
+        for (weapon, holder) in self.weapons(&arms) {
             let Some(mut m) = self.hung(weapon) else { continue };
             m.body = Some(Box::new(BodyLook { skeleton: who.look.skeleton.clone(), holder, ..Default::default() }));
             out.body.push(m);

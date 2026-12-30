@@ -19,8 +19,10 @@ const QUEST_LIMIT: usize = 10;
 /// is cut to 10, and the topic to whatever remains of 25. A topic without an editor ID is an empty string
 /// (`dialoguegeneric__00109c70_1`).
 pub fn stem_prefix(quest: &str, topic: &str) -> String {
-    let q = quest.to_ascii_lowercase();
-    let t = topic.to_ascii_lowercase();
+    cut(&quest.to_ascii_lowercase(), &topic.to_ascii_lowercase())
+}
+
+fn cut(q: &str, t: &str) -> String {
     if q.len() + t.len() <= NAME_LIMIT {
         return format!("{q}_{t}");
     }
@@ -37,6 +39,11 @@ pub fn file_stem(quest: &str, topic: &str, info: u32, response: u8) -> String {
         stem_prefix(quest, topic),
         info & 0x00FF_FFFF
     )
+}
+
+/// The same as the CK writes it in its tables: with the letters of the editor IDs.
+pub fn shown_stem(quest: &str, topic: &str, info: u32, response: u8) -> String {
+    format!("{}_{:08X}_{response}", cut(quest, topic), info & 0x00FF_FFFF)
 }
 
 /// The full path in Data, lowercase.

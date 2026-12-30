@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use openck_dialogue::quest::export::topic_order;
-use openck_dialogue::voice::{Speakers, VOICE_DIR, file_stem};
+use openck_dialogue::voice::{Speakers, VOICE_DIR, file_stem, shown_stem};
 use openck_esp::{Field, FormId, RecordFlags, Sig};
 use openck_lang::tr;
 use openck_plugins::{GlobalId, Slot};
@@ -22,6 +22,8 @@ const CATEGORY: [&str; 8] = ["Topic", "Favor Dialogue", "Scene", "Combat", "Favo
 const TYPE: [&str; 8] = ["PlayerDialogue", "FavorDialogue", "SceneDialogue", "Combat", "Favors", "Detection", "Service", "Miscellaneous"];
 const EMOTIONS: [&str; 8] = ["Neutral", "Anger", "Disgust", "Fear", "Sad", "Happy", "Surprise", "Puzzled"];
 const GET_IS_ID: u16 = 72;
+/// LINE ID: the CK writes it for every response.
+const NO_LINE: &str = "FFFFFFFF";
 
 /// A response of an info by one of those who can say it.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,7 +39,6 @@ pub struct VoiceLine {
 
 /// A response of an info.
 struct Said {
-    line: u32,
     emotion: String,
     number: u8,
     text: String,
@@ -113,7 +114,7 @@ impl Session {
                 (b"TRDT", _) => {
                     let n = |at| u32_at(&x.data, at).unwrap_or(0);
                     let emotion = format!("{} {}", EMOTIONS.get(n(0) as usize).unwrap_or(&"?"), n(4) as i32);
-                    out.push(Said { line: n(8), emotion, number: x.data.get(12).copied().unwrap_or(0), text: String::new(), notes: String::new() });
+                    out.push(Said { emotion, number: x.data.get(12).copied().unwrap_or(0), text: String::new(), notes: String::new() });
                 }
                 (b"NAM1", Some(r)) => r.text = flat(&self.field_text(i.plugin, Sig(*b"INFO"), x)),
                 (b"NAM2", Some(r)) => r.notes = flat(&self.encoding.decode(&x.data)),
@@ -198,11 +199,14 @@ impl Session {
     /// Export Quest Dialogue; the number of rows.
     pub fn export_quest_dialogue(&self, quest: GlobalId, path: &std::path::Path) -> Result<usize> {
         let name = self.editor_id(quest);
-        type Rows = (usize, GlobalId, Vec<(GlobalId, String)>);
+        /// Whether the topic is out of branches, its category and its branch.
+        type Group = (bool, usize, Option<GlobalId>);
+        type Rows = (Group, GlobalId, Vec<(GlobalId, String)>);
         let rows: Vec<Rows> = self.each_voiced(quest, |i, t, voices| {
+            let group = (t.branch.is_none(), t.category, t.branch);
             // What an info takes from a shared one is not its own.
             if link(self, i.plugin, &i.fields, b"DNAM").is_some() {
-                return (t.category, t.form, Vec::new());
+                return (group, t.form, Vec::new());
             }
             let said = self.said(i);
             let home = &self.set.plugins[self.set.chain(i.form)[0]].entry.name;
@@ -213,16 +217,19 @@ impl Session {
             let post = find(&i.fields, b"ENAM").and_then(|x| x.data.get(1)).is_some_and(|b| b & 1 << 4 != 0);
             let branch = t.branch.map_or("(none)".into(), |b| self.editor_id(b));
             let mut out = Vec::new();
-            for (v, npc) in voices {
+            // The actor is named only by the field Speaker, not by a condition.
+            let race = link(self, i.plugin, &i.fields, b"ANAM").map_or(String::new(), |n| self.race_of(n));
+            for v in voices.into_keys() {
                 let voice = self.editor_id(v);
-                let (who, race) = npc.map_or((String::new(), String::new()), |n| (self.editor_id(n), self.race_of(n)));
                 for (n, r) in said.iter().enumerate() {
                     let stem = self.stem_of(&name, &t.edid, i.form, r.number);
                     let (file, there, late) = self.voice_file(home, &voice, &stem, i.form);
+                    let shown = shown_stem(&name, &t.edid, Slot::of_global(i.form.0).1, r.number);
+                    let ext = if there { file.rsplit('.').next().unwrap_or_default() } else { "xwm" };
                     let cells = [
-                        format!("{:08X}", r.line),
+                        NO_LINE.into(),
                         or_dashes(speaker.clone()),
-                        or_dashes(who.clone()),
+                        or_dashes(speaker.clone()),
                         get.into(),
                         or_dashes(race.clone()),
                         voice.clone(),
@@ -234,31 +241,35 @@ impl Session {
                         t.edid.clone(),
                         format!("FormID {:08X}", i.form.0),
                         (n + 1).to_string(),
-                        stem,
-                        file,
+                        shown.clone(),
+                        format!("Data\\Sound\\Voice\\{home}\\{voice}\\{shown}.{ext}"),
                         if there { "File Found" } else { "File Not Found" }.into(),
                         late,
                         flat(&t.text),
-                        or_dashes(prompt.clone()),
+                        prompt.clone(),
                         r.text.clone(),
                         r.emotion.clone(),
                         if post { "Y" } else { "" }.into(),
                         r.notes.clone(),
+                        // The rows of the CK end with a tab, the head does not.
+                        String::new(),
                     ];
                     out.push((v, cells.join("\t")));
                 }
             }
-            (t.category, t.form, out)
+            (group, t.form, out)
         });
-        // The CK takes the topics of branches, then the others by category; in a topic it goes over voice types, and for
-        // each over the infos.
-        let mut topics: Vec<(usize, GlobalId)> = Vec::new();
-        for (category, topic, _) in &rows {
-            if topics.last() != Some(&(*category, *topic)) {
-                topics.push((*category, *topic));
+        // The CK takes the topics of branches, those of a branch from the last to the first, then the others by category; in a
+        // topic it goes over voice types, and for each over the infos. The branches themselves go by a hash table there, here
+        // by FormID.
+        let mut topics: Vec<(Group, GlobalId)> = Vec::new();
+        for (group, topic, _) in &rows {
+            if topics.last() != Some(&(*group, *topic)) {
+                topics.push((*group, *topic));
             }
         }
         topics.sort_by_key(|t| t.0);
+        topics.chunk_by_mut(|a, b| a.0 == b.0).filter(|c| !c[0].0.0).for_each(<[_]>::reverse);
         let place: HashMap<GlobalId, usize> = topics.iter().enumerate().map(|(n, t)| (t.1, n)).collect();
         let mut rows: Vec<(usize, GlobalId, String)> = rows.into_iter().flat_map(|(_, t, all)| all.into_iter().map(move |(v, row)| (t, v, row))).map(|(t, v, row)| (place[&t], v, row)).collect();
         rows.sort_by_key(|r| (r.0, r.1));
@@ -343,7 +354,7 @@ impl Session {
         out
     }
 
-    /// Export Scene Dialogue: a file `SceneDialogue_<voice><quest>.txt` in `folder` for each of the voice types. What
+    /// Export Scene Dialogue: a file `SceneDialogue_<quest><voice>.txt` in `folder` for each of the voice types. What
     /// others say in the same scenes goes to the column SUPPORTING DIALOGUE. The number of rows.
     pub fn export_scene_dialogue(&mut self, quest: GlobalId, voices: &[GlobalId], folder: &std::path::Path) -> Result<usize> {
         let talk = self.scene_talk(quest);
@@ -370,12 +381,12 @@ impl Session {
                         for r in self.said(&i) {
                             let (text, other) = if mine { (r.text, String::new()) } else { (String::new(), r.text) };
                             let cells = [
-                                format!("{:08X}", r.line),
+                                NO_LINE.into(),
                                 name.clone(),
                                 self.editor_id(*scene),
                                 alias(a.alias),
                                 self.editor_id(v),
-                                self.stem_of(&stem_quest, &stem_topic, i.form, r.number),
+                                shown_stem(&stem_quest, &stem_topic, Slot::of_global(i.form.0).1, r.number),
                                 text,
                                 other,
                                 r.emotion,
@@ -388,7 +399,7 @@ impl Session {
                     }
                 }
             }
-            total += self.write_table(&folder.join(format!("SceneDialogue_{}{name}.txt", self.editor_id(voice))), SCENE_HEAD, &rows)?;
+            total += self.write_table(&folder.join(format!("SceneDialogue_{name}{}.txt", self.editor_id(voice))), SCENE_HEAD, &rows)?;
         }
         Ok(total)
     }
@@ -557,7 +568,7 @@ mod tests {
             s.encoding.decode(&b).lines().map(|l| l.split('\t').map(String::from).collect()).collect()
         };
         let t = table("quest.txt");
-        assert!(t.len() == n + 1 && t.iter().all(|r| r.len() == 24), "{:?}", t.iter().find(|r| r.len() != 24));
+        assert!(t.len() == n + 1 && t[0].len() == 24 && t[1..].iter().all(|r| r.len() == 25), "{:?}", t[1..].iter().find(|r| r.len() != 25));
         // An info without conditions on the speaker may be said by many who have no file: a response is counted once.
         let all: BTreeSet<&String> = t[1..].iter().map(|r| &r[14]).collect();
         let found: BTreeSet<&String> = t.iter().filter(|r| r[16] == "File Found").map(|r| &r[14]).collect();
@@ -571,7 +582,7 @@ mod tests {
         let v = voices[0].clone();
         let n = s.export_scene_dialogue(q, &[v.0], &dir).unwrap();
         let t: Vec<Vec<String>> = {
-            let b = std::fs::read(dir.join(format!("SceneDialogue_{}MQ101.txt", v.1))).unwrap();
+            let b = std::fs::read(dir.join(format!("SceneDialogue_MQ101{}.txt", v.1))).unwrap();
             s.encoding.decode(&b).lines().map(|l| l.split('\t').map(String::from).collect()).collect()
         };
         assert!(n > 0 && t.len() == n + 1 && t.iter().all(|r| r.len() == 12));
