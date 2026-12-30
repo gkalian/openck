@@ -410,7 +410,15 @@ fn id_of(form: &Form, at: &[u16], i: usize, field: &'static str) -> String {
     form_of(form, at, i, field).map(|g| format!("{:08X}", g.0)).unwrap_or_default()
 }
 
-pub const SOUND_ID: Show = Show::With(|_, form, at, i| id_of(form, at, i, "Sound"));
+/// The CK shows the descriptor of a sound marker, not the marker the record names.
+fn heard(s: &Session, form: &Form, at: &[u16], i: usize) -> Option<GlobalId> {
+    let g = form_of(form, at, i, "Sound")?;
+    let of = s.open_form(g).ok().filter(|f| f.sig.0 == *b"SOUN").and_then(|f| f.link(b"SDSC"));
+    Some(of.unwrap_or(g))
+}
+
+pub const SOUND: Show = Show::With(|s, form, at, i| heard(s, form, at, i).map(|g| s.editor_id(g)).unwrap_or_default());
+pub const SOUND_ID: Show = Show::With(|s, form, at, i| heard(s, form, at, i).map(|g| format!("{:08X}", g.0)).unwrap_or_default());
 pub const STATIC_ID: Show = Show::With(|_, form, at, i| id_of(form, at, i, ""));
 pub const STATIC_MODEL: Show = Show::With(|s, form, at, i| {
     let f = form_of(form, at, i, "").and_then(|g| s.open_form(g).ok());

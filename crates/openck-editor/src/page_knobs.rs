@@ -6,6 +6,7 @@ use openck_model::Value;
 use openck_plugins::GlobalId;
 use openck_session::{Form, Session};
 use openck_world::CellKind;
+use openck_world::lighting::{self, Lighting};
 
 use crate::columns::left;
 use crate::forms::FormView;
@@ -39,6 +40,38 @@ pub fn layer(ui: &mut Ui, _: &mut Session, _: &mut Form, view: &mut FormView) {
 /// The texture of the chosen layer.
 pub fn noise(form: &Form, view: &FormView) -> Place {
     Some((form.path(NOISE[view.rows.get(LAYER).copied().unwrap_or(0)])?, ""))
+}
+
+/// Waters older than the fields of the layers keep all three textures in one place; the CK shows those.
+fn old_noise(form: &Form, view: &FormView) -> Option<Vec<u16>> {
+    let k = view.rows.get(LAYER).copied().unwrap_or(0);
+    if there(form, NOISE[k]) {
+        return None;
+    }
+    let p = layout::under(form, &["Old Noise Textures", LAYERS.get(k)?])?;
+    form.value.get_path(&p).is_some().then_some(p)
+}
+
+pub fn noise_file(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    static NEW: W = W::In(noise, "", layout::What::File("Textures", "dds"));
+    match old_noise(form, view) {
+        Some(p) => layout::button_like(ui, &s.form_text(form, &p)),
+        None => layout::placed(ui, s, form, view, &NEW),
+    }
+}
+
+pub fn has_flow(form: &Form, _: &FormView) -> bool {
+    form.bytes(b"FNAM").and_then(|b| b.first().copied()).unwrap_or(0) & 8 != 0
+}
+
+/// Without the flow map its scale is grey and shows 1.
+pub fn flow_scale(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    static SCALE: W = W::F(b"DNAM", "Noise Properties - Flowmap Scale", "");
+    if has_flow(form, view) {
+        return layout::placed(ui, s, form, view, &SCALE);
+    }
+    ui.disable();
+    layout::button_like(ui, "1.0000");
 }
 
 /// A number of the chosen layer: the slider up to `hi`, or without it the number itself. Flow normals have none.
@@ -115,6 +148,50 @@ pub fn stop_current(ui: &mut Ui, form: &mut Form, view: &mut FormView, k: usize)
 
 pub fn has_water(form: &Form, _: &FormView) -> bool {
     form.bytes(b"DATA").and_then(|b| b.first().copied()).unwrap_or(0) & 2 != 0
+}
+
+/// The water of a cell without one of its own, by the number the CK has it under.
+const DEFAULT_WATER: GlobalId = GlobalId(0x18);
+
+pub fn cell_water(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    static WATER: W = W::V(b"XCWT", "Water");
+    if has_water(form, view) {
+        return layout::placed(ui, s, form, view, &WATER);
+    }
+    ui.disable();
+    let shown = s.editor_id(form.link(b"XCWT").unwrap_or(DEFAULT_WATER));
+    layout::button_like(ui, if shown.is_empty() { tl("NONE") } else { &shown });
+}
+
+const INSIDE: u8 = 1;
+const TRAVEL: u8 = 4;
+
+/// One cannot travel from an interior: there the bit allows it, and the CK shows the opposite of it.
+fn stays(data: u8) -> bool {
+    (data & TRAVEL != 0) != (data & INSIDE != 0)
+}
+
+pub fn no_travel(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    let Some(mut b) = form.bytes(b"DATA").filter(|b| !b.is_empty()) else { return };
+    let mut on = stays(b[0]);
+    if layout::tick(ui, &mut on, "Can't Travel From Here") {
+        b[0] ^= TRAVEL;
+        view.note(form.set_bytes(b"DATA", Some(&b)));
+    }
+}
+
+/// The cell with the light of its template where bit `bit` of Inherits says so; `None` while it has its own.
+pub fn lit(s: &Session, form: &Form, view: &mut FormView, bit: u8) -> Option<Form> {
+    let own = Lighting::decode(&form.bytes(b"XCLL")?).filter(|l| l.inherits >> bit & 1 != 0)?;
+    let g = form.link(b"LTMP")?;
+    if let std::collections::hash_map::Entry::Vacant(e) = view.others.entry(g) {
+        e.insert(s.open_form(g).ok()?);
+    }
+    let t = &view.others[&g];
+    let all = own.with_template(&lighting::template_of(&t.bytes(b"DATA")?, t.bytes(b"DALC").as_deref())?);
+    let mut out = form.clone();
+    out.set_bytes(b"XCLL", Some(&all.encode())).ok()?;
+    Some(out)
 }
 
 pub fn causes_damage(form: &Form, _: &FormView) -> bool {
@@ -469,6 +546,34 @@ mod tests {
         set_velocity(&mut f, 1, [0.0; 3]).unwrap();
         assert!(f.bytes(b"XWCN").is_none() && f.bytes(b"XWCU").is_none());
         std::fs::remove_dir_all(folder("cell-currents")).ok();
+    }
+
+    /// The numbers are those of WhiterunBanneredMare: what is inherited is shown from the template, the record stays.
+    #[test]
+    fn light_of_a_template() {
+        use crate::made_game::{folder, game, rec};
+        let own = Lighting { ambient: [14, 13, 12, 0], fog_near: 512.0, power: 1.0, inherits: 0x9F, ..Lighting::default() };
+        let t = Lighting { ambient: [57, 53, 49, 0], fog_near: 128.0, power: 3.0, ..Lighting::default() };
+        let sides = [&[62, 53, 51, 0][..], &[0; 24], &1.0_f32.to_le_bytes()].concat();
+        let s = game("cell-light", vec![
+            rec(b"CELL", 0x801, "Inn", vec![(b"DATA", vec![0xA1, 0]), (b"XCLL", own.encode()), (b"LTMP", 0x802u32.to_le_bytes().to_vec())]),
+            rec(b"LGTM", 0x802, "Light", vec![(b"DATA", t.encode()), (b"DALC", sides)]),
+        ]);
+        let mut f = s.open_form(GlobalId(0x801)).unwrap();
+        let mut view = FormView::default();
+        let l = Lighting::decode(&lit(&s, &f, &mut view, 0).unwrap().bytes(b"XCLL").unwrap()).unwrap();
+        assert_eq!((l.ambient, l.sides[0], l.fog_near, l.power), ([57, 53, 49, 0], [62, 53, 51, 0], 128.0, 1.0));
+        assert!(lit(&s, &f, &mut view, 8).is_none());
+        assert_eq!(f.bytes(b"XCLL").unwrap(), own.encode());
+        // Nothing to inherit from.
+        f.set_bytes(b"LTMP", Some(&[0; 4])).unwrap();
+        assert!(lit(&s, &f, &mut view, 0).is_none());
+        std::fs::remove_dir_all(folder("cell-light")).ok();
+    }
+
+    #[test]
+    fn travel_from_a_cell() {
+        assert_eq!([0xA1, 0xA5, 0x00, 0x04].map(stays), [true, false, false, true]);
     }
 
     /// The lists of the interiors and of a world have no cell in common, a cell opens the list it is in.

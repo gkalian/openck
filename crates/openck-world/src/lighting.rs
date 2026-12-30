@@ -157,8 +157,13 @@ impl Lighting {
 /// Template lighting (LGTM): `DATA`, side colors from `DALC`.
 pub fn template(fields: &[Field]) -> Option<Lighting> {
     let get = |s: &[u8; 4]| fields.iter().find(|f| f.sig.0 == *s).map(|f| &f.data[..]);
-    let mut l = Lighting::decode(get(b"DATA")?)?;
-    if let Some(d) = get(b"DALC").filter(|d| d.len() == 32) {
+    template_of(get(b"DATA")?, get(b"DALC"))
+}
+
+/// The same from the two subrecords.
+pub fn template_of(data: &[u8], sides: Option<&[u8]>) -> Option<Lighting> {
+    let mut l = Lighting::decode(data)?;
+    if let Some(d) = sides.filter(|d| d.len() == 32) {
         l.sides = std::array::from_fn(|i| d[4 * i..4 * i + 4].try_into().unwrap());
         l.fresnel = f32_at(d, 28)?;
     }

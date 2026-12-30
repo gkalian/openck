@@ -134,7 +134,19 @@ impl Numbers {
 
 /// The parameter as it is read, with the one that depends on another.
 fn kind(c: &Condition, k: usize) -> ParamKind {
-    if c.function == VATS && k == 1 { vats_param(c.params[0]) } else { c.param_kind(k) }
+    if c.function == VATS && k == 1 {
+        return vats_param(c.params[0]);
+    }
+    // Some functions take the number of an alias or of a package data always, without the mark.
+    match c.function_def().map(|f| CONDITION_PARAM_TYPES[f.params[k] as usize]) {
+        Some("ptAlias") => ParamKind::Alias,
+        Some("ptPackdata") => ParamKind::PackData,
+        _ => c.param_kind(k),
+    }
+}
+
+fn takes(c: &Condition, what: ParamKind) -> bool {
+    (0..2).any(|k| kind(c, k) == what)
 }
 
 /// A member of an event as a number of a condition: two letters.
@@ -374,7 +386,7 @@ impl CondView {
 
     fn numbers(&mut self, s: &mut Session, form: &Form, view: &mut FormView, list: &[Condition]) -> Numbers {
         let all = || list.iter().chain(self.item.iter().flat_map(|i| std::iter::once(&i.c).chain(&i.params)));
-        let packs = all().any(|c| c.run_on == run_on::PACKAGE_DATA || c.has(flag::PACKDATA));
+        let packs = all().any(|c| c.run_on == run_on::PACKAGE_DATA || takes(c, ParamKind::PackData));
         let mut aliases = view.aliases.clone();
         if form.sig == Sig(*b"INFO") {
             let known = self.aliases.as_ref().filter(|a| a.0 == form.form).map(|a| a.1.clone());
@@ -858,8 +870,9 @@ mod tests {
                 let Some(at) = form.list("Conditions").or_else(|| crate::layout::member(&form, "Quest Dialogue Conditions")) else { continue };
                 let Some(list) = form.conditions_at(&at) else { continue };
                 // The quest of a response is looked for in the whole file.
-                let need = sig != b"INFO" || aliases < 40 && list.iter().any(|c| c.has(flag::ALIASES) || c.run_on == run_on::QUEST_ALIAS);
-                if !need && sig == b"INFO" && aliases >= 40 {
+                let by_alias = |c: &Condition| takes(c, ParamKind::Alias) || c.run_on == run_on::QUEST_ALIAS;
+                let need = sig != b"INFO" || list.iter().any(by_alias);
+                if need && sig == b"INFO" && aliases >= 40 {
                     continue;
                 }
                 let names = if need { own.numbers(&mut s, &form, &mut view, &list) } else { Numbers::default() };
@@ -867,10 +880,13 @@ mod tests {
                     let row = format!("{} | {} | {}", target(c, &names), params(&s, c, &names), value(&s, c));
                     assert!(!row.contains('?') && !row.is_empty(), "{} {row}", s.describe(g));
                     n += 1;
-                    if sig == b"INFO" && (c.has(flag::ALIASES) || c.run_on == run_on::QUEST_ALIAS) {
+                    if sig == b"INFO" && by_alias(c) {
                         aliases += usize::from(!names.aliases.is_empty());
                     }
-                    lost += usize::from(row.contains("INVALID"));
+                    if row.contains("INVALID") {
+                        lost += 1;
+                        if lost < 40 { println!("{} {} {row}", s.describe(g), c.function_name()); }
+                    }
                 }
             }
         }
@@ -954,6 +970,11 @@ mod tests {
         c.params[0] = 3;
         assert_eq!(params(&s, &c, &n), "Alias: Guard");
         assert_eq!(kind_name(&c, 0), "ObjectReferenceID");
+        // GetInCurrentLocAlias takes an alias without the mark.
+        let mut named = fresh();
+        set_function(&mut named, 360, 0);
+        named.params[0] = 3;
+        assert_eq!((named.function_name(), params(&s, &named, &n)), ("GetInCurrentLocAlias".into(), "Alias: Guard".into()));
         let mut list = vec![fresh(), c.clone()];
         assert_eq!((paste(&mut list, 0, vec![c.clone(), c.clone()]), list.len()), (2, 4));
         assert_eq!((paste(&mut Vec::new(), 0, vec![c]), paste(&mut list, 1, vec![])), (0, 1));

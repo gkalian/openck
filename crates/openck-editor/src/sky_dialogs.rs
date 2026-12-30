@@ -10,7 +10,7 @@ use crate::rule_knobs as rules;
 use crate::sky_knobs::{self as sky, Of};
 
 static WEATHER_SOUNDS: List = List {
-    table: &[(left("Editor ID", 0.5), Show::Form(0)), (left("Form ID", 0.2), sky::SOUND_ID), (left("Type", 0.3), Show::Field(1))],
+    table: &[(left("Editor ID", 0.5), sky::SOUND), (left("Form ID", 0.2), sky::SOUND_ID), (left("Type", 0.3), Show::Field(1))],
     ..List::new("Sounds", "Sounds", &[(0, "Sound", "Sound"), (0, "Type", "Type")])
 };
 static SKY_STATICS: List = List {

@@ -310,6 +310,10 @@ mod tests {
         let fills: Vec<String> = (0..quest.value.element_count(&at)).map(|i| crate::quest::fill_name(&s, &quest, &at, i)).collect();
         assert_eq!(fills.iter().filter(|f| *f == "Forced: NONE").count(), 9, "{fills:?}");
         assert!(fills[13].starts_with("Forced: DA05Skin") && fills[17].starts_with("Forced: DA05Hirc"), "{fills:?}");
+        // Those of Favor001 that only have conditions (favor001-aliases.jpg there).
+        let quest = s.open_form(GlobalId(0x0004_03B0)).unwrap();
+        let at = quest.list("Aliases").unwrap();
+        assert_eq!([1, 2, 3].map(|i| crate::quest::fill_name(&s, &quest, &at, i)), ["Conditions"; 3]);
 
         let (mut same, mut differ) = (0, Vec::new());
         for g in s.forms_of(Sig(*b"ALCH")) {

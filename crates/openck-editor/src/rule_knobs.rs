@@ -73,7 +73,9 @@ pub fn zone_faction(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut Fo
 
 /// The ranks of the owner, if it is a faction.
 fn rank(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, owner: Option<GlobalId>, (sig, field): (S4, &str)) {
-    let ranks = owner.filter(|g| s.sig_of(*g) == Some(Sig(*b"FACT"))).map_or(Vec::new(), |g| s.ranks_of(g));
+    let owner = owner.filter(|g| s.sig_of(*g) == Some(Sig(*b"FACT")));
+    let faction = owner.is_some();
+    let ranks = owner.map_or(Vec::new(), |g| s.ranks_of(g));
     if ranks.is_empty() {
         ui.disable();
     }
@@ -81,7 +83,8 @@ fn rank(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, owne
     change(form, view, sig, field, |v| {
         let Value::Int(x) = v else { return false };
         let mut cur = *x as i32;
-        let shown = ranks.iter().find(|r| r.0 == cur).map_or(String::new(), name);
+        let none = if faction { tl("NONE") } else { "" };
+        let shown = ranks.iter().find(|r| r.0 == cur).map_or(none.to_string(), name);
         egui::ComboBox::from_id_salt("rank").width(ui.available_width()).selected_text(shown).truncate().show_ui(ui, |ui| {
             for r in &ranks {
                 ui.selectable_value(&mut cur, r.0, name(r));

@@ -110,6 +110,8 @@ pub enum W {
     When(fn(&Form, &FormView) -> bool, &'static W),
     /// Part of an actor by its Template Flag: what the template gives is grey and shows the template's data.
     From(u32, &'static W),
+    /// Part of the light of a cell by its bit of Inherits: what the lighting template gives is grey and shows its data.
+    Lit(u8, &'static W),
     /// Drawn by code of its own.
     Own(fn(&mut Ui, &mut Session, &mut Form, &mut FormView)),
 }
@@ -362,7 +364,7 @@ fn label_of(w: &W) -> &'static str {
         W::Pick(..) => "Select Color",
         W::One(.., l) => l,
         W::In(_, l, _) => l,
-        W::When(_, w) | W::From(_, w) => label_of(w),
+        W::When(_, w) | W::From(_, w) | W::Lit(_, w) => label_of(w),
         W::Own(_) | W::Conds | W::CondsOf(_) | W::Place(_) | W::Tabs(_) | W::Browse(_) => "",
         W::Text(l, _) | W::Box(l) | W::Radio(_, _, l) | W::Unless(_, _, _, l) | W::Sound(_, l) | W::Edit(_, _, l) => l,
         W::El(l, k) => l.cols[*k].2,
@@ -564,7 +566,8 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
     match d.format {
         IntFormat::Plain if is_alias(view, d) => {
             let names = &view.aliases;
-            if let Some(i) = ui.scope(|ui| wide(ui, view.exact, id, &alias_name(view, was), names.len(), |i| names[i].1.clone())).inner {
+            let shown = if was < 0 { tl("NONE").to_string() } else { alias_name(view, was) };
+            if let Some(i) = ui.scope(|ui| wide(ui, view.exact, id, &shown, names.len(), |i| names[i].1.clone())).inner {
                 *x = i.map_or(-1, |i| names[i].0);
             }
         }
@@ -704,7 +707,7 @@ pub fn models(ws: &'static [W], out: &mut Vec<(S4, S4, &'static str)>) {
             }
             W::Place(at) => at.iter().for_each(|a| one(&a.1, out)),
             W::Tabs(pages) => pages.iter().flat_map(|p| p.cols).for_each(|c| models(c, out)),
-            W::When(_, w) | W::From(_, w) => one(w, out),
+            W::When(_, w) | W::From(_, w) | W::Lit(_, w) => one(w, out),
             _ => {}
         }
     }
@@ -850,6 +853,13 @@ fn widget(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, w:
                 None => widget(ui, s, form, view, w),
             }
         }
+        W::Lit(bit, w) => match crate::page_knobs::lit(s, form, view, bit) {
+            Some(mut other) => {
+                ui.disable();
+                widget(ui, s, &mut other, view, w);
+            }
+            None => widget(ui, s, form, view, w),
+        },
         W::In(at, label, what) => part_of(ui, s, form, view, at, label, what),
         W::Mult(sig, field) => {
             change(form, view, sig, field, |v| {
@@ -1039,7 +1049,7 @@ fn part_of(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, a
             What::Browse(.., text) => _ = button(ui, short(text)),
             What::Picture(_) | What::Conds => {}
             What::List(_) | What::Grid(_) | What::Forms => _ = ui.painter().rect(ui.max_rect(), 0.0, ui.visuals().extreme_bg_color, frame(ui), egui::StrokeKind::Inside),
-            _ => button_like(ui, ""),
+            _ => button_like(ui, tl(label)),
         }
         return;
     };
@@ -2335,7 +2345,7 @@ mod tests {
         for w in ws {
             f(w);
             match w {
-                W::When(_, x) | W::From(_, x) => walk(std::slice::from_ref(*x), f),
+                W::When(_, x) | W::From(_, x) | W::Lit(_, x) => walk(std::slice::from_ref(*x), f),
                 W::Place(x) => x.iter().for_each(|a| walk(std::slice::from_ref(&a.1), f)),
                 W::Tabs(x) => x.iter().flat_map(|p| p.cols).for_each(|c| walk(c, f)),
                 _ => {}

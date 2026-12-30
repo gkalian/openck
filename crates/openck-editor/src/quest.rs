@@ -287,7 +287,8 @@ fn fill_of(form: &Form, at: &[u16]) -> u16 {
 
 /// An alias nothing is said of but its conditions; without them too the CK writes it as a reference that was not chosen.
 fn unfilled(form: &Form, el: &[u16]) -> String {
-    let n = inside(form, el, "Conditions").map_or(0, |c| form.value.element_count(&c));
+    let list = inside(form, el, "Match Conditions").and_then(|p| inside(form, &p, "Conditions"));
+    let n = list.map_or(0, |c| form.value.element_count(&c));
     if n == 0 && !is_location(el) { "Forced: NONE".into() } else { tl("Conditions").into() }
 }
 
@@ -625,7 +626,7 @@ pub fn external(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormVi
     let link = |i| fill_at(form, view, k, &[i], "").and_then(|p| number(form, &p.0));
     let (Some(quest), Some((path, _))) = (link(0).filter(|x| *x != 0), fill_at(form, view, k, &[1], "")) else {
         ui.disable();
-        button_like(ui, "");
+        button_like(ui, tl("NONE"));
         return;
     };
     let quest = GlobalId(quest as u32);
