@@ -174,6 +174,13 @@ impl Clock {
         }
     }
 
+    /// The sound of what was played before does not go on over the next.
+    pub fn hush(&self) {
+        if self.loud && !self.last.is_empty() {
+            sound::stop();
+        }
+    }
+
     /// Find the sounds of the notes.
     pub fn tune(&mut self, s: &Session) {
         self.voices = sound::voices(s, self.notes.iter().map(|n| &n.text[..]));
@@ -390,7 +397,9 @@ impl Moves {
         });
         let asked = self.clip.is_none() && self.error.is_none() && shown > 0;
         let other = out.row != shown || asked;
-        if other {
+        // A click on the chosen one plays it from the start.
+        if other || out.again.is_some() {
+            self.clock.hush();
             self.choose(s, out.row.checked_sub(1));
         }
         self.clock.tick(ui);
@@ -708,6 +717,41 @@ mod tests {
         m.face.phonemes[1] = 1.0;
         let (_, moved) = m.pose(&s, npc, bones, 0).unwrap();
         assert!(!moved.is_empty());
+    }
+
+    /// A click on a row plays it at once from the start, on the chosen one too; a pause holds, but at the new one.
+    #[test]
+    fn a_click_plays() {
+        let Some(s) = open() else { return };
+        let mut m = Moves::default();
+        m.project(&s, s.actor_race(GlobalId(0x0001_414D)), false);
+        let names: Vec<String> = m.project.as_ref().unwrap().animations.iter().map(|a| a.1.clone()).collect();
+        let (ctx, mut time, mut row) = (egui::Context::default(), 0.0, NONE);
+        let mut click = |m: &mut Moves, k: usize| {
+            let at = pos2(40.0, 1.0 + list_box::HEADER + list_box::ROW * (k as f32 + 0.5));
+            let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            // Long enough after the last click not to be the second one of two.
+            for (wait, events) in [(1.0, vec![egui::Event::PointerMoved(at)]), (0.1, vec![press(true)]), (0.1, vec![press(false)])] {
+                time += wait;
+                let input = egui::RawInput { time: Some(time), events, screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 300.0))), ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| row = m.choice(ui, &s, vec2(300.0, 300.0), row).unwrap_or(row));
+                });
+            }
+            assert_eq!(row, k);
+        };
+        // The frame of the click itself goes on by no more than a tenth.
+        let fresh = |m: &Moves, k: usize| m.clip.as_ref().is_some_and(|c| c.0 == names[k - 1]) && m.clock.time <= 0.1;
+        for k in [3, 5, 5, 2] {
+            click(&mut m, k);
+            assert!(fresh(&m, k) && m.clock.plays(), "{k}: {:?} at {}", m.clip.as_ref().map(|c| &c.0), m.clock.time);
+            m.clock.seek(m.clock.whole * 0.9);
+        }
+        m.clock.stopped = true;
+        click(&mut m, 4);
+        assert!(fresh(&m, 4) && m.clock.time == 0.0 && !m.clock.plays());
+        click(&mut m, 0);
+        assert!(m.clip.is_none() && m.error.is_none() && m.clock.whole == 0.0);
     }
 
     /// A wolf that turns to the left does so by the table of clips.

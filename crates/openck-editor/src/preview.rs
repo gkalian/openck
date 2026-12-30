@@ -419,7 +419,9 @@ impl Machine {
             let out = list_box::show(ui, id, vec2(wide * 0.4, size.y), &[col(title, 1.0)], n + 1, self.row, can, &mut |i, _| {
                 i.checked_sub(1).map_or(" NONE".to_string(), |i| files.map_or_else(|| acts[i].name.clone(), |f| f[i].0.clone())).into()
             });
-            if out.row != self.row {
+            // A click on the chosen one plays it from the start: a door that has opened opens again.
+            if out.row != self.row || out.again.is_some() {
+                self.clock.hush();
                 self.choose(s, out.row);
             }
             self.clock.show_notes(ui, vec2(wide * 0.3, size.y));

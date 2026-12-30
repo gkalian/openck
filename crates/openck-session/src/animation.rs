@@ -259,6 +259,12 @@ impl Session {
         if female { own.or(man) } else { man }.filter(|p| !p.is_empty())
     }
 
+    /// The base object of a reference as its record has it: the world need not be read.
+    pub fn base_object(&self, reference: GlobalId) -> Option<GlobalId> {
+        let (p, f) = self.shown_fields(reference)?;
+        u32_at(&find(&f, b"NAME")?.data, 0).map(|x| self.set.to_global(p, openck_esp::FormId(x)))
+    }
+
     pub fn actor_race(&self, npc: GlobalId) -> Option<GlobalId> {
         let traits = self.template_for(npc, USE_TRAITS);
         let (p, f) = self.shown_fields(traits)?;

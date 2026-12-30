@@ -245,8 +245,21 @@ fn recount(form: &Form, sig: &[u8; 4]) -> bool {
     effects(&form.value) != effects(&form.original) || auto(form) != auto(&old)
 }
 
+/// As the CK does at OK: an enchantment with Auto-Calc that was edited gets the counted cost and amount, which its window
+/// shows all along (`EnchArmorResistShockBase`: 373 in the game, 196 after OK, 2026-12-30).
+pub fn settle_cost(s: &Session, form: &mut Form) -> openck_session::Result<()> {
+    let Some(mut b) = form.bytes(b"ENIT").filter(|b| form.sig.0 == *b"ENCH" && b.len() >= 16 && b[4] & 1 == 0) else { return Ok(()) };
+    let x = form.list(EFFECTS.name).map_or(0, |at| sum(s, form, &at)).to_le_bytes();
+    if b[..4] == x && b[12..16] == x {
+        return Ok(());
+    }
+    b[..4].copy_from_slice(&x);
+    b[12..16].copy_from_slice(&x);
+    form.set_bytes(b"ENIT", Some(&b))
+}
+
 /// The cost in SPIT or ENIT: counted from the effects while Auto-Calculate is on, and then kept in the record as well.
-/// An enchantment keeps its amount with it while they are equal.
+/// The amount of an enchantment goes with it.
 fn cost(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, sig: &'static [u8; 4]) {
     let Some(mut b) = form.bytes(sig).filter(|b| b.len() >= 16 || form.sig.0 != *b"ENCH" && b.len() >= 8) else { return };
     let was = i32::from_le_bytes([b[0], b[1], b[2], b[3]]);
@@ -263,7 +276,7 @@ fn cost(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, sig:
         ui.add(egui::DragValue::new(&mut x).range(0..=i32::MAX));
     }
     if x != was {
-        if form.sig.0 == *b"ENCH" && b[12..16] == b[..4] {
+        if form.sig.0 == *b"ENCH" && (b[4] & 1 == 0 || b[12..16] == b[..4]) {
             b[12..16].copy_from_slice(&x.to_le_bytes());
         }
         b[..4].copy_from_slice(&x.to_le_bytes());

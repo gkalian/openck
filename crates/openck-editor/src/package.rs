@@ -90,7 +90,7 @@ fn label(s: &Session, t: &Tree, b: &Branch) -> String {
         }
         Body::Procedure { name, inputs, .. } => {
             let first = inputs.first().filter(|x| **x != UNBOUND).map(|&x| name_of(s, t, Some(x)));
-            format!("{name}{}{conds}", first.map_or(String::new(), |x| format!(" ({x})")))
+            format!("{}: {name}{}{conds}", tl("Procedure"), first.map_or(String::new(), |x| format!(" ({x})")))
         }
     }
 }
@@ -147,7 +147,7 @@ pub fn data(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) 
     b.at(ui, (361, 3, 112, 12), on, |ui| template(ui, s, form, view, cur));
     // The CK opens the template of an ordinary package here.
     b.at(ui, (480, 2, 17, 15), cur.is_some(), |ui| {
-        if button(ui, "…").on_hover_text(tl("Open")).clicked() {
+        if button(ui, crate::i18n::short("Edit")).on_hover_text(tl("Open")).clicked() {
             view.open = cur;
         }
     });
@@ -193,19 +193,23 @@ pub fn data(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) 
     dialog_now(ui, s, form, view, TARGET, Dialog { title: TARGET, size: [186.0, 361.0], at: &W::Own(target) }, open);
 }
 
-const INPUT_COLS: [Col; 3] =
-    [Col { title: "Name", share: 0.4, center: false }, Col { title: "Type", share: 0.22, center: false }, Col { title: "Data Value", share: 0.38, center: false }];
+const INPUT_COLS: [Col; 4] = [
+    Col { title: "Name", share: 0.25, center: false },
+    Col { title: "Type", share: 0.2, center: false },
+    Col { title: "Data Value", share: 0.35, center: false },
+    Col { title: "Public", share: 0.2, center: false },
+];
 
 fn inputs(ui: &mut Ui, b: Board, s: &mut Session, form: &mut Form, view: &mut FormView, was: &Now, now: &mut Now) {
     let (own, on) = (was.own, form.editable);
     // A package cannot change what its template keeps to itself.
     let shown: Vec<usize> = (0..was.p.inputs.len()).filter(|&i| own || public(&was.t, was.p.inputs[i].id)).collect();
     let mut row = view.row_in(INPUTS, shown.len());
-    let texts: Vec<[String; 3]> = shown
+    let texts: Vec<[String; 4]> = shown
         .iter()
         .map(|&i| {
             let x = &was.p.inputs[i];
-            [name_of(s, &was.t, x.id), x.kind.clone(), value_text(s, form, view, i, &x.kind)]
+            [name_of(s, &was.t, x.id), x.kind.clone(), value_text(s, form, view, i, &x.kind), if public(&was.t, x.id) { "Y" } else { "N" }.into()]
         })
         .collect();
     let can = Can { new: if own { kinds() } else { &[] }, delete: own, extra: if own && on { &[("Copy", true), ("Paste", false)] } else { &[("Copy", true)] }, ..Can::default() };

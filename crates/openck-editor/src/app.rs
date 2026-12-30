@@ -2255,6 +2255,9 @@ impl App {
             crash::crumb(&format!("apply {g}"));
             if self.forms[i].form.is_changed() {
                 crate::quest::settle_fills(&mut self.forms[i].form);
+                if let Err(e) = crate::spell_effects::settle_cost(s, &mut self.forms[i].form) {
+                    self.ask = Some(Ask::Message(tl("Error").into(), e.to_string()));
+                }
             }
             match s.apply(&self.forms[i].form) {
                 Ok(_) => {
@@ -2337,6 +2340,9 @@ impl App {
         let mut wrote = false;
         if w.form.is_changed() {
             crate::quest::settle_fills(&mut w.form);
+            if let Err(e) = crate::spell_effects::settle_cost(s, &mut w.form) {
+                self.ask = Some(Ask::Message(tl("Error").into(), e.to_string()));
+            }
         }
         let r = if w.form.editable && w.form.is_changed() { s.apply(&w.form).map(|x| wrote = x) } else { Ok(()) };
         match r.and_then(|_| s.open_form(g)) {

@@ -7,8 +7,8 @@ use openck_plugins::GlobalId;
 
 use crate::i18n::tl;
 
-const HEADER: f32 = 24.0;
-const ROW: f32 = 17.0;
+pub const HEADER: f32 = 24.0;
+pub const ROW: f32 = 17.0;
 const BAR: f32 = 10.0;
 
 /// A column: the title, its share of the width and whether the text stands in the middle.
@@ -81,6 +81,9 @@ struct State {
     /// The chosen row and the scrolling after the last frame.
     row: Option<usize>,
     top: f32,
+    /// The list was the last to be clicked. The focus itself does not tell: a press on a row takes it from the area under
+    /// the rows before the click is over.
+    focused: bool,
 }
 
 /// Numbers as numbers, the rest without case.
@@ -120,6 +123,7 @@ pub fn show(ui: &mut Ui, id: Id, size: Vec2, cols: &[Col], n: usize, row: usize,
         clicked: false,
         row: None,
         top: 0.0,
+        focused: false,
     });
     let enabled = ui.is_enabled();
     let v = ui.visuals().clone();
@@ -232,7 +236,7 @@ pub fn show(ui: &mut Ui, id: Id, size: Vec2, cols: &[Col], n: usize, row: usize,
             ui.allocate_exact_size(vec2(full, ROW), Sense::hover());
             let resp = ui.interact(r, id.with(("row", i)), Sense::click());
             if resp.clicked()
-                && focused
+                && st.focused
                 && i == row
                 && let Some(x) = resp.interact_pointer_pos().map(|p| p.x)
                 && let Some(c) = (0..cols.len()).find(|c| (edges[*c]..edges[c + 1]).contains(&x))
@@ -325,6 +329,11 @@ pub fn show(ui: &mut Ui, id: Id, size: Vec2, cols: &[Col], n: usize, row: usize,
     }
     st.row = Some(out.row);
     st.top = shown.state.offset.y;
+    if bg.has_focus() {
+        st.focused = true;
+    } else if ui.memory(|m| m.focused().is_some()) || ui.input(|i| i.pointer.any_pressed() && !i.pointer.interact_pos().is_some_and(|p| area.contains(p))) {
+        st.focused = false;
+    }
     ui.data_mut(|d| d.insert_temp(id, st));
     out
 }

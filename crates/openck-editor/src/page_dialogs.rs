@@ -253,9 +253,9 @@ static WATER_AT: [At; 16] = [
     At((11, 52, 72, 9), Text("Imagespace Modifier", Align::Min)),
     At((7, 76, 342, 432), Tabs(&WATER_PAGES)),
     At((88, 517, 50, 14), Press(Push::Ok)),
+    At((150, 517, 50, 14), Press(Push::Apply)),
     At((212, 517, 50, 14), Press(Push::Cancel)),
     At((7, 519, 60, 11), Press(Push::All)),
-    At((268, 517, 50, 14), Press(Push::Apply)),
 ];
 
 #[rustfmt::skip]

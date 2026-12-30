@@ -292,6 +292,25 @@ mod tests {
         }
         assert!(view.effect.is_some() && !form.is_changed());
 
+        // What the CK wrote on OK (ck-experiments/2026-12-30-forms/EnchArmorResistShockBase.esp): 373 became 196 twice.
+        let mut form = s.open_form(GlobalId(0x0010_FB8F)).unwrap();
+        crate::spell_effects::settle_cost(&s, &mut form).unwrap();
+        let b = form.bytes(b"ENIT").unwrap();
+        assert_eq!((&b[..4], &b[12..16]), (&196u32.to_le_bytes()[..], &196u32.to_le_bytes()[..]));
+        // By hand they stay as they were typed.
+        let mut b = b.to_vec();
+        (b[0], b[4]) = (7, b[4] | 1);
+        form.set_bytes(b"ENIT", Some(&b)).unwrap();
+        crate::spell_effects::settle_cost(&s, &mut form).unwrap();
+        assert_eq!(form.bytes(b"ENIT").unwrap()[0], 7);
+
+        // The aliases of DA05 as the CK lists them (da05-aliases.jpg there).
+        let quest = s.open_form(GlobalId(0x0002_A49A)).unwrap();
+        let at = quest.list("Aliases").unwrap();
+        let fills: Vec<String> = (0..quest.value.element_count(&at)).map(|i| crate::quest::fill_name(&s, &quest, &at, i)).collect();
+        assert_eq!(fills.iter().filter(|f| *f == "Forced: NONE").count(), 9, "{fills:?}");
+        assert!(fills[13].starts_with("Forced: DA05Skin") && fills[17].starts_with("Forced: DA05Hirc"), "{fills:?}");
+
         let (mut same, mut differ) = (0, Vec::new());
         for g in s.forms_of(Sig(*b"ALCH")) {
             let f = s.open_form(g).unwrap();

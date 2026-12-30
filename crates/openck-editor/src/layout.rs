@@ -1225,6 +1225,7 @@ fn ck_name(n: &str) -> &str {
         "Two Handed" => "Two-handed",
         "No formula behaviour" => "Normal formula behavior",
         "None" => "NONE",
+        "Any" => "-Any-",
         n => n,
     }
 }
@@ -2133,7 +2134,7 @@ pub fn colour(ui: &mut Ui, c: &mut [Value], hint: &'static str) -> bool {
 /// The button that chooses a colour; the new one.
 pub fn pick(ui: &mut Ui, rgb: [u8; 3]) -> Option<[u8; 3]> {
     // The narrow buttons of the CK say only `Select`.
-    let r = button(ui, tl(if ui.available_width() < 60.0 { "Select" } else { "Select Color" }));
+    let r = button(ui, tl(if ui.available_width() < 50.0 * UNIT.x { "Select" } else { "Select Color" }));
     let id = r.id.with("colour");
     if r.clicked() {
         ui.memory_mut(|m| m.toggle_popup(id));

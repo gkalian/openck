@@ -285,12 +285,18 @@ fn fill_of(form: &Form, at: &[u16]) -> u16 {
     form.value.items.iter().filter_map(|it| it.path()).find(|p| p.starts_with(&fill)).map_or(find, |p| p[fill.len()])
 }
 
+/// An alias nothing is said of but its conditions; without them too the CK writes it as a reference that was not chosen.
+fn unfilled(form: &Form, el: &[u16]) -> String {
+    let n = inside(form, el, "Conditions").map_or(0, |c| form.value.element_count(&c));
+    if n == 0 && !is_location(el) { "Forced: NONE".into() } else { tl("Conditions").into() }
+}
+
 /// How the alias is filled and with what, in the words of the CK.
-fn fill_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
+pub fn fill_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
     use crate::layout::text_at;
     let el = crate::layout::element(form, at, i);
     let k = fill_of(form, &el);
-    let Some(fill) = inside(form, &el, "Fill Type") else { return tl("Conditions").into() };
+    let Some(fill) = inside(form, &el, "Fill Type") else { return unfilled(form, &el) };
     let path = |rest: &[u16]| [&fill[..], &[k], rest].concat();
     let id = |rest: &[u16]| number(form, &path(rest)).filter(|x| *x != 0).map(|x| GlobalId(x as u32));
     let own = |rest: &[u16]| number(form, &path(rest)).and_then(|x| alias_named(form, x & 0xFFFF));
@@ -299,6 +305,8 @@ fn fill_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
         (_, 0) => id(&[0]).map_or("Forced: NONE".into(), |g| {
             // The player is not in the files.
             let edid = if g == crate::ref_pick::PLAYER { "PlayerRef".into() } else { s.editor_id(g) };
+            // One without a name goes by that of its base object.
+            let edid = if edid.is_empty() { s.base_object(g).map(|b| s.editor_id(b)).unwrap_or_default() } else { edid };
             format!("Forced: {edid} ({:08X})", g.0)
         }),
         (false, 1) => id(&[0]).map_or("UniqueActor: NONE".into(), |g| format!("UniqueActor '{}'", name(g))),
@@ -330,7 +338,7 @@ fn fill_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
             } else if !location && has(form, &path(near)) {
                 own(&[0, 0, 0]).map_or("Near: NONE".into(), |a| format!("Near: {a} Type: Linked Child"))
             } else {
-                tl("Conditions").into()
+                unfilled(form, &el)
             }
         }
     }
@@ -402,7 +410,10 @@ const ALIAS_TABLE: crate::layout::Table = &[
     (mid("Inventory", 0.08), Show::With(|s, f, at, i| of_reference(f, at, i, || inventory(s, f, at, i)))),
     (mid("Factions", 0.08), Show::With(|s, f, at, i| of_reference(f, at, i, || forms_in(s, f, at, i, "Alias Factions")))),
     (mid("Spells", 0.08), Show::With(|s, f, at, i| of_reference(f, at, i, || forms_in(s, f, at, i, "Alias Spells")))),
-    (mid("Keywords", 0.08), Show::With(|s, f, at, i| of_reference(f, at, i, || forms_in(s, f, at, i, "Keywords")))),
+    (mid("Keywords", 0.08), Show::With(|s, f, at, i| {
+        // Only here and in Inventory the CK has a word for nothing.
+        of_reference(f, at, i, || Some(forms_in(s, f, at, i, "Keywords")).filter(|t| !t.is_empty()).unwrap_or_else(|| "-NONE-".into()))
+    })),
 ];
 
 fn alias_dialog(at: &[u16]) -> crate::layout::Dialog {
