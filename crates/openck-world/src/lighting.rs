@@ -107,6 +107,7 @@ impl Lighting {
             fade: n(self.fade, to.fade),
             power: n(self.power, to.power),
             fog_max: n(self.fog_max, to.fog_max),
+            sides: std::array::from_fn(|i| c(self.sides[i], to.sides[i])),
             ..*to
         }
     }
@@ -227,10 +228,11 @@ mod tests {
 
     #[test]
     fn between_two_rooms() {
-        let a = Lighting { ambient: [0, 100, 200, 0], fog_far: 100.0, rotation: [10, 20], ..Lighting::default() };
+        let a = Lighting { ambient: [0, 100, 200, 0], sides: [[40; 4]; 7], fog_far: 100.0, rotation: [10, 20], ..Lighting::default() };
         let b = Lighting { ambient: [100, 0, 200, 0], fog_far: 300.0, rotation: [50, 60], ..Lighting::default() };
         let m = a.mix(&b, 0.25);
         assert_eq!((m.ambient, m.fog_far, m.rotation), ([25, 75, 200, 0], 150.0, [50, 60]));
+        assert_eq!(m.sides, [[30; 4]; 7]);
         assert_eq!((a.mix(&b, 2.0), a.mix(&b, -1.0).fog_far), (b, 100.0));
     }
 

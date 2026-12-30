@@ -56,6 +56,11 @@ pub(crate) fn byte(f: &[Field], sig: &[u8; 4], at: usize) -> u8 {
     find(f, sig).and_then(|f| f.data.get(at)).copied().unwrap_or(0)
 }
 
+/// The biped objects of the head and of the hair of a race: in its DATA they are after the size.
+fn objects_of(race: &[Field]) -> [i32; 2] {
+    [68, 72].map(|at| find(race, b"DATA").and_then(|d| u32_at(&d.data, at)).map_or(-1, |x| x as i32))
+}
+
 /// What the slots of the clothes cover, by the biped objects of the head and of the hair of the race: whether the head is
 /// not drawn at all, and the slot whose part of the hair is not.
 fn under(objects: [i32; 2], covered: u32) -> (bool, Option<u16>) {
@@ -199,7 +204,7 @@ impl Session {
         let who = Who {
             race,
             armor_race: self.link_in(&r, b"RNAM"),
-            objects: [64, 68].map(|at| find(&r.1, b"DATA").and_then(|d| u32_at(&d.data, at)).map_or(-1, |x| x as i32)),
+            objects: objects_of(&r.1),
             female,
             look: BodyLook {
                 live: 0,
@@ -317,5 +322,9 @@ mod tests {
         // A race of its own numbers, and one without them.
         assert_eq!([0b11, 1 << 12, 1 << 13].map(|c| under([13, 12], c)), [(false, None), (false, Some(42)), (true, None)]);
         assert_eq!(under([-1, -1], u32::MAX), (false, None));
+        // A medium race: the size before them is not the head.
+        let data: Vec<u8> = [0u32; 16].into_iter().chain([1, 0, 1, 0, 9]).flat_map(u32::to_le_bytes).collect();
+        assert_eq!(objects_of(&[Field::new(Sig(*b"DATA"), data)]), [0, 1]);
+        assert_eq!(objects_of(&[]), [-1, -1]);
     }
 }

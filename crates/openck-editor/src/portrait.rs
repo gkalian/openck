@@ -164,10 +164,13 @@ pub struct Portrait {
     seen: Option<(Vec<Item>, Vec<Field>)>,
 }
 
+/// The CK's before a cell is open; after that it is the colour behind the cell.
+const BACKGROUND: [u8; 3] = [127; 3];
+
 impl Default for Portrait {
     fn default() -> Self {
         let mut picture = Picture::default();
-        picture.ground = false;
+        picture.background = BACKGROUND;
         Portrait { shown: Some(Shown::Full), picture, screen: None, want: None, held: false, figure: Figure::default(), seen: None }
     }
 }
@@ -176,6 +179,11 @@ impl Portrait {
     /// Whether a renderer is needed.
     pub fn on(&self) -> bool {
         self.shown.is_some()
+    }
+
+    /// No picture until it is asked for: so is the window of a race in the CK.
+    pub fn off(&mut self) {
+        self.shown = None;
     }
 
     /// Only the head, as after a click on Head.
@@ -249,6 +257,8 @@ impl Portrait {
             s.with_draft(form, |s| if form.sig.0 == *b"RACE" { s.race_look(form.form, female, tag) } else { s.actor_look(form.form, tag) })
         });
         self.picture.tall = self.figure.tall();
+        // As in the CK, only the whole actor stands on something.
+        self.picture.ground = self.shown == Some(Shown::Full);
         let models = self.models().to_vec();
         self.figure.check(r, &models);
         if form.sig.0 == *b"NPC_" {

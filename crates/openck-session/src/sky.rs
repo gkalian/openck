@@ -75,6 +75,8 @@ pub struct CloudLayer {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WeatherLook {
     pub colors: [[Rgb; 4]; COLORS],
+    /// DALC: the ambient light of each time by the way it goes: X+, X−, Y+, Y−, Z+, Z−.
+    pub sides: [[Rgb; 6]; 4],
     pub clouds: Vec<CloudLayer>,
     /// FNAM: near and far by day and by night, the powers, the most it covers.
     pub fog: [f32; 8],
@@ -193,7 +195,9 @@ impl WeatherLook {
                 speed: [speed(b"QNAM", i), speed(b"RNAM", i)],
             })
         });
+        let dalc: Vec<&Field> = fields.iter().filter(|f| f.sig.0 == *b"DALC").collect();
         WeatherLook {
+            sides: std::array::from_fn(|t| std::array::from_fn(|i| rgb(dalc.get(t).map_or(&[][..], |f| &f.data[..]), i * 4))),
             colors: std::array::from_fn(|c| std::array::from_fn(|t| rgb(nam0, (c * 4 + t) * 4))),
             clouds: clouds.filter(|c| !c.texture.is_empty()).collect(),
             fog: std::array::from_fn(|i| real(data(b"FNAM"), i * 4).unwrap_or(0.0)),
@@ -204,6 +208,10 @@ impl WeatherLook {
 
     pub fn color(&self, which: usize, part: DayPart) -> Rgb {
         part.color(self.colors[which])
+    }
+
+    pub fn sides_at(&self, part: DayPart) -> [Rgb; 6] {
+        std::array::from_fn(|i| part.color(self.sides.map(|s| s[i])))
     }
 
     /// Near, far, the power and the most it covers.
@@ -389,10 +397,13 @@ mod tests {
             field(b"NAM0", nam0),
             field(b"FNAM", fog),
             field(b"NAM1", vec![1, 0, 0, 0]),
+            field(b"DALC", vec![0; 32]),
+            field(b"DALC", [vec![0; 20], vec![255; 12]].concat()),
             field(b"DATA", [vec![51], vec![0; 16], vec![255, 0]].concat()),
         ];
         let w = WeatherLook::of(&f);
         assert_eq!(w.color(sky_color::LOWER, DayPart::only(1)), [1.0, 0.0, 0.0]);
+        assert_eq!(w.sides_at(DayPart([0.5, 0.5, 0.0, 0.0])), [[0.0; 3], [0.0; 3], [0.0; 3], [0.0; 3], [0.0; 3], [0.5; 3]]);
         assert_eq!(w.clouds.len(), 1, "the first layer is switched off");
         assert_eq!((w.clouds[0].layer, w.clouds[0].texture.as_str(), w.clouds[0].alpha[1]), (1, "textures/sky/b.dds", 0.5));
         assert!((w.clouds[0].speed[0] - 0.1).abs() < 1e-6);

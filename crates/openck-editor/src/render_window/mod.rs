@@ -142,7 +142,9 @@ struct Show {
     all: bool,
     land: bool,
     water: bool,
+    /// The fog of a weather, and of an interior: in the CK (2026-12-30) there was none inside.
     fog: bool,
+    fog_inside: bool,
     sky: bool,
     /// The image space of the place.
     image: bool,
@@ -184,7 +186,8 @@ impl Default for Show {
             all: true,
             land: true,
             water: true,
-            fog: false,
+            fog: true,
+            fog_inside: false,
             sky: true,
             image: true,
             bright: false,
@@ -216,7 +219,7 @@ struct Toggle {
     field: fn(&mut Show) -> &mut bool,
 }
 
-const TOGGLES: [Toggle; 28] = [
+const TOGGLES: [Toggle; 29] = [
     Toggle { label: "Markers", field: |s| &mut s.markers },
     Toggle { label: "Light markers", field: |s| &mut s.light_markers },
     Toggle { label: "Sound markers", field: |s| &mut s.sound_markers },
@@ -232,6 +235,7 @@ const TOGGLES: [Toggle; 28] = [
     Toggle { label: "Landscape", field: |s| &mut s.land },
     Toggle { label: "Water", field: |s| &mut s.water },
     Toggle { label: "Fog", field: |s| &mut s.fog },
+    Toggle { label: "Fog in interiors", field: |s| &mut s.fog_inside },
     Toggle { label: "Sky", field: |s| &mut s.sky },
     Toggle { label: "Image space", field: |s| &mut s.image },
     Toggle { label: "Bright lights", field: |s| &mut s.bright },
@@ -1199,7 +1203,7 @@ mod tests {
             assert!(TOGGLES[..i].iter().all(|b| b.label != a.label));
         }
         // Each switch has its own field: every value has turned over.
-        assert!(!show.markers && !show.land && show.fog && show.bright && show.single && show.wireframe && show.radii);
+        assert!(!show.markers && !show.land && !show.fog && show.fog_inside && show.bright && show.single && show.wireframe && show.radii);
     }
 
     #[test]

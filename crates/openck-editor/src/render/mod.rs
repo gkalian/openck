@@ -135,11 +135,33 @@ pub struct Rain {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fog {
     pub color: Vec3,
+    /// It goes over to this colour as it thickens.
+    pub far_color: Vec3,
     pub near: f32,
     pub far: f32,
     pub power: f32,
     /// The most it covers, 0..1.
     pub max: f32,
+}
+
+/// The light from all around.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ambient {
+    pub even: Vec3,
+    /// What a normal along each of the axes adds.
+    pub slope: [Vec3; 3],
+}
+
+impl Ambient {
+    /// The same from everywhere.
+    pub fn flat(even: Vec3) -> Ambient {
+        Ambient { even, ..Ambient::default() }
+    }
+
+    /// By the way the light goes: X+, X−, Y+, Y−, Z+, Z−. The rule is the CK's (`142d03490`).
+    pub fn of(sides: [Vec3; 6]) -> Ambient {
+        Ambient { even: sides.iter().sum::<Vec3>() / 6.0, slope: std::array::from_fn(|i| (sides[i * 2 + 1] - sides[i * 2]) * 0.5) }
+    }
 }
 
 /// The unit of the picture of the shadows: after those of the textures.
@@ -154,7 +176,7 @@ pub struct View<'a> {
     /// Towards the light, any length.
     pub to_light: Vec3,
     pub light: Vec3,
-    pub ambient: Vec3,
+    pub ambient: Ambient,
     pub fog: Option<Fog>,
     pub lamps: &'a [Lamp],
     pub faces: &'a [Face],
@@ -697,9 +719,11 @@ impl Renderer {
                 let l = v.to_light.normalize_or(Vec3::Z);
                 gl.uniform_3_f32(p.at("u_to_light"), l.x, l.y, l.z);
                 gl.uniform_3_f32_slice(p.at("u_light"), &v.light.to_array());
-                gl.uniform_3_f32_slice(p.at("u_ambient"), &v.ambient.to_array());
-                let f = v.fog.unwrap_or(Fog { color: Vec3::ZERO, near: 0.0, far: 0.0, power: 1.0, max: 0.0 });
+                gl.uniform_3_f32_slice(p.at("u_ambient"), &v.ambient.even.to_array());
+                gl.uniform_3_f32_slice(p.at("u_ambient_slope"), &v.ambient.slope.map(|c| c.to_array()).concat());
+                let f = v.fog.unwrap_or(Fog { color: Vec3::ZERO, far_color: Vec3::ZERO, near: 0.0, far: 0.0, power: 1.0, max: 0.0 });
                 gl.uniform_4_f32(p.at("u_fog"), f.color.x, f.color.y, f.color.z, f.max);
+                gl.uniform_3_f32_slice(p.at("u_fog_far"), &f.far_color.to_array());
                 gl.uniform_3_f32(p.at("u_fog_range"), f.near, f.far, f.power.max(0.01));
             }
             gl.use_program(Some(self.lighting.id));

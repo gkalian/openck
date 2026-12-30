@@ -51,6 +51,8 @@ fn time_of(view: &FormView) -> &'static str {
 }
 
 pub fn color_type(ui: &mut Ui, _: &mut Session, _: &mut Form, view: &mut FormView) {
+    // The CK's window opens on the near colour of the fog.
+    view.rows.entry(TYPE).or_insert(1);
     side(ui, view, TYPE, &TYPES);
 }
 
@@ -116,7 +118,7 @@ pub fn weather(s: &Session, form: &Form, view: &FormView) -> Option<Weather> {
         }
         Some(GlobalId(to as u32)).filter(|g| g.0 != 0).and_then(|g| s.image_space(g))
     });
-    Some(Weather { time: at(view, TIME).min(3), look: WeatherLook { falls: form.link(b"MNAM").and_then(|g| s.precipitation(g)), ..WeatherLook::of(&form.value.fields().ok()?) }, images })
+    Some(Weather { look: WeatherLook { falls: form.link(b"MNAM").and_then(|g| s.precipitation(g)), ..WeatherLook::of(&form.value.fields().ok()?) }, images })
 }
 
 /// The modifier of a window that asks to be shown, and whether it goes on by itself. `clock` is the time in seconds.

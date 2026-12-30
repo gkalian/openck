@@ -447,6 +447,7 @@ static PAIRS: &[(&str, &str)] = &[
     ("Landscape", "Ландшафт"),
     ("Water", "Вода"),
     ("Fog", "Туман"),
+    ("Fog in interiors", "Туман в интерьерах"),
     ("Image space", "Обработка картинки места"),
     ("Havok Anim", "Анимация Havok"),
     ("Animation Notes", "Метки анимации"),

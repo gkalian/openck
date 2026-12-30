@@ -59,5 +59,5 @@ void main() {
     // What is behind stays by the two parts it is seen through; the colour is multiplied by its alpha already.
     float alpha = 1.0 - (1.0 - murk) * (1.0 - mirror);
     vec3 color = body * murk * (1.0 - mirror) + mirrored * mirror + shine;
-    o_color = vec4(mix(color, u_fog.rgb * alpha, fog()), alpha) * u_fade;
+    o_color = vec4(fogged(color, alpha), alpha) * u_fade;
 }

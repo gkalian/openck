@@ -20,7 +20,7 @@ use crate::list_box::{self, Can};
 use crate::portrait::{self, Figure};
 use crate::render::camera::Camera;
 use crate::render::load::GROUND;
-use crate::render::{Draw, ModelState, Renderer, Target, View};
+use crate::render::{Ambient, Draw, ModelState, Renderer, Target, View};
 
 const BACKGROUND: [u8; 3] = [107, 115, 128];
 /// Width of the controls on the left.
@@ -109,7 +109,7 @@ pub struct Picture {
     pub tall: f32,
     /// How far the model is above the ground (the CK moves the plane from −100 to 0).
     height: f32,
-    background: [u8; 3],
+    pub background: [u8; 3],
     wireframe: bool,
 }
 
@@ -548,7 +548,7 @@ impl Picture {
             to_light: c.up() * 0.6 - c.right() * 0.5 - c.forward(),
             // The CK's iLightDiffuseColor and iLightAmbientColor.
             light: Vec3::ONE,
-            ambient: Vec3::splat(0.5),
+            ambient: Ambient::flat(Vec3::splat(0.5)),
             fog: None,
             lamps: &[],
             faces: &[],

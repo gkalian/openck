@@ -19,6 +19,7 @@ uniform vec3 u_tint;
 uniform vec3 u_to_light;
 uniform vec3 u_light;
 uniform vec3 u_ambient;
+uniform vec3 u_ambient_slope[3];
 uniform int u_tone;          // 0 tint, 1 skin, 2 face
 uniform bool u_land;
 uniform int u_lamps;
@@ -95,7 +96,8 @@ void main() {
 
     float facing = max(dot(n, u_to_light), 0.0);
     float sun = facing > 0.0 ? sunlit(n) : 1.0;
-    vec3 light = u_ambient + u_light * (facing * sun);
+    vec3 ambient = max(u_ambient + u_ambient_slope[0] * n.x + u_ambient_slope[1] * n.y + u_ambient_slope[2] * n.z, 0.0);
+    vec3 light = ambient + u_light * (facing * sun);
     for (int i = 0; i < u_lamps; i++) {
         vec3 to = u_lamp[i].xyz - v_position;
         float d = length(to) / u_lamp[i].w;
@@ -116,5 +118,5 @@ void main() {
         float s = pow(max(dot(n, normalize(u_to_light + to_eye)), 0.0), max(u_glossiness, 1.0));
         color += u_specular.rgb * (u_specular.w * s * mask * sun) * u_light;
     }
-    o_color = vec4(mix(color, u_fog.rgb, fog()), alpha * u_fade);
+    o_color = vec4(fogged(color, 1.0), alpha * u_fade);
 }

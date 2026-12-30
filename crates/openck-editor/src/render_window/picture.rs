@@ -10,7 +10,7 @@ use super::primitives::push_primitive;
 use super::lines::{push_ball, push_border, push_box, push_grid, push_sphere};
 use super::{Drag, RED, RenderWindow, corner, moves};
 use crate::render::made::{self, CELL};
-use crate::render::{Cloud, Draw, Effect, Fog, Hdr, Lamp, Rain, Renderer, Sky, Sun, View};
+use crate::render::{Ambient, Cloud, Draw, Effect, Fog, Hdr, Lamp, Rain, Renderer, Sky, Sun, View};
 
 const SELECTED: [u8; 4] = [120, 170, 255, 255];
 const LAST: [u8; 4] = [255, 230, 90, 255];
@@ -25,11 +25,9 @@ const GRID: [u8; 4] = [255; 4];
 /// How much is left of what is seen through.
 const VEIL: f32 = 0.35;
 
-/// A weather at one of its four times, as its window has it.
+/// A weather as its window has it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Weather {
-    /// Sunrise, day, sunset or night.
-    pub time: usize,
     pub look: WeatherLook,
     pub images: [Option<ImageSpace>; 4],
 }
@@ -56,12 +54,13 @@ impl Moment<'_> {
         let [near, far, power, max] = self.look.fog_at(self.part);
         let fog = (far > near).then(|| Fog {
             color: self.color(sky_color::FOG_NEAR).into(),
+            far_color: self.color(sky_color::FOG_FAR).into(),
             near,
             far,
             power: if power > 0.0 { power } else { 1.0 },
             max: if max > 0.0 { max.min(1.0) } else { 1.0 },
         });
-        Light { to_light, light: self.color(sky_color::SUNLIGHT).into(), ambient: self.color(sky_color::AMBIENT).into(), fog }
+        Light { to_light, light: self.color(sky_color::SUNLIGHT).into(), ambient: Ambient::of(self.look.sides_at(self.part).map(Vec3::from)), fog }
     }
 
     /// The image space of this hour.
@@ -120,16 +119,6 @@ impl Moment<'_> {
             }),
             clouds: clouds.collect(),
         }
-    }
-}
-
-/// The hour at which one of the four times is at its fullest.
-fn fullest(time: usize, times: [f32; 4]) -> f32 {
-    match time {
-        0 => (times[0] + times[1]) * 0.5,
-        1 => (times[1] + times[2]) * 0.5,
-        2 => (times[2] + times[3]) * 0.5,
-        _ => 0.0,
     }
 }
 
@@ -220,7 +209,7 @@ impl Seen {
 struct Light {
     to_light: Vec3,
     light: Vec3,
-    ambient: Vec3,
+    ambient: Ambient,
     fog: Option<Fog>,
 }
 
@@ -239,7 +228,7 @@ const FARTHEST_FOG: f32 = 163_840.0;
 
 /// The light of an interior; `None`, a world or a cell without lighting, is plain daylight.
 fn light(cell: Option<&Lighting>) -> Light {
-    let day = Light { to_light: Vec3::new(0.35, -0.5, 0.8), light: Vec3::splat(0.85), ambient: Vec3::splat(0.45), fog: None };
+    let day = Light { to_light: Vec3::new(0.35, -0.5, 0.8), light: Vec3::splat(0.85), ambient: Ambient::flat(Vec3::splat(0.45)), fog: None };
     let Some(l) = cell else { return day };
     // The CK turns the light, which goes along X, by the second angle about Y and then by the first about Z: at 90 it goes
     // straight up.
@@ -248,12 +237,13 @@ fn light(cell: Option<&Lighting>) -> Light {
     let [near, far] = fog_ends(l.fog_near, l.fog_far);
     let fog = (far > near).then(|| Fog {
         color: rgb(l.fog_near_color),
+        far_color: rgb(l.fog_far_color),
         near,
         far,
         power: if l.power > 0.0 { l.power } else { 1.0 },
         max: if l.fog_max > 0.0 { l.fog_max.min(1.0) } else { 1.0 },
     });
-    Light { to_light, light: rgb(l.directional) * l.fade.max(0.0), ambient: rgb(l.ambient), fog }
+    Light { to_light, light: rgb(l.directional) * l.fade.max(0.0), ambient: Ambient::of(std::array::from_fn(|i| rgb(l.sides[i]))), fog }
 }
 
 /// The lighting where the camera is: from room to room it goes over in a while, as in the CK.
@@ -302,8 +292,9 @@ impl RenderWindow {
             return None;
         }
         if let Some(w) = &self.weather {
+            // At the time of the day of the main toolbar, as in the CK, and not at the one its window edits.
             let climate = self.sky.as_ref().map_or(&self.climate, |s| &s.climate);
-            return Some(Moment { look: &w.look, images: &w.images, climate, part: DayPart::only(w.time), hour: fullest(w.time, climate.times) });
+            return Some(Moment { look: &w.look, images: &w.images, climate, part: DayPart::at(self.hour, climate.times), hour: self.hour });
         }
         let s = self.sky.as_ref().filter(|_| self.show.sky)?;
         Some(Moment { look: &s.look, images: &s.images, climate: &s.climate, part: DayPart::at(self.hour, s.climate.times), hour: self.hour })
@@ -433,7 +424,7 @@ impl RenderWindow {
             None => light(inside.filter(|_| !self.show.bright)),
         };
         // The fog also in a bright picture.
-        let fog = moment.as_ref().map_or_else(|| light(inside), Moment::light).fog.filter(|_| self.show.fog);
+        let fog = moment.as_ref().map_or_else(|| light(inside), Moment::light).fog.filter(|_| if moment.is_some() { self.show.fog } else { self.show.fog_inside });
         let place = match &moment {
             // A cell's own is only for the inside.
             Some(m) => m.image(),
@@ -459,7 +450,7 @@ impl RenderWindow {
         if inside.is_none() {
             background = background.map(|c| c * seen.glow.times);
         }
-        let rain = moment.as_ref().filter(|_| self.show.rain && !alone).and_then(|m| m.rain(l.ambient + l.light * 0.5));
+        let rain = moment.as_ref().filter(|_| self.show.rain && !alone).and_then(|m| m.rain(l.ambient.even + l.light * 0.5));
         if rain.is_some() {
             // As often as the timer of the CK's window.
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
@@ -544,18 +535,19 @@ mod tests {
     #[test]
     fn weathers() {
         let mut look = WeatherLook::of(&[]);
-        for (which, v) in [(sky_color::AMBIENT, 0.2), (sky_color::SUNLIGHT, 0.3), (sky_color::FOG_NEAR, 0.4)] {
+        for (which, v) in [(sky_color::SUNLIGHT, 0.3), (sky_color::FOG_NEAR, 0.4), (sky_color::FOG_FAR, 0.6)] {
             look.colors[which] = [[v; 3]; 4];
         }
+        look.sides = [[[0.2; 3]; 6]; 4];
         look.fog = [10.0, 100.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0];
-        let mut w = RenderWindow { weather: Some(Weather { time: 0, look, images: [None; 4] }), ..Default::default() };
+        let mut w = RenderWindow { weather: Some(Weather { look, images: [None; 4] }), hour: 8.0, ..Default::default() };
         let l = w.moment().unwrap().light();
-        assert!(l.to_light.x > 0.0 && (l.light.x, l.ambient.x) == (0.3, 0.2));
-        assert_eq!(l.fog.unwrap(), Fog { color: Vec3::splat(0.4), near: 10.0, far: 100.0, power: 0.5, max: 1.0 });
-        w.weather.as_mut().unwrap().time = 2;
+        assert!(l.to_light.x > 0.0 && (l.light.x, l.ambient.slope) == (0.3, [Vec3::ZERO; 3]) && (l.ambient.even.x - 0.2).abs() < 1e-6);
+        assert_eq!(l.fog.unwrap(), Fog { color: Vec3::splat(0.4), far_color: Vec3::splat(0.6), near: 10.0, far: 100.0, power: 0.5, max: 1.0 });
+        w.hour = 17.0;
         assert!(w.moment().unwrap().light().to_light.x < 0.0);
         // By night the fog has a depth of its own, here none; the sun is down, the stars are out.
-        w.weather.as_mut().unwrap().time = 3;
+        w.hour = 0.0;
         let night = w.moment().unwrap();
         let sky = night.sky(Glow { times: 1.0, plus: 0.5 });
         assert!(night.light().fog.is_none() && sky.sun.is_none() && sky.stars.1 == 1.0 && sky.upper == [0.5; 3]);
@@ -629,7 +621,7 @@ mod tests {
     fn lights() {
         assert!(light(None).fog.is_none() && light(None).to_light.z > 0.0);
         let l = Lighting {
-            ambient: [51, 0, 0, 0],
+            sides: [[0; 4], [0; 4], [0; 4], [0; 4], [51, 0, 0, 0], [153, 0, 0, 0], [0; 4]],
             directional: [255, 0, 0, 0],
             fade: 0.5,
             rotation: [0, 90],
@@ -640,7 +632,9 @@ mod tests {
         assert!((r.to_light + Vec3::Z).length() < 1e-6);
         let to = |rotation| light(Some(&Lighting { rotation, ..l })).to_light;
         assert!((to([90, 0]) - Vec3::Y).length() < 1e-6 && (to([0, 270]) - Vec3::Z).length() < 1e-6 && (to([0, 0]) + Vec3::X).length() < 1e-6);
-        assert_eq!((r.light.x, r.ambient.x), (0.5, 0.2));
+        // The light that goes down is seen on what looks up.
+        assert_eq!(r.light.x, 0.5);
+        assert!((r.ambient.even.x - 0.8 / 6.0).abs() < 1e-6 && (r.ambient.slope[2].x - 0.2).abs() < 1e-6 && r.ambient.slope[0] == Vec3::ZERO);
         let f = r.fog.unwrap();
         assert_eq!((f.near, f.far, f.power, f.max), (17.0, 100.0, 1.0, 1.0));
         // A place without distances has its fog too far to be seen.

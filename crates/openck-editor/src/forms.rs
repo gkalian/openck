@@ -257,6 +257,15 @@ pub fn show(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) 
 pub const NONE: usize = usize::MAX;
 
 impl FormView {
+    /// Of a window just opened.
+    pub fn of(sig: Sig) -> FormView {
+        let mut v = FormView::default();
+        if sig.0 == *b"RACE" {
+            v.portrait.off();
+        }
+        v
+    }
+
     /// The chosen row of a table.
     pub fn row_of(&self, key: &str) -> usize {
         self.rows.get(key).copied().unwrap_or(NONE)

@@ -621,7 +621,7 @@ impl App {
             return;
         }
         match s.open_form(g) {
-            Ok(form) => self.forms.push(FormWin { key: (0..).map(|n| (g.0, n)).find(|k| self.forms.iter().all(|w| w.key != *k)).unwrap(), form, open: true, view: FormView::default() }),
+            Ok(form) => self.forms.push(FormWin { key: (0..).map(|n| (g.0, n)).find(|k| self.forms.iter().all(|w| w.key != *k)).unwrap(), view: FormView::of(form.sig), form, open: true }),
             Err(e) => self.ask = Some(Ask::Message(tl("Error").into(), e.to_string())),
         }
     }
