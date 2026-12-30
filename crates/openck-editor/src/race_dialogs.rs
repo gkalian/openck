@@ -10,7 +10,7 @@ use crate::forms::FormView;
 use crate::items::{self as goods, KEYWORDS};
 use crate::layout::W::*;
 use crate::layout::{At, Layout, Page, Push, What, of_chosen};
-use crate::race::{self, BIPED_NAMES, COLORS, DETAILS, EQUIP_SLOTS, HAIR_COLORS, LAYERS, MOVES, PRESETS};
+use crate::race::{self, BIPED_NAMES, COLORS, DETAILS, HAIR_COLORS, LAYERS, MOVES, PRESETS};
 use crate::{person, portrait};
 
 fn attacks(form: &Form, _: &FormView) -> Option<(Path, &'static str)> {
@@ -48,19 +48,19 @@ static GENERAL: [At; 92] = [
     At((11, 70, 102, 12), F(b"DATA", "Skill Boosts>3>Skill", "Skill")),
     At((118, 70, 22, 12), F(b"DATA", "Skill Boosts>3>Boost", "Boost")),
     At((161, 70, 54, 14), When(race::moves, &B(b"DATA", "Flags", 10, "Not Pushable"))),
-    At((161, 81, 54, 14), When(race::moves, &B(b"DATA", "Flags", 11, "No Combat in Water"))),
+    At((161, 81, 57, 17), When(race::moves, &B(b"DATA", "Flags", 11, "No Combat in Water"))),
     At((311, 82, 36, 12), F(b"DATA", "Starting Health", "Starting Health")),
     At((247, 84, 63, 11), Text("Starting Health", Align::Min)),
     At((11, 87, 102, 12), F(b"DATA", "Skill Boosts>4>Skill", "Skill")),
     At((118, 87, 22, 12), F(b"DATA", "Skill Boosts>4>Boost", "Boost")),
     At((311, 96, 36, 12), F(b"DATA", "Starting Magicka", "Starting Magicka")),
     At((247, 98, 63, 11), Text("Starting Magicka", Align::Min)),
-    At((161, 99, 57, 14), When(race::moves, &B(b"DATA", "Flags", 12, "No Rotating to Head-track"))),
+    At((161, 98, 57, 17), When(race::moves, &B(b"DATA", "Flags", 12, "No Rotating to Head-track"))),
     At((11, 105, 102, 12), F(b"DATA", "Skill Boosts>5>Skill", "Skill")),
     At((118, 105, 22, 12), F(b"DATA", "Skill Boosts>5>Boost", "Boost")),
     At((311, 110, 36, 12), F(b"DATA", "Starting Stamina", "Starting Stamina")),
     At((247, 112, 63, 11), Text("Starting Stamina", Align::Min)),
-    At((161, 115, 57, 15), When(race::moves, &B(b"DATA", "Flags", 15, "Uses Head Track Anims"))),
+    At((161, 115, 57, 17), When(race::moves, &B(b"DATA", "Flags", 15, "Uses Head Track Anims"))),
     At((11, 123, 102, 12), F(b"DATA", "Skill Boosts>6>Skill", "Skill")),
     At((118, 123, 22, 12), F(b"DATA", "Skill Boosts>6>Boost", "Boost")),
     At((311, 124, 36, 12), F(b"DATA", "Base Carry Weight", "Base Carry Weight")),
@@ -83,7 +83,7 @@ static GENERAL: [At; 92] = [
     At((12, 188, 112, 8), B(b"DATA", "Flags", 16, "Spells align w/Magic Node")),
     At((241, 189, 64, 12), F(b"DATA", "Size", "Size")),
     At((337, 189, 33, 12), F(b"DATA", "Flight Radius", "Flight Radius")),
-    At((153, 191, 81, 19), B(b"DATA", "Flags", 29, "Allow multiple Membrane Shaders")),
+    At((153, 191, 81, 18), B(b"DATA", "Flags", 29, "Allow multiple Membrane Shaders")),
     At((312, 192, 22, 8), Text("Radius", Align::Min)),
     At((12, 199, 112, 8), B(b"DATA", "Flags", 17, "Use World Raycasts For FootIK")),
     At((12, 206, 112, 13), B(b"DATA", "Flags", 24, "Always Use Proxy Controller")),
@@ -136,7 +136,7 @@ static BODY: [At; 31] = [
     At((11, 71, 54, 8), Text("Behavior Graph", Align::Min)),
     At((11, 80, 190, 12), In(race::behavior, "", What::File("Meshes", "hkx"))),
     At((171, 94, 29, 10), In(race::body_texture, "", What::Browse("Meshes", "egt", "Edit"))),
-    At((11, 97, 47, 8), Text("Body Texture Model", Align::Min)),
+    At((11, 97, 47, 8), Text("Body Texture", Align::Min)),
     At((11, 105, 190, 12), In(race::body_texture, "", What::File("Meshes", "egt"))),
     At((11, 121, 19, 8), Text("Skin", Align::Min)),
     At((110, 121, 84, 8), Text("Decapitate armor", Align::Min)),
@@ -214,13 +214,13 @@ static MOVE: [At; 34] = [
     At((177, 135, 44, 11), Text("Forward", Align::Min)),
     At((177, 149, 44, 11), Text("Back", Align::Min)),
     At((177, 162, 44, 11), Text("Rotate", Align::Min)),
-    At((166, 24, 168, 10), Text("The times (in seconds) it takes to reach", Align::Min)),
-    At((166, 35, 168, 10), Text("the full speed / rotation speed", Align::Min)),
+    At((166, 24, 168, 10), Text("These are the times (in seconds) it takes the actor", Align::Min)),
+    At((166, 35, 168, 10), Text("to reach the full speed / rotation speed.", Align::Min)),
 ];
 
 #[rustfmt::skip]
 static ATTACK: [At; 31] = [
-    At((7, 7, 28, 8), Text("Attacks", Align::Min)),
+    At((7, 7, 28, 8), Text("Attacks:", Align::Min)),
     At((7, 16, 321, 100), In(attacks, "Attack Data", What::List(&ATTACKS))),
     At((61, 119, 95, 14), El(&ATTACKS, 0)),
     At((239, 119, 40, 14), El(&ATTACKS, 4)),
@@ -269,8 +269,8 @@ static COMBAT: [At; 16] = [
     At((161, 51, 53, 10), B(b"DATA", "Flags 2", 1, "Non-Hostile")),
     At((75, 52, 61, 12), V(b"UNES", "Unarmed Equip Slot")),
     At((11, 54, 63, 11), Text("Unarmed Equip Slot", Align::Min)),
-    At((16, 85, 134, 169), Own(race::equipment)),
-    At((180, 85, 134, 169), Grid(&EQUIP_SLOTS)),
+    At((16, 85, 134, 169), Own(race::equip_slots)),
+    At((180, 85, 134, 169), Own(race::equipment)),
 ];
 
 #[rustfmt::skip]

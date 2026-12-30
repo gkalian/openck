@@ -5,7 +5,7 @@ use openck_plugins::GlobalId;
 use openck_session::{Form, Session};
 
 use crate::forms::FormView;
-use crate::layout::{List, Seat, Show, Table, number};
+use crate::layout::{List, Seat, Show, Table, number, real};
 use crate::list_box::Col;
 
 const fn col(title: &'static str, share: f32) -> Col {
@@ -34,6 +34,7 @@ pub static PERKS: List = List {
 };
 pub static SPELLS: List = List {
     table: &[(col("Spell", 0.71), Show::Form(0)), (mid("Cost", 0.24), Show::With(spell_cost))],
+    sort: Some(0),
     ..List::new("Actor Effects", "Spells and abilities", &[(0, "", "Spell")])
 };
 pub static PACKAGES: List =
@@ -79,6 +80,11 @@ fn spell_cost(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
     if s.sig_of(g) == Some(openck_esp::Sig(*b"SHOU")) { "n/a".into() } else { s.magic_total(g) }
 }
 
+/// The numbers of an attack have two digits, as in the CK.
+fn attack_number(form: &Form, at: &[u16], i: usize, col: usize) -> String {
+    real(form, at, i, ATTACKS.cols[col]).map_or_else(String::new, |x| format!("{x:.2}"))
+}
+
 fn attack_flag(form: &Form, at: &[u16], i: usize, bit: u32) -> String {
     let on = number(form, at, i, ATTACKS.cols[11]).is_some_and(|x| x >> bit & 1 == 1);
     if on { crate::i18n::tl("Yes").into() } else { String::new() }
@@ -87,12 +93,12 @@ fn attack_flag(form: &Form, at: &[u16], i: usize, bit: u32) -> String {
 const ATTACK_TABLE: Table = &[
     (col("Overridden", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 31))),
     (col("Event", 0.4), Show::Field(0)),
-    (col("Dmg Mult", 0.1), Show::Field(1)),
-    (col("Attack %", 0.1), Show::Field(2)),
-    (col("Stagger", 0.1), Show::Field(6)),
-    (col("Knockdown", 0.1), Show::Field(7)),
-    (col("Recovery Time", 0.1), Show::Field(8)),
-    (col("Stamina Mult", 0.1), Show::Field(9)),
+    (col("Dmg Mult", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 1))),
+    (col("Attack %", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 2))),
+    (col("Stagger", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 6))),
+    (col("Knockdown", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 7))),
+    (col("Recovery Time", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 8))),
+    (col("Stamina Mult", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 9))),
     (col("Spell", 0.2), Show::Field(3)),
     (col("Type", 0.2), Show::Field(10)),
     (col("Bash Attack", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 1))),
@@ -100,11 +106,12 @@ const ATTACK_TABLE: Table = &[
     (col("Left Attack", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 3))),
     (col("Rotating Attack", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 4))),
     (col("Ignore Weapon", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 0))),
-    (col("Attack Angle", 0.1), Show::Field(4)),
-    (col("Strike Angle", 0.1), Show::Field(5)),
+    (col("Attack Angle", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 4))),
+    (col("Strike Angle", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 5))),
 ];
 
-pub static ATTACKS: List = List { table: ATTACK_TABLE, ..List::new(
+// The CK sorts the attacks by their events and the spells by their names.
+pub static ATTACKS: List = List { table: ATTACK_TABLE, sort: Some(1), ..List::new(
     "Attacks",
     "Attack Data",
     &[

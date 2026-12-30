@@ -111,11 +111,17 @@ pub static HAIR_COLORS: List =
 pub static PRESETS: List =
     List { table: &[(col("Editor ID", 1.0), Show::Form(0))], ..List::new("Preset NPCs", "Preset NPCs", &[(0, "", "NPC")]) };
 pub static DETAILS: List =
-    List { table: &[(col("Texture", 1.0), Show::Form(0))], ..List::new("Face Details", "Face Details Texture Set List", &[(0, "", "Texture Set")]) };
+    List { table: &[(col("Editor ID", 1.0), Show::Form(0))], ..List::new("Face Details", "Face Details Texture Set List", &[(0, "", "Texture Set")]) };
 pub static BIPED_NAMES: List =
-    List { table: &[(col("Biped Names", 1.0), Show::Field(0))], ..List::new("Biped Object Names", "Biped Object Names", &[(0, "", "Name")]) };
-pub static EQUIP_SLOTS: List =
-    List { table: &[(col("Equip Slots", 1.0), Show::Form(0))], ..List::new("Equip Slots", "Equip Slots", &[(0, "", "Equip Slot")]) };
+    List { table: &[(col("", 1.0), Show::With(biped_name))], ..List::new("Biped Object Names", "Biped Object Names", &[(0, "", "Name")]) };
+static EQUIP_SLOTS: List = List::new("Equip Slots", "Equip Slots", &[(0, "", "Equip Slot")]);
+
+/// `30 - HEAD`: the numbers of the parts of the body begin with 30.
+fn biped_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
+    let name = s.form_text(form, &[at, &[i as u16]].concat());
+    format!("{} - {}", i + 30, if name.is_empty() { tl("Unnamed") } else { &name })
+}
+
 /// The parts of the head for the functions of [`crate::person`].
 pub static HEAD_PARTS: List = List { new: Some(new_part), ..List::new("Head Parts", "Head Parts", &[(1, "", "Head Part"), (0, "", "Number")]) };
 
@@ -172,15 +178,8 @@ pub fn bonus(ui: &mut Ui, _: &mut Session, form: &mut Form, _: &mut FormView) {
 
 // Move Data.
 
-fn move_name(s: &Session, g: i64) -> String {
-    s.name_field(GlobalId(g as u32), b"MNAM").unwrap_or_default()
-}
-
 pub static MOVES: List = List {
-    table: &[
-        (col("MoveType", 1.0 / 3.0), Show::With(|s, f, at, i| move_name(s, number(f, at, i, MOVES.cols[0]).unwrap_or(0)))),
-        (col("Editor ID", 2.0 / 3.0), Show::Form(0)),
-    ],
+    table: &[(col("Editor ID", 1.0), Show::Form(0))],
     ..List::new(
         "Movement Types",
         "Movement Data Overrides",
@@ -233,14 +232,55 @@ pub fn equipment(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormV
     // Without the field nothing is restricted.
     let was = form.bytes(b"VNAM").and_then(|b| Some(u32::from_le_bytes(b.get(..4)?.try_into().ok()?))).unwrap_or(u32::MAX);
     let mut x = was;
-    marks(ui, "Equip Types", d.names.iter().map(|&(bit, name)| (name, bit)), &mut x);
+    // The CK has the crossbow after the staff and writes the names in one word.
+    let mut names: Vec<(u8, &'static str)> = d.names.to_vec();
+    if let (Some(k), Some(to)) = (names.iter().position(|n| n.1 == "Crossbow"), names.iter().position(|n| n.1 == "Spell")) {
+        let n = names.remove(k);
+        names.insert(to.min(names.len()), n);
+    }
+    let one_word = |n: &'static str| if tl(n) == n { n.replace(' ', "") } else { tl(n).to_string() };
+    let rows: Vec<(String, bool)> = names.iter().map(|&(bit, n)| (one_word(n), x >> bit & 1 == 1)).collect();
+    if let Some(i) = marks(ui, "Equip Types", &rows) {
+        x ^= 1 << names[i].0;
+    }
     if x != was {
         view.note(form.set_bytes(b"VNAM", Some(&x.to_le_bytes())));
     }
 }
 
-/// A list with a mark at every row.
-fn marks(ui: &mut Ui, title: &'static str, rows: impl Iterator<Item = (&'static str, u8)>, x: &mut u32) {
+/// The slots of the game that are not made of others, and those of the race, with marks on the race's.
+fn slots(s: &mut Session, form: &Form, at: &[u16]) -> Vec<(GlobalId, Option<usize>)> {
+    let own: Vec<GlobalId> = (0..form.value.element_count(at)).map(|i| GlobalId(number(form, at, i, EQUIP_SLOTS.cols[0]).unwrap_or(0) as u32)).collect();
+    let mut all: Vec<GlobalId> = s.forms_of(openck_esp::Sig(*b"EQUP")).into_iter().filter(|g| s.name_field(*g, b"PNAM").is_none()).collect();
+    // The CK shows the last ones first.
+    all.sort_by_key(|g| std::cmp::Reverse(g.0));
+    all.extend(own.iter().filter(|g| g.0 != 0 && !all.contains(g)).copied().collect::<Vec<_>>());
+    all.into_iter().map(|g| (g, own.iter().position(|x| *x == g))).collect()
+}
+
+/// Marks on the slots the race has.
+pub fn equip_slots(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let Some(at) = form.list(EQUIP_SLOTS.name) else { return };
+    let all = slots(s, form, &at);
+    let rows: Vec<(String, bool)> = all.iter().map(|(g, i)| (s.editor_id(*g), i.is_some())).collect();
+    if let Some(i) = marks(ui, "Equip Slots", &rows) {
+        turn_slot(s, form, view, &at, all[i]);
+    }
+}
+
+fn turn_slot(s: &mut Session, form: &mut Form, view: &mut FormView, at: &[u16], slot: (GlobalId, Option<usize>)) {
+    if let Some(i) = slot.1 {
+        view.note(form.value.remove_member(&[at, &[i as u16]].concat()));
+    } else {
+        let n = form.value.element_count(at);
+        layout::make(s, form, view, &EQUIP_SLOTS, at, 0, None);
+        set_number(form, view, at, n, EQUIP_SLOTS.cols[0], i64::from(slot.0.0));
+    }
+}
+
+/// A list with a mark at every row; the one that was clicked.
+fn marks(ui: &mut Ui, title: &'static str, rows: &[(String, bool)]) -> Option<usize> {
+    let mut clicked = None;
     let rect = ui.max_rect();
     let v = ui.visuals().clone();
     ui.painter().rect(rect, 0.0, v.extreme_bg_color, v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
@@ -248,14 +288,14 @@ fn marks(ui: &mut Ui, title: &'static str, rows: impl Iterator<Item = (&'static 
         ui.vertical(|ui| {
             ui.spacing_mut().interact_size.y = 17.0;
             ui.label(egui::RichText::new(tl(title)).weak());
-            for (name, bit) in rows {
-                let mut on = *x >> bit & 1 == 1;
-                if ui.checkbox(&mut on, tl(name)).changed() {
-                    *x ^= 1 << bit;
+            for (i, (name, on)) in rows.iter().enumerate() {
+                if ui.checkbox(&mut on.clone(), name).changed() {
+                    clicked = Some(i);
                 }
             }
         });
     });
+    clicked
 }
 
 // Phoneme Mapping.
@@ -388,33 +428,31 @@ pub fn restore_phonemes(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mu
 }
 
 /// The weights of the chosen target in every phoneme.
-pub fn phoneme_list(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+pub fn phoneme_list(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
     let Some((at, names)) = phonemes(form) else { return };
+    // The CK opens with the first phoneme chosen and no target, and then has no weights here.
+    view.rows.entry("phonemes").or_insert(0);
     let target = view.row_of("targets");
-    let rows: Vec<f32> = (0..names.len()).map(|i| shown_weights(form, view, &at, i).get(target).copied().unwrap_or(0.0)).collect();
-    weight_table(ui, s, form, view, "phonemes", "Phoneme", names.iter().map(|n| n.to_string()).collect(), &rows);
+    let rows: Vec<Option<f32>> = (0..names.len()).map(|i| shown_weights(form, view, &at, i).get(target).copied()).collect();
+    weight_table(ui, view, "phonemes", "Phoneme", names.iter().map(|n| n.to_string()).collect(), &rows);
 }
 
 /// The weights of every target in the chosen phoneme.
 pub fn target_list(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
     let Some((at, names)) = phonemes(form) else { return };
     let row = view.row_of("phonemes");
-    let rows = if row < names.len() { shown_weights(form, view, &at, row) } else { Vec::new() };
+    let rows: Vec<Option<f32>> = if row < names.len() { shown_weights(form, view, &at, row).into_iter().map(Some).collect() } else { Vec::new() };
     let names = targets(s, form);
-    weight_table(ui, s, form, view, "targets", "Target", names, &rows);
+    weight_table(ui, view, "targets", "Target", names, &rows);
 }
 
-#[expect(clippy::too_many_arguments)]
-fn weight_table(ui: &mut Ui, _: &Session, form: &Form, view: &mut FormView, key: &'static str, title: &'static str, names: Vec<String>, x: &[f32]) {
-    if !view.own_phonemes && view.phonemes.as_ref().is_none_or(|g| by_default(form, g)) {
-        ui.disable();
-    }
+fn weight_table(ui: &mut Ui, view: &mut FormView, key: &'static str, title: &'static str, names: Vec<String>, x: &[Option<f32>]) {
     let gray = ui.visuals().weak_text_color();
     let id = ui.id().with(key);
     let row = view.row_of(key);
     let out = list_box::show(ui, id, ui.available_size(), &[col(title, 0.5), col("Weight", 0.5)], names.len(), row, Can::default(), &mut |i, c| {
-        let w = x.get(i).copied().unwrap_or(0.0);
-        Cell { text: if c == 0 { names[i].clone() } else { format!("{w:.2}") }, icon: None, color: (w == 0.0).then_some(gray) }
+        let w = x.get(i).copied().flatten();
+        Cell { text: if c == 0 { names[i].clone() } else { w.map_or_else(String::new, |w| format!("{w:.6}")) }, icon: None, color: (c == 1 && w == Some(0.0)).then_some(gray) }
     });
     view.rows.insert(key, out.row);
 }
@@ -423,7 +461,9 @@ fn weight_table(ui: &mut Ui, _: &Session, form: &Form, view: &mut FormView, key:
 pub fn phoneme_weight(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
     let row = |k: &str| view.row_of(k);
     let (i, k) = (row("phonemes"), row("targets"));
-    let path = phonemes(form).filter(|x| i < x.1.len() && k != crate::forms::NONE).map(|(at, _)| phoneme(&at, i));
+    // The weights of the game are shown, but not edited while the mark Default is on.
+    let own = view.own_phonemes || view.phonemes.as_ref().is_some_and(|g| !by_default(form, g));
+    let path = phonemes(form).filter(|x| own && i < x.1.len() && k != crate::forms::NONE).map(|(at, _)| phoneme(&at, i));
     let Some((path, mut b)) = path.and_then(|p| Some((p.clone(), form.bytes_at(&p)?))).filter(|(_, b)| b.len() >= k * 4 + 4) else {
         ui.disable();
         button_like(ui, "");
@@ -501,6 +541,12 @@ fn enum_name(form: &Form, path: &[u16]) -> String {
     e.name_of(*x).map_or_else(|| x.to_string(), |n| tl(n).to_string())
 }
 
+/// The type of a layer; one without it is None, as in the CK.
+fn mask_kind(_: &Session, form: &Form, at: &[u16], i: usize) -> String {
+    let name = enum_name(form, &[at, &[i as u16, 0, 2]].concat());
+    if name.is_empty() { tl("None").to_string() } else { name }
+}
+
 fn mask_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
     let p = [at, &[i as u16, 0, 1]].concat();
     if form.value.get_path(&p).is_none() {
@@ -513,7 +559,7 @@ pub static LAYERS: List = List {
     table: &[
         (col("Texture", 0.5), Show::With(mask_name)),
         (col("Num defaults", 0.2), Show::With(|_, f, at, i| f.value.element_count(&[at, &[i as u16, 1]].concat()).to_string())),
-        (col("Type", 0.3), Show::With(|_, f, at, i| enum_name(f, &[at, &[i as u16, 0, 2]].concat()))),
+        (col("Type", 0.3), Show::With(mask_kind)),
     ],
     new: Some(new_layer),
     ..List::new("Tint Masks", "Tint Layers", &[(0, "", "Index")])
@@ -736,6 +782,28 @@ mod tests {
         assert!(names.len() > 30);
         let n = targets(&s, &start).len();
         assert!((0..names.len()).all(|i| weights(&start, &phoneme(&list, i)).len() == n), "{n}");
+    }
+
+    /// Equip Slots: the game's four with marks on the race's; a mark taken off and put back leaves the same slots.
+    #[test]
+    fn slots_and_names() {
+        let Some(mut s) = crate::rule_knobs::tests::open("OpenCK-slots-test.esp") else { return };
+        let nord = s.form_typed(&[Sig(*b"RACE")], "NordRace").unwrap();
+        let (mut f, mut view) = (s.open_form(nord).unwrap(), FormView::default());
+        let at = f.list(EQUIP_SLOTS.name).unwrap();
+        let all = slots(&mut s, &f, &at);
+        let names: Vec<String> = all.iter().map(|x| s.editor_id(x.0)).collect();
+        assert_eq!(names, ["Potion", "Voice", "LeftHand", "RightHand"]);
+        assert!(all.iter().all(|x| x.1.is_some()));
+        turn_slot(&mut s, &mut f, &mut view, &at, all[1]);
+        let less = slots(&mut s, &f, &at);
+        assert_eq!(less.iter().map(|x| x.1.is_some()).collect::<Vec<_>>(), [true, false, true, true]);
+        turn_slot(&mut s, &mut f, &mut view, &at, less[1]);
+        assert!(slots(&mut s, &f, &at).iter().all(|x| x.1.is_some()));
+        assert_eq!(f.value.element_count(&at), 4);
+
+        let at = f.list(BIPED_NAMES.name).unwrap();
+        assert_eq!([0, 10, 11].map(|i| biped_name(&s, &f, &at, i)), ["30 - HEAD", "40 - Unnamed", "41 - LongHair"]);
     }
 
     /// Races with the faces of the game have its weights; what is changed comes back; a dragon has targets of its own.

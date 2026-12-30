@@ -59,8 +59,8 @@ pub mod presets {
     pub const UNCOMPRESSED: u32 = DIRECTORY_NAMES | FILE_NAMES;
 }
 
-/// Whether to compress a file by default: the game streams sound, so it is not compressed (as Archive.exe and vanilla
-/// do).
+/// Whether to compress a file by default: the game streams sound, so it is not compressed, as in the vanilla archives.
+/// Archive.exe itself compresses every file of an archive, sound too (docs/formats/bsa.md).
 pub fn should_compress(path: &[u8]) -> bool {
     let p = normalize(path);
     !(p.ends_with(b".wav") || p.ends_with(b".xwm") || p.ends_with(b".fuz"))

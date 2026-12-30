@@ -291,6 +291,27 @@ pub fn enchantment_cost(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mu
     cost(ui, s, form, view, b"ENIT");
 }
 
+/// Ench Amount: while Auto-Calc is on the CK shows the counted cost here too, whatever the record keeps.
+pub fn enchantment_amount(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let Some(mut b) = form.bytes(b"ENIT").filter(|b| b.len() >= 16) else { return };
+    if !manual(form, view) {
+        let x = form.list(EFFECTS.name).map_or(0, |at| sum(s, form, &at));
+        ui.disable();
+        layout::button_like(ui, &x.to_string());
+        return;
+    }
+    let mut x = i32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+    if ui.add(egui::DragValue::new(&mut x).range(0..=i32::MAX)).changed() {
+        b[12..16].copy_from_slice(&x.to_le_bytes());
+        view.note(form.set_bytes(b"ENIT", Some(&b)));
+    }
+}
+
+/// Auto-Calc of an enchantment is off: its numbers are edited.
+pub fn manual(form: &Form, _: &FormView) -> bool {
+    form.bytes(b"ENIT").is_some_and(|b| b.get(4).is_some_and(|x| x & 1 == 1))
+}
+
 pub fn spell_cost(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
     cost(ui, s, form, view, b"SPIT");
 }

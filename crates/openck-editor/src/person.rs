@@ -326,6 +326,9 @@ pub fn base_parts(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut Form
         match own.iter().find(|p| p.2 == KINDS[i].0) {
             Some(p) => s.editor_id(p.1).into(),
             None => {
+                if is_race(form) {
+                    return tl("(none)").to_string().into();
+                }
                 let text = race.iter().find(|p| p.1 == KINDS[i].0).map_or(String::new(), |p| p.2.clone());
                 Cell { text, icon: None, color: Some(gray) }
             }

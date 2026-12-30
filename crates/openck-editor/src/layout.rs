@@ -1722,6 +1722,19 @@ pub fn number(form: &Form, list: &[u16], i: usize, col: (u16, &'static str, &'st
     }
 }
 
+/// The same for a field that is not whole.
+pub fn real(form: &Form, list: &[u16], i: usize, col: (u16, &'static str, &'static str)) -> Option<f32> {
+    let (p, _, f) = place(form, list, i, col)?;
+    match (f, form.value.get_path(&p)?) {
+        (Some(k), Value::Struct(v)) => match v.get(k)? {
+            Value::Float(x) => Some(*x),
+            _ => None,
+        },
+        (None, Value::Float(x)) => Some(*x),
+        _ => None,
+    }
+}
+
 pub fn set_number(form: &mut Form, view: &mut FormView, list: &[u16], i: usize, col: (u16, &'static str, &'static str), x: i64) {
     let Some((p, _, f)) = place(form, list, i, col) else { return };
     let Some(mut v) = value_at(form, &p) else { return };
