@@ -13,7 +13,7 @@ OpenCK runs other programs for these tasks. They are not part of its archive.
 
 | Task | Program | Where it comes from |
 |---|---|---|
-| Compiling scripts from the window | PapyrusCompiler | Creation Kit |
+| Compiling scripts from the window | PapyrusCompiler; without it, OpenCK's own compiler | Creation Kit |
 | Lip sync (`.lip`) | LipGenerator | Creation Kit |
 | Recording voice, listening to xWMA and voice files | xWMAEncode | Creation Kit |
 | Generating LOD | AnvilLOD, or xLODGen, TexGen and DynDOLOD | the sites of their authors |

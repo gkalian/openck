@@ -4,10 +4,12 @@
 //! - [`Library`]: scripts from import folders: the first one where the file is found wins.
 //! - [`check`]: types, names, calls: what the compiler would say, without the compiler.
 //! - [`Analysis::definition`], [`references`]: go to definition and all references to a name.
+//! - [`complete`]: the names that suit a place while the text is being typed.
 
 pub mod ast;
 mod check;
 mod compile;
+mod complete;
 mod lexer;
 mod optimize;
 mod library;
@@ -16,6 +18,7 @@ mod parser;
 pub use ast::{Script, Span};
 pub use check::{Analysis, Def, DefKind, Reference, Type, check, references};
 pub use compile::{Stamp, compile, compile_with};
+pub use complete::{Completion, Offer, OfferKind, complete};
 pub use lexer::{Paint, paint};
 pub use library::{Library, Source};
 pub use parser::parse;

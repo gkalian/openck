@@ -13,7 +13,7 @@
 
 | Задача | Программа | Откуда |
 |---|---|---|
-| Компиляция скриптов из окна | PapyrusCompiler | Creation Kit |
+| Компиляция скриптов из окна | PapyrusCompiler; без него — свой компилятор OpenCK | Creation Kit |
 | Движение губ (`.lip`) | LipGenerator | Creation Kit |
 | Запись голоса, прослушивание xWMA и озвучки | xWMAEncode | Creation Kit |
 | Генерация LOD | AnvilLOD или xLODGen, TexGen и DynDOLOD | сайты авторов |

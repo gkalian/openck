@@ -180,6 +180,7 @@ fn psc(d: &[u8]) {
     lib.set_text("Form", b"Scriptname Form\nInt Function GetFormID() native\n".to_vec());
     lib.set_text("Zz", d.to_vec());
     let _ = openck_papyrus::psc::check(&lib, "zz");
+    let _ = openck_papyrus::psc::complete(&lib, "zz", d, d.len() as u32 / 2);
     if let Ok(p) = openck_papyrus::psc::compile(&lib, "zz", &openck_papyrus::psc::Stamp::default()) {
         openck_papyrus::pex::Pex::decode(&p.encode()).expect("свой PEX читается");
     }

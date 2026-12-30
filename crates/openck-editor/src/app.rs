@@ -1459,7 +1459,7 @@ impl App {
     fn script_windows(&mut self, ctx: &egui::Context) {
         self.code_window(ctx);
         let (Some(s), Some(w)) = (&mut self.s, &mut self.papyrus) else { return };
-        for a in w.show(ctx, s) {
+        for a in w.show(ctx, s, self.generation) {
             let failed = match a {
                 ScriptAct::Open(g) => {
                     self.open_form(g);

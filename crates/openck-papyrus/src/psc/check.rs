@@ -94,9 +94,7 @@ pub fn references(lib: &Library, def: &Def) -> Vec<(String, Span)> {
         let work = || {
             let mut v = Vec::new();
             while let Some(n) = names.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                let Some(src) = lib.get(n) else { continue };
-                let has = src.text.windows(word.len().max(1)).any(|w| w.eq_ignore_ascii_case(&word));
-                if has {
+                if lib.mentions(n, &word) {
                     let a = check(lib, n);
                     v.extend(a.references.into_iter().filter(|r| r.def == *def && !(*n == def.script && r.span == def.span)).map(|r| (n.clone(), r.span)));
                 }
@@ -155,6 +153,39 @@ struct Checker<'a> {
     writing: bool,
     ret: Type,
     out: Analysis,
+    /// Where a name starts that is asked about, and what was found there.
+    probe: Option<u32>,
+    seen: Option<Seen>,
+}
+
+/// What the name at a place may be.
+pub(super) struct Seen {
+    pub on: On,
+    /// Parameters and variables of the function declared above, with the places of their names.
+    pub locals: Vec<(Span, Type)>,
+    pub global: bool,
+}
+
+pub(super) enum On {
+    /// Nothing before it: any name in sight.
+    Names,
+    /// After an object and a dot.
+    Of(Type),
+    /// After the name of a script and a dot.
+    Script(String),
+}
+
+/// What is known where a name starts, in a text given instead of the script's own; with the script and its ancestors.
+pub(super) fn probe(lib: &Library, name: &str, src: Arc<Source>, at: u32) -> (Vec<Arc<Source>>, Option<Seen>) {
+    let name = name.to_ascii_lowercase();
+    let mut chain = vec![src.clone()];
+    if let Some(p) = src.script.parent.as_ref().filter(|p| p.key() != name) {
+        chain.extend(lib.chain(&p.text));
+    }
+    let mut c = Checker::new(lib, name, src.clone(), chain);
+    c.probe = Some(at);
+    c.script(&src.script);
+    (c.chain, c.seen)
 }
 
 /// Check a library script. If there is no such script, an empty result with one error.
@@ -165,18 +196,7 @@ pub fn check(lib: &Library, name: &str) -> Analysis {
         return Analysis { errors: vec![e], references: Vec::new() };
     };
     let chain = lib.chain(&name);
-    let mut c = Checker {
-        lib,
-        chain,
-        scopes: Vec::new(),
-        later: Vec::new(),
-        global: false,
-        writing: false,
-        ret: Type::Void,
-        out: Analysis { errors: src.errors.clone(), references: Vec::new() },
-        src: src.clone(),
-        name,
-    };
+    let mut c = Checker::new(lib, name, src.clone(), chain);
     c.script(&src.script);
     // After a parse error, the rest is its consequences; the compiler stays silent too.
     if !src.errors.is_empty() {
@@ -187,6 +207,19 @@ pub fn check(lib: &Library, name: &str) -> Analysis {
 }
 
 impl Checker<'_> {
+    fn new(lib: &Library, name: String, src: Arc<Source>, chain: Vec<Arc<Source>>) -> Checker<'_> {
+        let out = Analysis { errors: src.errors.clone(), references: Vec::new() };
+        Checker { lib, name, src, chain, scopes: Vec::new(), later: Vec::new(), global: false, writing: false, ret: Type::Void, out, probe: None, seen: None }
+    }
+
+    /// The name asked about is met.
+    fn meet(&mut self, n: &Name, on: impl FnOnce() -> On) {
+        if self.probe == Some(n.span.from) && self.seen.is_none() {
+            let locals = self.scopes.iter().flat_map(|s| s.values()).map(|l| (l.def.span, l.ty.clone())).collect();
+            self.seen = Some(Seen { on: on(), locals, global: self.global });
+        }
+    }
+
     fn err(&mut self, kind: Kind, span: Span, text: &str) {
         self.out.errors.push(Error::new(kind, span, text));
     }
@@ -565,6 +598,7 @@ impl Checker<'_> {
             }
             ExprKind::Member(o, n) => {
                 let t = self.expr(o);
+                self.meet(n, || On::Of(t.clone()));
                 if let Type::Object(s) = &t
                     && let Some((p, home)) = self.find_property(s, &n.key())
                 {
@@ -683,7 +717,14 @@ impl Checker<'_> {
             ExprKind::Bad => Type::Unknown,
             ExprKind::Ident(n) => self.ident(n),
             ExprKind::Member(o, n) => {
+                // Not a call yet: the name of a script may stand before the dot.
+                if self.probe.is_some()
+                    && let Some(s) = self.static_owner(o)
+                {
+                    self.meet(n, || On::Script(s.key()));
+                }
                 let t = self.expr(o);
+                self.meet(n, || On::Of(t.clone()));
                 self.member(&t, n)
             }
             ExprKind::Index(a, i) => {
@@ -775,6 +816,7 @@ impl Checker<'_> {
     }
 
     fn ident(&mut self, n: &Name) -> Type {
+        self.meet(n, || On::Names);
         let key = n.key();
         if key == "self" || key == "parent" {
             if self.global {
@@ -879,6 +921,7 @@ impl Checker<'_> {
         let key = n.key();
         if let Some(owner) = o.and_then(|o| self.static_owner(o)) {
             self.script_ref(&owner);
+            self.meet(n, || On::Script(owner.key()));
             // Global functions are not inherited.
             return match self.lib.get(&owner.text).and_then(|s| Fun::find(&s, &key)) {
                 Some(f) if f.f().global => self.invoke(&f, n, args),
@@ -889,6 +932,7 @@ impl Checker<'_> {
             };
         }
         let Some(o) = o else {
+            self.meet(n, || On::Names);
             if let Some(f) = self.find_function(&self.name.clone(), &key) {
                 if self.global && !f.f().global {
                     return self.missing(n, args, &tr!("{} cannot be called from a global function",
@@ -913,6 +957,7 @@ impl Checker<'_> {
             return self.missing(n, args, &tr!("no function {}", "нет функции {}", n.text));
         };
         let t = self.expr(o);
+        self.meet(n, || On::Of(t.clone()));
         match &t {
             Type::Unknown => {
                 args.iter().for_each(|a| {

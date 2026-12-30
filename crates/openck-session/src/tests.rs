@@ -860,11 +860,15 @@ fn batch_actions() {
     assert!(s.set.record(s.active, marker).unwrap().header.flags.has(0x4000_0200));
 
     // A script is attached once.
+    let mut users = ScriptUseIndex::new(&s);
+    assert!(!users.uses.contains_key("myscript"));
     for _ in 0..2 {
         s.batch(&[chest], None, &BatchAction::AttachScript("MyScript".into())).unwrap();
     }
     let v = openck_papyrus::vmad::Vmad::decode(&active_field(&s, chest, b"VMAD")[0], Sig(*b"REFR")).unwrap();
     assert_eq!((v.version, v.object_format, v.scripts.len(), v.scripts[0].name.as_slice()), (5, 2, 1, &b"MyScript"[..]));
+    users.refresh(&s);
+    assert_eq!((&users.uses["myscript"], &users.uses), (&vec![chest], &s.script_uses()));
 
     // Names: the case is ignored, a name in use is not taken.
     let rename = |find: &str, replace: &str| BatchAction::ReplaceEditorIds { find: find.into(), replace: replace.into() };

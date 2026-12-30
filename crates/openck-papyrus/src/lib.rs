@@ -4,6 +4,7 @@
 //! behaves and what it writes: docs/formats/papyrus.md#компиляция.
 
 mod output;
+mod own;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use openck_lang::tr;
 pub use output::{Diagnostic, Kind, Output, parse};
+pub use own::{Builder, Own};
 
 /// Skyrim's flags file name; the compiler looks for it in the import folders.
 pub const FLAGS_FILE: &str = "TESV_Papyrus_Flags.flg";
@@ -26,6 +28,18 @@ pub enum Error {
     NoSources(PathBuf),
     #[error("{}", tr!("cannot start the compiler: {_0}", "не удалось запустить компилятор: {_0}"))]
     Spawn(#[source] std::io::Error),
+    #[error("{}: {_1}", _0.display())]
+    Write(PathBuf, String),
+}
+
+/// The folders of `Data` with script sources, in the order the compiler looks through them.
+fn sources(data: &Path) -> Result<Vec<PathBuf>, Error> {
+    let has_psc = |p: &Path| std::fs::read_dir(p).is_ok_and(|mut d| d.any(|e| e.is_ok_and(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("psc")))));
+    let found: Vec<PathBuf> = [data.join("Scripts").join("Source"), data.join("Source").join("Scripts")].into_iter().filter(|p| has_psc(p)).collect();
+    match found.is_empty() {
+        true => Err(Error::NoSources(data.into())),
+        false => Ok(found),
+    }
 }
 
 /// What to compile.
@@ -86,29 +100,8 @@ impl Compiler {
             return Err(Error::NoCompiler(exe));
         }
         let data = game_root.join("Data");
-        let has_psc = |p: &Path| {
-            std::fs::read_dir(p).is_ok_and(|mut d| {
-                d.any(|e| {
-                    e.is_ok_and(|e| {
-                        e.path()
-                            .extension()
-                            .is_some_and(|x| x.eq_ignore_ascii_case("psc"))
-                    })
-                })
-            })
-        };
-        let sources: Vec<PathBuf> = [
-            data.join("Scripts").join("Source"),
-            data.join("Source").join("Scripts"),
-        ]
-        .into_iter()
-        .filter(|p| has_psc(p))
-        .collect();
-        if sources.is_empty() {
-            return Err(Error::NoSources(data));
-        }
         let mut imports = extra_imports.to_vec();
-        imports.extend(sources);
+        imports.extend(sources(&data)?);
         Ok(Compiler {
             exe,
             flags: FLAGS_FILE.into(),

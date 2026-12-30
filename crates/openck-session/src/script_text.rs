@@ -82,10 +82,7 @@ impl ScriptDesk {
         let bom = was.starts_with(BOM);
         let body = if bom { &was[3..] } else { &was[..] };
         let utf8 = bom || !body.is_ascii() && std::str::from_utf8(body).is_ok();
-        let text = match std::str::from_utf8(body) {
-            Ok(t) => t.to_string(),
-            Err(_) => self.encoding.inner().decode_without_bom_handling(body).0.into_owned(),
-        };
+        let text = self.decode(body);
         let mut out = ScriptText { name, path: path.into(), text: plain(&text), locked: None, crlf: !text.contains('\n') || text.contains("\r\n"), bom, utf8, seen, was };
         if std::fs::metadata(path).is_ok_and(|m| m.permissions().readonly()) {
             out.locked = Some(pick("the file is read-only", "файл только для чтения").into());
@@ -93,6 +90,14 @@ impl ScriptDesk {
             out.locked = Some(pick("the file has bytes that are not text: they would be lost", "в файле есть байты, которые не текст: они бы пропали").into());
         }
         Ok(out)
+    }
+
+    /// A piece of a source as text.
+    pub fn decode(&self, bytes: &[u8]) -> String {
+        match std::str::from_utf8(bytes) {
+            Ok(t) => t.to_string(),
+            Err(_) => self.encoding.inner().decode_without_bom_handling(bytes).0.into_owned(),
+        }
     }
 
     fn bytes(&self, s: &ScriptText, text: &str, ends: bool) -> Result<Vec<u8>> {

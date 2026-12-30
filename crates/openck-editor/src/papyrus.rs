@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
 use openck_plugins::GlobalId;
-use openck_session::{Compiler, Script, ScriptUses, Session, compile};
+use openck_session::{Builder, Script, ScriptUseIndex, Session, compile};
 
 use crate::dock;
 use crate::look;
@@ -33,6 +33,8 @@ pub enum ScriptAct {
 /// The compilation running or finished.
 struct Job {
     names: Vec<String>,
+    /// By our own compiler: the game's is not installed.
+    own: bool,
     /// The number of the script and the compiler's answer.
     results: Vec<(usize, Result<compile::Run, String>)>,
     rx: Receiver<(usize, Result<compile::Run, String>)>,
@@ -42,11 +44,12 @@ struct Job {
 }
 
 impl Job {
-    fn start(ctx: &egui::Context, compiler: Compiler, names: Vec<String>) -> Job {
+    fn start(ctx: &egui::Context, compiler: Builder, names: Vec<String>) -> Job {
         let (tx, rx) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let next = Arc::new(AtomicUsize::new(0));
         let list = Arc::new(names.clone());
+        let own = compiler.is_own();
         let compiler = Arc::new(compiler);
         let tx = Arc::new(Mutex::new(tx));
         for _ in 0..AT_ONCE.min(names.len()) {
@@ -55,7 +58,7 @@ impl Job {
                 while !cancel.load(Ordering::Relaxed) {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(name) = list.get(i) else { break };
-                    let r = compiler.run(&compile::Target::Name(name.clone())).map_err(|e| e.to_string());
+                    let r = compiler.run(name).map_err(|e| e.to_string());
                     if tx.lock().is_ok_and(|t| t.send((i, r)).is_err()) {
                         break;
                     }
@@ -65,7 +68,7 @@ impl Job {
                 ctx.request_repaint();
             });
         }
-        Job { names, results: Vec::new(), rx, cancel, over: false, selected: None }
+        Job { names, own, results: Vec::new(), rx, cancel, over: false, selected: None }
     }
 
     /// Take the answers that came. `true` once, when there will be no more.
@@ -121,7 +124,8 @@ pub struct Papyrus {
     manager: bool,
     pick: bool,
     scripts: Vec<Script>,
-    uses: ScriptUses,
+    /// Read when a window needs it, and of which state of the forms.
+    uses: Option<(u64, ScriptUseIndex)>,
     filter: String,
     sort: (Sort, bool),
     selected: BTreeSet<String>,
@@ -143,7 +147,7 @@ impl Papyrus {
             manager: false,
             pick: false,
             scripts: s.scripts(),
-            uses: s.script_uses(),
+            uses: None,
             filter: String::new(),
             sort: (Sort::Name, true),
             selected: BTreeSet::new(),
@@ -167,10 +171,24 @@ impl Papyrus {
         !self.manager && !self.pick && self.job.is_none() && self.use_info.is_none()
     }
 
-    /// The forms changed: read who uses the scripts again.
+    /// The scripts in Data changed.
     pub fn refresh(&mut self, s: &Session) {
         self.scripts = s.scripts();
-        self.uses = s.script_uses();
+    }
+
+    /// Who uses the scripts, for the forms as they are now.
+    fn count(&mut self, s: &Session, generation: u64) {
+        if !self.manager && self.use_info.is_none() {
+            return;
+        }
+        match &mut self.uses {
+            None => self.uses = Some((generation, ScriptUseIndex::new(s))),
+            Some((of, u)) if *of != generation => {
+                u.refresh(s);
+                *of = generation;
+            }
+            _ => {}
+        }
     }
 
     pub fn compile(&mut self, ctx: &egui::Context, s: &Session, names: Vec<String>) -> Result<(), String> {
@@ -182,11 +200,12 @@ impl Papyrus {
     }
 
     fn users(&self, name: &str) -> &[GlobalId] {
-        self.uses.get(&name.to_lowercase()).map_or(&[], Vec::as_slice)
+        self.uses.as_ref().and_then(|u| u.1.uses.get(&name.to_lowercase())).map_or(&[], Vec::as_slice)
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, s: &Session) -> Vec<ScriptAct> {
+    pub fn show(&mut self, ctx: &egui::Context, s: &Session, generation: u64) -> Vec<ScriptAct> {
         let mut acts = Vec::new();
+        self.count(s, generation);
         if self.job.as_mut().is_some_and(Job::poll) {
             acts.push(ScriptAct::Reload);
         }
@@ -204,7 +223,7 @@ impl Papyrus {
     fn manager_window(&mut self, ctx: &egui::Context, acts: &mut Vec<ScriptAct>) {
         let mut open = true;
         let mut rows: Vec<&Script> = self.scripts.iter().filter(|x| matches(x, &self.filter)).collect();
-        let users = |x: &Script| self.uses.get(&x.name.to_lowercase()).map_or(0, Vec::len);
+        let users = |x: &Script| self.users(&x.name).len();
         match self.sort.0 {
             Sort::Name => {}
             Sort::Compiled => rows.sort_by_key(|x| x.compiled.clone()),
@@ -381,6 +400,9 @@ impl Papyrus {
                 let failed = j.results.iter().filter(|(_, r)| !ok(r)).count();
                 ui.add(egui::ProgressBar::new(done as f32 / all.max(1) as f32).text(format!("{done} / {all}")));
                 ui.label(format!("{}: {}   {}: {failed}", tl("Compiled Scripts"), done - failed, tl("Errors")));
+                if j.own {
+                    ui.label(RichText::new(tl("By the compiler of OpenCK: PapyrusCompiler is not installed")).weak());
+                }
                 egui::TopBottomPanel::bottom("job_bottom").show_separator_line(false).show_inside(ui, |ui| {
                     ui.horizontal(|ui| {
                         if look::push(ui, "Copy to Clipboard").clicked() {
@@ -458,6 +480,7 @@ impl Drop for Papyrus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::made_game::{folder, game};
 
     /// The game's compiler through the window's job: a good script and one that does not exist.
     #[test]
@@ -466,9 +489,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openck-job-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("OpenCKJobTest.psc"), "Scriptname OpenCKJobTest\nint Function F()\n\treturn 1\nEndFunction\n").unwrap();
-        let Ok(mut c) = Compiler::for_game(data.parent().unwrap(), std::slice::from_ref(&dir)) else { return };
+        let Ok(mut c) = compile::Compiler::for_game(data.parent().unwrap(), std::slice::from_ref(&dir)) else { return };
         c.output = dir.clone();
-        let mut j = Job::start(&egui::Context::default(), c, vec!["OpenCKJobTest".into(), "OpenCKNoSuchScript".into()]);
+        let mut j = Job::start(&egui::Context::default(), Builder::Game(c), vec!["OpenCKJobTest".into(), "OpenCKNoSuchScript".into()]);
         while !j.poll() {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
@@ -477,5 +500,39 @@ mod tests {
         assert!(dir.join("OpenCKJobTest.pex").is_file());
         assert!(j.selected.is_some() && j.text().contains("OpenCKNoSuchScript"), "{}", j.text());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The same without the game's compiler, and who uses a script after an edit of a form.
+    #[test]
+    fn compiles_by_our_own() {
+        let s = game("job", vec![]);
+        let at = folder("job").join("Data").join("Source").join("Scripts");
+        std::fs::create_dir_all(&at).unwrap();
+        for i in 0..20 {
+            std::fs::write(at.join(format!("Own{i}.psc")), format!("Scriptname Own{i}\nint Function F()\n\treturn {i}\nEndFunction\n")).unwrap();
+        }
+        std::fs::write(at.join("Wrong.psc"), "Scriptname Wrong\nint x = nobody\n").unwrap();
+        let mut names: Vec<String> = (0..20).map(|i| format!("Own{i}")).collect();
+        names.push("Wrong".into());
+        let mut w = Papyrus::new(&s);
+        let ctx = egui::Context::default();
+        w.compile(&ctx, &s, names).unwrap();
+        let j = w.job.as_mut().unwrap();
+        assert!(j.own);
+        while !j.poll() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!((j.results.len(), j.results.iter().filter(|(_, r)| ok(r)).count()), (21, 20));
+        assert!(j.text().contains("Wrong.psc(2,"), "{}", j.text());
+        assert!(folder("job").join("Data").join("Scripts").join("Own19.pex").is_file());
+        // Nobody asks who uses the scripts: they are not looked for.
+        let _ = ctx.run(Default::default(), |ctx| drop(w.show(ctx, &s, 1)));
+        assert!(w.uses.is_none());
+        w.open_manager();
+        for g in [1, 2] {
+            let _ = ctx.run(Default::default(), |ctx| drop(w.show(ctx, &s, g)));
+            assert_eq!(w.uses.as_ref().unwrap().0, g);
+        }
+        std::fs::remove_dir_all(folder("job")).ok();
     }
 }

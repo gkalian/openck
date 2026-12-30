@@ -564,8 +564,13 @@ fn scripts() {
     assert!(quest.compiled.is_some());
     assert!(list.len() > 5000);
     let t = Instant::now();
-    let uses = s.script_uses();
-    eprintln!("использований {} за {:?}", uses.values().map(Vec::len).sum::<usize>(), t.elapsed());
+    let mut index = openck_session::ScriptUseIndex::new(&s);
+    eprintln!("использований {} за {:?}", index.uses.values().map(Vec::len).sum::<usize>(), t.elapsed());
+    let uses = index.uses.clone();
+    let t = Instant::now();
+    index.refresh(&s);
+    eprintln!("после правки за {:?}", t.elapsed());
+    assert_eq!(index.uses, uses);
     // Names read right are names of compiled scripts.
     let compiled: std::collections::HashSet<String> = list.iter().filter(|x| x.compiled.is_some()).map(|x| x.name.to_lowercase()).collect();
     let found = uses.keys().filter(|k| compiled.contains(*k)).count();

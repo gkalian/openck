@@ -16,7 +16,7 @@ Creation Kit. Written in Rust, runs on Windows x64.
 - **Navmesh:** editing and generation, with Recast or from collision.
 - **Quests and dialogue:** quests, aliases, scenes, packages, conditions, dialogue branches and views, Story Manager,
   recording voice into `.fuz`.
-- **Papyrus:** a script editor that shows errors as you type, Papyrus Manager, compiling, script properties.
+- **Papyrus:** a script editor that shows errors and offers names as you type, Papyrus Manager, compiling, script properties.
 - **Previews:** models, actors, animations, particles, weather, existing distant LOD.
 - **Tools:** BSA packing, cleaning (ITM and UDR), ESL conversion, JSON export, reports.
 - **Command line:** `openck.exe` checks, cleans and merges plugins, compiles Papyrus, exports and imports translations, builds navmeshes and
@@ -29,7 +29,7 @@ These are not included. The Bethesda tools come with the Creation Kit, so for th
 | Task | Program |
 |---|---|
 | Lip sync (`.lip`) | LipGenerator (Bethesda) |
-| Compiling scripts from the editor window | PapyrusCompiler (Bethesda); `openck.exe psc` does without it |
+| Compiling scripts | PapyrusCompiler (Bethesda); without it OpenCK uses its own compiler |
 | Recording voice, playing xWMA sounds and voice files | xWMAEncode (Bethesda) |
 | Generating LOD | AnvilLOD, or xLODGen, TexGen and DynDOLOD |
 

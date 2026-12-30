@@ -1,22 +1,26 @@
-//! The editor of Papyrus sources: tabs of scripts, colours, errors as one types, going to a definition, search, saving
-//! and compiling (docs/ck/papyrus-manager.md#редактор-скриптов).
+//! The editor of Papyrus sources: tabs of scripts, colours, errors and names to choose from as one types, going to a
+//! definition, the uses of a name, search and replacement, saving and compiling (docs/ck/papyrus-manager.md#редактор-скриптов).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use eframe::egui::text_edit::TextEditState;
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use eframe::egui::{self, Align, Color32, FontId, Key, Modifiers, Rect, RichText, Stroke, Ui, pos2, vec2};
-use openck_session::psc::{Analysis, Paint, Span, paint};
+use openck_session::psc::{Analysis, Def, Offer, OfferKind, Paint, Span, paint};
 use openck_session::{ScriptDesk, ScriptText, Written};
 
 use crate::i18n::tl;
-use crate::script_check::Checker;
+use crate::script_check::{Checker, Place, Told};
 use crate::{dock, look};
 
 /// The text is checked when nothing was typed for so long.
 const PAUSE: Duration = Duration::from_millis(300);
 /// How often the files are looked at: another program may change them.
 const LOOK: Duration = Duration::from_secs(2);
+
+/// How many names the list at the cursor shows at once.
+const ROWS: usize = 10;
 
 /// What the window asks the app to do.
 pub enum CodeAct {
@@ -52,12 +56,16 @@ struct Doc {
     job: Option<((u64, bool, bool), LayoutJob)>,
     /// Where to put the cursor: characters from the start.
     jump: Option<(usize, usize)>,
+    /// The jump is a small one: the text does not go to the middle of the window.
+    near: bool,
     cursor: usize,
+    /// What is selected, in characters.
+    sel: (usize, usize),
 }
 
 impl Doc {
     fn new(file: ScriptText) -> Doc {
-        Doc { text: file.text.clone(), file, version: 0, typed: Instant::now() - PAUSE, sent: None, found: None, job: None, jump: None, cursor: 0 }
+        Doc { text: file.text.clone(), file, version: 0, typed: Instant::now() - PAUSE, sent: None, found: None, job: None, jump: None, near: false, cursor: 0, sel: (0, 0) }
     }
 
     fn edited(&self) -> bool {
@@ -80,6 +88,21 @@ impl Doc {
         Ok(())
     }
 
+    /// Change the text not by the keyboard; Ctrl+Z takes that back at once. `at`: the cursor after it.
+    fn put(&mut self, ctx: &egui::Context, id: egui::Id, text: String, at: usize) {
+        if let Some(mut s) = TextEditState::load(ctx, id) {
+            let range = CCursorRange::two(CCursor::new(self.sel.0), CCursor::new(self.sel.1));
+            let mut u = s.undoer();
+            u.add_undo(&(range, std::mem::take(&mut self.text)));
+            s.set_undoer(u);
+            s.store(ctx, id);
+        }
+        self.text = text;
+        self.cursor = at;
+        (self.jump, self.near) = (Some((at, at)), true);
+        self.touched();
+    }
+
     /// What was found, if the text is still the same.
     fn analysis(&self) -> Option<&Analysis> {
         self.found.as_ref().filter(|f| f.0 == self.version).map(|f| &f.1)
@@ -96,6 +119,60 @@ enum Ask {
     Message(String),
 }
 
+/// The names offered at the cursor.
+struct Popup {
+    script: String,
+    /// The byte the name starts at.
+    from: usize,
+    /// `None`: the thread is still looking.
+    offers: Option<Vec<Offer>>,
+    /// The letters the list below is for.
+    typed: Option<String>,
+    shown: Vec<usize>,
+    picked: usize,
+    /// The arrows were used: Enter takes the name even if it is typed already.
+    moved: bool,
+    rect: Rect,
+}
+
+impl Popup {
+    /// Choose again when the letters changed.
+    fn choose(&mut self, typed: &str) {
+        if let Some(o) = self.offers.as_ref().filter(|_| self.typed.as_deref() != Some(typed)) {
+            self.shown = suit(o, typed);
+            (self.picked, self.moved) = (0, false);
+            self.typed = Some(typed.into());
+        }
+    }
+
+    fn pick(&self) -> Option<&Offer> {
+        self.offers.as_ref()?.get(*self.shown.get(self.picked)?)
+    }
+
+    /// Enter is for the name, not for a new line.
+    fn takes_enter(&self) -> bool {
+        self.pick().is_some_and(|o| self.moved || !self.typed.as_ref().is_some_and(|t| t.eq_ignore_ascii_case(&o.name)))
+    }
+}
+
+/// The uses of a name; `None`: the thread is still looking.
+struct Uses {
+    word: String,
+    def: Def,
+    places: Option<Vec<Place>>,
+}
+
+/// What the text field told in a frame.
+struct Seen {
+    /// A name was clicked with Ctrl.
+    click: bool,
+    /// Letters were typed.
+    wrote: bool,
+    /// Where the cursor is on the screen.
+    caret: Rect,
+    focus: bool,
+}
+
 pub struct CodeWin {
     pub open: bool,
     desk: ScriptDesk,
@@ -104,6 +181,16 @@ pub struct CodeWin {
     cur: usize,
     ask: Option<Ask>,
     find: String,
+    replace: String,
+    /// Only whole words are found.
+    whole: bool,
+    /// How many places were replaced last.
+    replaced: Option<usize>,
+    replace_focus: bool,
+    popup: Option<Popup>,
+    uses: Option<Uses>,
+    /// The list below shows the uses, not the errors.
+    show_uses: bool,
     /// The search field is to take the keyboard.
     find_focus: bool,
     /// Where one came from by going to a definition.
@@ -113,8 +200,26 @@ pub struct CodeWin {
 
 impl CodeWin {
     pub fn new(desk: ScriptDesk, ctx: &egui::Context) -> CodeWin {
-        let checker = Checker::new(desk.folders.clone(), ctx.clone());
-        CodeWin { open: true, desk, checker, docs: Vec::new(), cur: 0, ask: None, find: String::new(), find_focus: false, back: Vec::new(), looked: Instant::now() }
+        let checker = Checker::new(desk.clone(), ctx.clone());
+        CodeWin {
+            open: true,
+            desk,
+            checker,
+            docs: Vec::new(),
+            cur: 0,
+            ask: None,
+            find: String::new(),
+            replace: String::new(),
+            whole: false,
+            replaced: None,
+            replace_focus: false,
+            popup: None,
+            uses: None,
+            show_uses: false,
+            find_focus: false,
+            back: Vec::new(),
+            looked: Instant::now(),
+        }
     }
 
     /// The window of this game: another game takes its place, unless something there is not saved.
@@ -218,10 +323,24 @@ impl CodeWin {
                 ctx.request_repaint_after(PAUSE - quiet);
             }
         }
-        while let Some(a) = self.checker.poll() {
-            if let Some(d) = self.docs.iter_mut().find(|d| d.file.name.eq_ignore_ascii_case(&a.name)) {
-                d.found = Some((a.version, a.analysis));
-                d.job = None;
+        while let Some(told) = self.checker.poll() {
+            match told {
+                Told::Checked(a) => {
+                    if let Some(d) = self.docs.iter_mut().find(|d| d.file.name.eq_ignore_ascii_case(&a.name)) {
+                        d.found = Some((a.version, a.analysis));
+                        d.job = None;
+                    }
+                }
+                Told::Offers { name, found } => {
+                    if let Some(p) = self.popup.as_mut().filter(|p| p.script.eq_ignore_ascii_case(&name) && p.from == found.from as usize) {
+                        (p.offers, p.typed) = (Some(found.offers), None);
+                    }
+                }
+                Told::Uses { def, places } => {
+                    if let Some(u) = self.uses.as_mut().filter(|u| u.def == def) {
+                        u.places = Some(places);
+                    }
+                }
             }
         }
     }
@@ -252,8 +371,165 @@ impl CodeWin {
 
     fn search(&mut self, up: bool) {
         let d = &mut self.docs[self.cur];
-        if let Some((a, b)) = find(&d.text, &self.find, d.cursor, up) {
+        if let Some((a, b)) = find(&d.text, &self.find, d.cursor, up, self.whole) {
             d.jump = Some((a, b));
+        }
+    }
+
+    /// Replace what is found and selected, and go to the next place; `all`: every place of the script.
+    fn replace(&mut self, ctx: &egui::Context, id: egui::Id, all: bool) {
+        let d = &mut self.docs[self.cur];
+        let id = id.with(&d.file.name);
+        let len = self.find.len();
+        let mut places = matches(&d.text, &self.find, self.whole);
+        let chosen = (byte_at(&d.text, d.sel.0), byte_at(&d.text, d.sel.1));
+        if !all {
+            places.retain(|p| (*p, *p + len) == chosen);
+        }
+        self.replaced = all.then_some(places.len());
+        if !places.is_empty() {
+            let mut text = String::with_capacity(d.text.len());
+            let mut from = 0;
+            for p in &places {
+                text.push_str(&d.text[from..*p]);
+                text.push_str(&self.replace);
+                from = p + len;
+            }
+            let end = text.len();
+            text.push_str(&d.text[from..]);
+            let at = text[..end].chars().count();
+            d.put(ctx, id, text, at);
+        }
+        if !all {
+            self.search(false);
+        }
+    }
+
+    /// Look for all the uses of the name at the cursor.
+    fn find_uses(&mut self) {
+        let d = &self.docs[self.cur];
+        let at = byte_at(&d.text, d.cursor);
+        let Some(def) = d.analysis().and_then(|a| a.definition(at as u32)).cloned() else { return };
+        self.checker.uses(&def);
+        self.uses = Some(Uses { word: word_at(&d.text, at).into(), def, places: None });
+        self.show_uses = true;
+    }
+
+    /// Open the place of a use.
+    fn go_to_use(&mut self, i: usize) {
+        let Some((script, open, span)) = self.uses.as_ref().and_then(|u| u.places.as_ref()?.get(i)).map(|p| (p.script.clone(), p.open, p.span)) else { return };
+        let from = (self.docs[self.cur].file.name.clone(), self.docs[self.cur].cursor);
+        if let Err(e) = self.turn(&script) {
+            self.ask = Some(Ask::Message(e));
+            return;
+        }
+        self.back.push(from);
+        let d = &mut self.docs[self.cur];
+        let start = if open { span.from as usize } else { d.file.place(span.from as usize) } as u32;
+        d.jump = Some(chars(&d.text, Span { from: start, to: start + (span.to - span.from) }));
+    }
+
+    /// Ask for the names that suit the cursor. `forced`: by the key, not by a letter.
+    fn offer(&mut self, forced: bool) {
+        let d = &self.docs[self.cur];
+        let at = byte_at(&d.text, d.cursor);
+        let from = at - d.text[..at].bytes().rev().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+        let member = d.text[..from].ends_with('.');
+        // Two letters: one is often a whole name.
+        if !forced && !member && at - from < 2 {
+            return;
+        }
+        if !forced && self.popup.as_ref().is_some_and(|p| p.from == from && p.script == d.file.name) {
+            return;
+        }
+        self.checker.offers(&d.file.name, &d.text, at as u32);
+        self.popup = Some(Popup { script: d.file.name.clone(), from, offers: None, typed: None, shown: Vec::new(), picked: 0, moved: false, rect: Rect::NOTHING });
+    }
+
+    /// Put the chosen name into the text.
+    fn accept(&mut self, ctx: &egui::Context, id: egui::Id) {
+        let Some(p) = self.popup.take() else { return };
+        let Some(o) = p.pick() else { return };
+        let d = &mut self.docs[self.cur];
+        let at = byte_at(&d.text, d.cursor);
+        // Brackets that are there already stay.
+        let tail = if d.text[at..].starts_with('(') { "" } else { &o.tail };
+        let text = format!("{}{}{tail}{}", &d.text[..p.from], o.name, &d.text[at..]);
+        let inside = if o.inside && !tail.is_empty() { 1 } else { tail.len() };
+        let cursor = text[..p.from + o.name.len() + inside].chars().count();
+        d.put(ctx, id.with(&d.file.name), text, cursor);
+    }
+
+    /// The keys of the list of names, before the text gets them.
+    fn popup_keys(&mut self, ui: &Ui, id: egui::Id) {
+        let Some(p) = self.popup.as_mut().filter(|p| !p.shown.is_empty()) else { return };
+        // Esc has already taken the keyboard from the text.
+        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.popup = None;
+            ui.memory_mut(|m| m.request_focus(id.with(&self.docs[self.cur].file.name)));
+            return;
+        }
+        let key = |k| ui.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+        let n = p.shown.len();
+        for (k, step) in [(Key::ArrowDown, 1), (Key::ArrowUp, n - 1), (Key::PageDown, ROWS.min(n - 1 - p.picked)), (Key::PageUp, n - ROWS.min(p.picked))] {
+            if key(k) {
+                (p.picked, p.moved) = ((p.picked + step) % n, true);
+            }
+        }
+        if key(Key::Tab) || p.takes_enter() && key(Key::Enter) {
+            self.accept(ui.ctx(), id);
+        }
+    }
+
+    /// The list of names under the cursor.
+    fn popup(&mut self, ui: &Ui, id: egui::Id, seen: &Seen) {
+        let d = &self.docs[self.cur];
+        let at = byte_at(&d.text, d.cursor);
+        let Some(p) = &mut self.popup else { return };
+        let typed = d.text.get(p.from..at).filter(|t| t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
+        let over = ui.input(|i| i.pointer.latest_pos()).is_some_and(|x| p.rect.contains(x));
+        let gone = p.script != d.file.name || p.offers.as_ref().is_some_and(Vec::is_empty) || !(seen.focus || over);
+        let Some(typed) = typed.filter(|_| !gone) else {
+            self.popup = None;
+            return;
+        };
+        p.choose(typed);
+        if p.shown.is_empty() {
+            return;
+        }
+        let mut hit = None;
+        let offers = p.offers.as_deref().unwrap_or_default();
+        let font = egui::TextStyle::Monospace.resolve(ui.style());
+        let row = ui.fonts(|f| f.row_height(&font)) + 2.0;
+        let height = p.shown.len().min(ROWS) as f32 * (row + ui.spacing().item_spacing.y);
+        let area = egui::Area::new(id.with("offers")).order(egui::Order::Foreground).fixed_pos(seen.caret.left_bottom()).constrain(true);
+        let r = area.show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_width(460.0);
+                let mut scroll = egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]);
+                let step = row + ui.spacing().item_spacing.y;
+                let shown_to = ui.data(|x| x.get_temp::<usize>(id.with("offers seen")));
+                if shown_to != Some(p.picked) {
+                    // Only a step of the arrows moves the list: the wheel is free otherwise.
+                    scroll = scroll.vertical_scroll_offset((p.picked + 1).saturating_sub(ROWS) as f32 * step);
+                    ui.data_mut(|x| x.insert_temp(id.with("offers seen"), p.picked));
+                }
+                scroll.show_rows(ui, row, p.shown.len(), |ui, range| {
+                    for k in range {
+                        let o = &offers[p.shown[k]];
+                        let mut job = LayoutJob::simple_singleline(o.name.clone(), font.clone(), ui.visuals().text_color());
+                        job.append(&format!("  {}", if o.detail.is_empty() { tl(kind_name(o.kind)) } else { &o.detail }), 0.0, TextFormat::simple(font.clone(), ui.visuals().weak_text_color()));
+                        if look::row(ui, k == p.picked, job).clicked() {
+                            hit = Some(k);
+                        }
+                    }
+                });
+            });
+        });
+        p.rect = r.response.rect;
+        if let Some(k) = hit {
+            p.picked = k;
+            self.accept(ui.ctx(), id);
         }
     }
 
@@ -329,15 +605,21 @@ impl CodeWin {
     fn body(&mut self, ui: &mut Ui, acts: &mut Vec<CodeAct>) {
         let edit = ui.id().with("source");
         let find = ui.id().with("find");
-        let typing = ui.memory(|m| m.focused()).is_some_and(|f| f == find || self.docs.iter().any(|d| f == edit.with(&d.file.name)));
+        let with = ui.id().with("replace");
+        self.popup_keys(ui, edit);
+        let typing = ui.memory(|m| m.focused()).is_some_and(|f| f == find || f == with || self.docs.iter().any(|d| f == edit.with(&d.file.name)));
         let key = |m: Modifiers, k: Key| typing && ui.input_mut(|i| i.consume_key(m, k));
         let mut save = key(Modifiers::COMMAND, Key::S);
+        let mut uses = key(Modifiers::SHIFT, Key::F12);
         let mut define = key(Modifiers::NONE, Key::F12);
+        let offer = key(Modifiers::COMMAND, Key::Space);
         let mut back = key(Modifiers::ALT, Key::ArrowLeft);
-        // The one with Shift first: the other would take it too.
+        // Those with Shift first: the others would take them too.
         let mut up = key(Modifiers::SHIFT, Key::F3);
         let mut down = key(Modifiers::NONE, Key::F3);
         self.find_focus |= key(Modifiers::COMMAND, Key::F);
+        self.replace_focus |= key(Modifiers::COMMAND, Key::H);
+        let (mut one, mut all) = (false, false);
         let mut compile = key(Modifiers::NONE, Key::F7);
 
         let names: Vec<String> = self.docs.iter().map(|d| format!("{}{}", d.file.name, if d.edited() { " *" } else { "" })).collect();
@@ -348,9 +630,11 @@ impl CodeWin {
             save |= ui.add_enabled(self.docs[self.cur].edited() && free, egui::Button::new(tl("Save"))).on_hover_text("Ctrl+S").clicked();
             compile |= ui.button(tl("Compile")).on_hover_text(format!("F7. {}", tl("The source is saved first"))).clicked();
             define |= ui.button(tl("Go to the definition")).on_hover_text(tl("F12 or Ctrl and a click on a name")).clicked();
+            uses |= ui.button(tl("Find all uses")).on_hover_text("Shift+F12").clicked();
             back |= ui.add_enabled(!self.back.is_empty(), egui::Button::new("⏴")).on_hover_text(format!("{} (Alt+←)", tl("Back"))).clicked();
             shut = ui.button(tl("Close the script")).clicked();
-            ui.separator();
+        });
+        ui.horizontal(|ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut self.find).id(find).hint_text(tl("Find")).desired_width(160.0));
             if std::mem::take(&mut self.find_focus) {
                 r.request_focus();
@@ -360,14 +644,36 @@ impl CodeWin {
             }
             up |= ui.button("⏶").on_hover_text("Shift+F3").clicked();
             down |= ui.button("⏷").on_hover_text("F3").clicked();
+            ui.checkbox(&mut self.whole, tl("Whole word"));
+            ui.separator();
+            let r = ui.add(egui::TextEdit::singleline(&mut self.replace).id(with).hint_text(tl("Replace with")).desired_width(160.0));
+            if std::mem::take(&mut self.replace_focus) {
+                r.request_focus();
+            }
+            let ready = free && !self.find.is_empty();
+            one = ui.add_enabled(ready, egui::Button::new(tl("Replace"))).clicked();
+            all = ui.add_enabled(ready, egui::Button::new(tl("Replace All"))).clicked();
+            if let Some(n) = self.replaced {
+                ui.label(RichText::new(format!("{}: {n}", tl("Replaced"))).weak());
+            }
         });
         egui::TopBottomPanel::bottom("script_problems").resizable(true).default_height(110.0).show_inside(ui, |ui| self.problems(ui));
-        let mut click = false;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(ui.visuals().extreme_bg_color)).show_inside(ui, |ui| click = source(ui, &mut self.docs[self.cur], edit));
+        let mut seen = Seen { click: false, wrote: false, caret: Rect::NOTHING, focus: false };
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(ui.visuals().extreme_bg_color)).show_inside(ui, |ui| seen = source(ui, &mut self.docs[self.cur], edit));
+        if free && (offer || seen.wrote) {
+            self.offer(offer);
+        }
+        self.popup(ui, edit, &seen);
+        if one || all {
+            self.replace(ui.ctx(), edit, all);
+        }
         if up || down {
             self.search(up);
         }
-        if define || click {
+        if uses {
+            self.find_uses();
+        }
+        if define || seen.click {
             self.definition();
         } else if back {
             self.go_back();
@@ -386,8 +692,40 @@ impl CodeWin {
         }
     }
 
-    /// The place of the cursor and the errors; a click goes to the place of one.
+    /// The place of the cursor and the errors or the uses of a name; a click goes to the place of one.
     fn problems(&mut self, ui: &mut Ui) {
+        if let Some(u) = &self.uses {
+            let found = u.places.as_ref().map_or("…".into(), |p| p.len().to_string());
+            let text = format!("{} {}: {found}", tl("Uses of"), u.word);
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.show_uses, false, tl("Errors"));
+                ui.selectable_value(&mut self.show_uses, true, text);
+            });
+        }
+        if let Some(u) = self.uses.as_ref().filter(|_| self.show_uses) {
+            let Some(places) = &u.places else {
+                ui.label(RichText::new(tl("looking for…")).weak());
+                return;
+            };
+            let h = ui.text_style_height(&egui::TextStyle::Body);
+            let mut hit = None;
+            look::list(ui, 0.0);
+            egui::ScrollArea::vertical().id_salt("script uses").auto_shrink(false).show_rows(ui, h, places.len(), |ui, range| {
+                for i in range {
+                    let p = &places[i];
+                    let text = format!("{} ({}): {}", p.script, p.line, p.text);
+                    // The definition stands first.
+                    let text = if i == 0 { RichText::new(text).strong() } else { RichText::new(text) };
+                    if look::row(ui, false, text).clicked() {
+                        hit = Some(i);
+                    }
+                }
+            });
+            if let Some(i) = hit {
+                self.go_to_use(i);
+            }
+            return;
+        }
         let d = &mut self.docs[self.cur];
         let (line, col) = line_col(&d.text, d.cursor);
         let errors = d.analysis().map(|a| &a.errors[..]);
@@ -432,8 +770,8 @@ fn declared(d: &Doc, span: Span, word: &str) -> Span {
     if is(&in_file) || !is(&span) { in_file } else { span }
 }
 
-/// The text with its numbers of lines. `true`: a name was clicked with Ctrl.
-fn source(ui: &mut Ui, d: &mut Doc, id: egui::Id) -> bool {
+/// The text with its numbers of lines.
+fn source(ui: &mut Ui, d: &mut Doc, id: egui::Id) -> Seen {
     let id = id.with(&d.file.name);
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let row = ui.fonts(|f| f.row_height(&font));
@@ -442,7 +780,7 @@ fn source(ui: &mut Ui, d: &mut Doc, id: egui::Id) -> bool {
     let gutter = (lines.to_string().len().max(3) as f32 * digit + 12.0).ceil();
     let view = ui.available_size();
     let dark = ui.visuals().dark_mode;
-    let mut hit = false;
+    let mut seen = Seen { click: false, wrote: false, caret: Rect::NOTHING, focus: false };
     // The list of the scripts has a place of its own to scroll for each.
     egui::ScrollArea::both().id_salt(id).auto_shrink(false).show(ui, |ui| {
         let key = (d.version, dark, d.analysis().is_some());
@@ -470,6 +808,7 @@ fn source(ui: &mut Ui, d: &mut Doc, id: egui::Id) -> bool {
         }
         if let Some(c) = out.cursor_range {
             d.cursor = c.primary.ccursor.index;
+            d.sel = (d.cursor.min(c.secondary.ccursor.index), d.cursor.max(c.secondary.ccursor.index));
         }
         if typed && out.response.changed() {
             let more = indent(&d.text, d.cursor);
@@ -481,20 +820,25 @@ fn source(ui: &mut Ui, d: &mut Doc, id: egui::Id) -> bool {
                 ui.ctx().request_repaint();
             }
         }
-        hit = out.response.clicked() && ui.input(|i| i.modifiers.command);
+        seen.click = out.response.clicked() && ui.input(|i| i.modifiers.command);
+        seen.wrote = out.response.changed() && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_))));
+        seen.focus = out.response.has_focus() || d.jump.is_some();
         if let Some((a, b)) = d.jump.take() {
             d.cursor = b;
+            d.sel = (a, b);
             out.state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
             out.state.clone().store(ui.ctx(), id);
             ui.memory_mut(|m| m.request_focus(id));
             let at = out.galley.pos_from_ccursor(CCursor::new(a)).translate(out.galley_pos.to_vec2());
             // With room for the numbers of lines.
-            ui.scroll_to_rect(at.expand2(vec2(gutter + 8.0, 0.0)), Some(Align::Center));
+            let align = if std::mem::take(&mut d.near) { None } else { Some(Align::Center) };
+            ui.scroll_to_rect(at.expand2(vec2(gutter + 8.0, 0.0)), align);
             ui.ctx().request_repaint();
         }
+        seen.caret = out.galley.pos_from_ccursor(CCursor::new(d.cursor)).translate(out.galley_pos.to_vec2());
         numbers(ui, &out.galley, out.galley_pos.y, gutter, digit, &font);
     });
-    hit
+    seen
 }
 
 /// The numbers of lines at the left edge of what is seen: they stay there when the text goes sideways.
@@ -605,21 +949,59 @@ fn indent(text: &str, char: usize) -> String {
 }
 
 /// The next place of the words after the cursor (or before it), round the end; case of Latin letters does not matter.
-fn find(text: &str, what: &str, cursor: usize, up: bool) -> Option<(usize, usize)> {
-    if what.is_empty() {
-        return None;
-    }
-    // The same letters: only ASCII changes its case, the lengths stay.
-    let (low, word) = (text.to_ascii_lowercase(), what.to_ascii_lowercase());
+fn find(text: &str, what: &str, cursor: usize, up: bool, whole: bool) -> Option<(usize, usize)> {
+    let places = matches(text, what, whole);
     let at = byte_at(text, cursor);
     let found = if up {
         // The cursor stands at the end of what was found before.
-        let before = if low[..at].ends_with(&word) { at - word.len() } else { at };
-        low[..before].rfind(&word).or_else(|| low.rfind(&word))
+        places.iter().rfind(|p| **p + what.len() < at).or(places.last())
     } else {
-        low[at..].find(&word).map(|i| at + i).or_else(|| low.find(&word))
+        places.iter().find(|p| **p >= at).or(places.first())
     }?;
-    Some(chars(text, Span { from: found as u32, to: (found + word.len()) as u32 }))
+    Some(chars(text, Span { from: *found as u32, to: (found + what.len()) as u32 }))
+}
+
+/// The bytes where the words start, one place after another. `whole`: not inside a longer name.
+fn matches(text: &str, what: &str, whole: bool) -> Vec<usize> {
+    if what.is_empty() {
+        return Vec::new();
+    }
+    // The same letters: only ASCII changes its case, the lengths stay.
+    let (low, word) = (text.to_ascii_lowercase(), what.to_ascii_lowercase());
+    let name = |b: Option<&u8>| b.is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    let alone = |i: usize| !name(text.as_bytes()[..i].last()) && !name(text.as_bytes().get(i + word.len()));
+    low.match_indices(&word).map(|m| m.0).filter(|i| !whole || alone(*i)).collect()
+}
+
+/// The offers for the letters typed, the best first: the same name, names that start so, names that have the letters.
+fn suit(offers: &[Offer], typed: &str) -> Vec<usize> {
+    let word = typed.to_ascii_lowercase();
+    let rank = |name: &str| match name.find(&word)? {
+        0 if name.len() == word.len() => Some(0),
+        0 => Some(1),
+        _ => Some(2),
+    };
+    let mut found: Vec<(usize, OfferKind, String, usize)> = offers
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| {
+            let name = o.name.to_ascii_lowercase();
+            Some((rank(&name)?, o.kind, name, i))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|f| f.3).collect()
+}
+
+fn kind_name(k: OfferKind) -> &'static str {
+    match k {
+        OfferKind::Local | OfferKind::Variable => "variable",
+        OfferKind::Property => "property",
+        OfferKind::Function => "function",
+        OfferKind::Event => "event",
+        OfferKind::Keyword => "keyword",
+        OfferKind::Script => "script",
+    }
 }
 
 #[cfg(test)]
@@ -636,8 +1018,9 @@ mod tests {
         assert_eq!((indent("  \tx\n", 5), indent("x\n", 2), indent("  x", 3)), ("  \t".into(), String::new(), String::new()));
         // Down, round the end, and up from what was found.
         let t = "one Two \u{417} ONE";
-        assert_eq!((find(t, "one", 0, false), find(t, "one", 3, false), find(t, "one", 13, false)), (Some((0, 3)), Some((10, 13)), Some((0, 3))));
-        assert_eq!((find(t, "one", 13, true), find(t, "one", 3, true), find(t, "no", 0, false), find(t, "", 0, true)), (Some((0, 3)), Some((10, 13)), None, None));
+        assert_eq!((find(t, "one", 0, false, false), find(t, "one", 3, false, false), find(t, "one", 13, false, true)), (Some((0, 3)), Some((10, 13)), Some((0, 3))));
+        assert_eq!((find(t, "one", 13, true, false), find(t, "one", 3, true, true), find(t, "no", 0, false, false), find(t, "", 0, true, false)), (Some((0, 3)), Some((10, 13)), None, None));
+        assert_eq!((matches("a_x x X1 x", "X", true), matches("a_x x X1 x", "X", false)), (vec![4, 9], vec![2, 4, 6, 9]));
     }
 
     #[test]
@@ -668,6 +1051,129 @@ mod tests {
             let _ = ctx.run(Default::default(), |ctx| drop(w.show(ctx)));
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// A script with a parent in another file, in a folder of its own.
+    fn two(tag: &str, child: &str) -> (CodeWin, egui::Context) {
+        let s = game(tag, vec![]);
+        let at = folder(tag).join("Data").join("Source").join("Scripts");
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("Base.psc"), b"Scriptname Base\r\n; \xE9\xE9 Count\r\nint Property Count Auto\r\nFunction Take(int n)\r\n\tCount += n\r\nEndFunction\r\n").unwrap();
+        std::fs::write(at.join("Child.psc"), child).unwrap();
+        let ctx = egui::Context::default();
+        let mut w = CodeWin::new(s.script_desk(), &ctx);
+        w.open(&ctx, "Child");
+        settle(&mut w, &ctx);
+        (w, ctx)
+    }
+
+    fn frame(w: &mut CodeWin, ctx: &egui::Context, events: Vec<egui::Event>) {
+        let _ = ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| drop(w.show(ctx)));
+    }
+
+    fn press(key: Key, modifiers: Modifiers) -> egui::Event {
+        egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+    }
+
+    #[test]
+    fn uses_are_found_and_opened() {
+        let (mut w, ctx) = two("uses", "Scriptname Child extends Base\r\n; \u{417}\r\nint Function F()\r\n\treturn Count\r\nEndFunction\r\n");
+        w.docs[0].cursor = w.docs[0].text.find("Count").unwrap() - 1;
+        w.find_uses();
+        let from = Instant::now();
+        while w.uses.as_ref().unwrap().places.is_none() {
+            assert!(from.elapsed() < Duration::from_secs(20));
+            frame(&mut w, &ctx, Vec::new());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let rows: Vec<(String, u32, bool)> = w.uses.as_ref().unwrap().places.as_ref().unwrap().iter().map(|p| (p.script.clone(), p.line, p.open)).collect();
+        assert_eq!(rows, [("Base".into(), 3, false), ("Base".into(), 5, false), ("Child".into(), 4, true)]);
+        // In the file and in the text of the window: the ends of lines and the letters have other lengths.
+        for (i, line) in [(1, 5), (2, 4), (0, 3)] {
+            w.go_to_use(i);
+            let d = &w.docs[w.cur];
+            let (a, b) = d.jump.unwrap();
+            assert_eq!((line_col(&d.text, a).0, &d.text[byte_at(&d.text, a)..byte_at(&d.text, b)]), (line, "Count"), "{i}");
+        }
+        assert_eq!(w.back.len(), 3);
+        std::fs::remove_dir_all(folder("uses")).ok();
+    }
+
+    #[test]
+    fn words_are_replaced() {
+        let (mut w, ctx) = two("replace", "Scriptname Child extends Base\n; \u{417} near nearer\nint Near\nint far = 1 ; near\n");
+        let id = egui::Id::new("text");
+        (w.find, w.replace, w.whole) = ("near".into(), "\u{417}\u{417}".into(), true);
+        // The first time it is only found.
+        w.replace(&ctx, id, false);
+        assert_eq!(w.docs[0].jump, Some((34, 38)));
+        w.docs[0].sel = (34, 38);
+        w.docs[0].cursor = 38;
+        w.replace(&ctx, id, false);
+        assert!(w.docs[0].text.contains("; \u{417} \u{417}\u{417} nearer\nint Near"));
+        let (a, _) = w.docs[0].jump.unwrap();
+        assert_eq!(line_col(&w.docs[0].text, a), (3, 5));
+        w.replace(&ctx, id, true);
+        assert_eq!((w.replaced, matches(&w.docs[0].text, "near", false).len()), (Some(2), 1));
+        w.whole = false;
+        w.replace = String::new();
+        w.replace(&ctx, id, true);
+        assert!(w.docs[0].text.contains(" er\n") && w.edited());
+        w.replace(&ctx, id, true);
+        assert_eq!(w.replaced, Some(0));
+        std::fs::remove_dir_all(folder("replace")).ok();
+    }
+
+    /// Typing in the window: the list comes by itself, Tab and Enter take a name, Ctrl+Z takes it back.
+    #[test]
+    fn names_are_offered() {
+        let (mut w, ctx) = two("offers", "Scriptname Child extends Base\n; \u{417}\nFunction F()\n\t\nEndFunction\n");
+        let at = w.docs[0].text.find("\t\n").unwrap();
+        let at = w.docs[0].text[..at + 1].chars().count();
+        w.docs[0].jump = Some((at, at));
+        frame(&mut w, &ctx, Vec::new());
+        frame(&mut w, &ctx, Vec::new());
+        let write = |w: &mut CodeWin, t: &str| t.chars().for_each(|c| frame(w, &ctx, vec![egui::Event::Text(c.to_string())]));
+        let wait = |w: &mut CodeWin| {
+            let from = Instant::now();
+            while w.popup.as_ref().is_some_and(|p| p.offers.is_none() || p.typed.is_none()) {
+                assert!(from.elapsed() < Duration::from_secs(20));
+                frame(w, &ctx, Vec::new());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        write(&mut w, "T");
+        assert!(w.popup.is_none());
+        write(&mut w, "a");
+        wait(&mut w);
+        assert_eq!(w.popup.as_ref().unwrap().pick().unwrap().name, "Take");
+        frame(&mut w, &ctx, vec![press(Key::Tab, Modifiers::NONE)]);
+        frame(&mut w, &ctx, Vec::new());
+        assert!(w.docs[0].text.contains("\tTake()\n") && w.popup.is_none(), "{}", w.docs[0].text);
+        // The cursor is between the brackets.
+        write(&mut w, "self.");
+        wait(&mut w);
+        write(&mut w, "cou");
+        assert_eq!(w.popup.as_ref().unwrap().pick().unwrap().name, "Count");
+        frame(&mut w, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+        frame(&mut w, &ctx, Vec::new());
+        assert!(w.docs[0].text.contains("\tTake(self.Count)\n"), "{}", w.docs[0].text);
+        frame(&mut w, &ctx, vec![press(Key::Z, Modifiers::COMMAND)]);
+        assert!(w.docs[0].text.contains("\tTake(self.cou)\n"), "{}", w.docs[0].text);
+        // By the key; Esc closes the list and the text keeps the keyboard; a typed name leaves Enter to the text.
+        frame(&mut w, &ctx, vec![press(Key::Space, Modifiers::COMMAND)]);
+        wait(&mut w);
+        frame(&mut w, &ctx, vec![press(Key::Escape, Modifiers::NONE)]);
+        assert!(w.popup.is_none());
+        frame(&mut w, &ctx, Vec::new());
+        write(&mut w, "nt");
+        wait(&mut w);
+        assert!(w.docs[0].text.contains("self.count)") && !w.popup.as_ref().unwrap().takes_enter());
+        frame(&mut w, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+        assert!(w.docs[0].text.contains("self.count\n"), "{}", w.docs[0].text);
+        frame(&mut w, &ctx, Vec::new());
+        assert!(w.popup.is_none());
+        std::fs::remove_dir_all(folder("offers")).ok();
     }
 
     /// Two scripts, one with letters of a code page: errors, going to a definition and back, saving, a change from outside.

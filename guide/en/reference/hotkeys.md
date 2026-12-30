@@ -149,6 +149,9 @@ The keys of the modes, of copying and undo, and those held together with the mou
 | `Ctrl+S` | save the script |
 | `F7` | save and compile |
 | `F12`, `Ctrl` and a click | go to the definition |
+| `Shift+F12` | find all uses |
+| `Ctrl+Space` | offer names |
 | `Alt+←` | back |
 | `Ctrl+F` | search |
+| `Ctrl+H` | replace |
 | `F3`, `Shift+F3` | next match, previous match |

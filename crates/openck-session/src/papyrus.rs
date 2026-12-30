@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use openck_data::Source;
 use openck_lang::{pick, tr};
 use openck_papyrus::pex::Library;
-use openck_papyrus::{Compiler, psc, vmad::Vmad};
+use openck_papyrus::{Builder, psc, vmad::Vmad};
 use openck_plugins::GlobalId;
 
 use crate::{Error, Result, Session, other};
 
-/// Folders with sources, the first one wins: the CK's of SSE lies second, as in [`Compiler::for_game`].
+/// Folders with sources, the first one wins: the CK's of SSE lies second, as in [`Builder::for_game`].
 pub(crate) const SOURCES: [&str; 2] = ["scripts\\source\\", "source\\scripts\\"];
 
 /// A script of the game.
@@ -73,6 +73,42 @@ fn doc_of(t: &str) -> Result<String> {
 /// Forms by the lowercase name of the script attached to them, fragments included.
 pub type ScriptUses = HashMap<String, Vec<GlobalId>>;
 
+/// Who uses the scripts, brought up to date after an edit by reading the active plugin alone.
+#[derive(Clone, Debug, Default)]
+pub struct ScriptUseIndex {
+    /// The scripts of every form of a plugin, in the order of the file; also of forms another plugin overrides.
+    plugins: Vec<Vec<(GlobalId, Vec<String>)>>,
+    pub uses: ScriptUses,
+}
+
+impl ScriptUseIndex {
+    pub fn new(s: &Session) -> ScriptUseIndex {
+        let mut out = ScriptUseIndex::default();
+        out.refresh(s);
+        out
+    }
+
+    /// Only the active plugin changes while the set is open; a master may be added to the set.
+    pub fn refresh(&mut self, s: &Session) {
+        if self.plugins.len() == s.set.plugins.len() {
+            self.plugins[s.active] = s.scripted_forms(s.active);
+        } else {
+            self.plugins = (0..s.set.plugins.len()).map(|p| s.scripted_forms(p)).collect();
+        }
+        self.uses.clear();
+        for (p, forms) in self.plugins.iter().enumerate() {
+            for (g, names) in forms.iter().filter(|f| s.set.winner(f.0).is_some_and(|(w, _)| w == p)) {
+                for n in names {
+                    let users = self.uses.entry(n.clone()).or_default();
+                    if users.last() != Some(g) {
+                        users.push(*g);
+                    }
+                }
+            }
+        }
+    }
+}
+
 impl Session {
     /// All scripts of the game by name.
     pub fn scripts(&self) -> Vec<Script> {
@@ -106,31 +142,31 @@ impl Session {
 
     /// Which forms have which scripts, by the last version of each form.
     pub fn script_uses(&self) -> ScriptUses {
-        let mut out = ScriptUses::new();
-        for (p, l) in self.set.plugins.iter().enumerate() {
-            l.plugin.visit(|_, r| {
-                let Ok(body) = r.decompressed() else { return };
-                // Most records have no scripts: they are not parsed.
-                if !body.windows(4).any(|w| w == b"VMAD") {
-                    return;
-                }
-                let g = self.set.to_global(p, r.form_id());
-                if self.set.winner(g).is_none_or(|(w, _)| w != p) {
-                    return;
-                }
-                let Ok(fields) = r.fields() else { return };
-                let Some(f) = fields.iter().find(|f| f.sig.0 == *b"VMAD") else { return };
-                let Ok(v) = Vmad::decode(&f.data, r.sig()) else { return };
-                let names = v.all_scripts().map(|s| &s.name[..]).chain(v.fragments.as_ref().map(|f| f.file()));
-                for n in names.filter(|n| !n.is_empty()) {
-                    let users = out.entry(String::from_utf8_lossy(n).to_lowercase()).or_default();
-                    if users.last() != Some(&g) {
-                        users.push(g);
-                    }
-                }
-            });
-        }
-        out
+        ScriptUseIndex::new(self).uses
+    }
+
+    /// The forms of a plugin with scripts and the lowercase names of these.
+    fn scripted_forms(&self, p: usize) -> Vec<(GlobalId, Vec<String>)> {
+        let one = |r: &openck_esp::Record| {
+            let body = r.decompressed().ok()?;
+            // Most records have no scripts: they are not parsed.
+            if !body.windows(4).any(|w| w == b"VMAD") {
+                return None;
+            }
+            let fields = r.fields().ok()?;
+            let v = Vmad::decode(&fields.iter().find(|f| f.sig.0 == *b"VMAD")?.data, r.sig()).ok()?;
+            let names = v.all_scripts().map(|s| &s.name[..]).chain(v.fragments.as_ref().map(|f| f.file()));
+            let names: Vec<String> = names.filter(|n| !n.is_empty()).map(|n| String::from_utf8_lossy(n).to_lowercase()).collect();
+            (!names.is_empty()).then(|| (self.set.to_global(p, r.form_id()), names))
+        };
+        let records = self.set.plugins[p].plugin.records();
+        // The game's masters are hundreds of megabytes.
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let part = records.len().div_ceil(threads).max(2000);
+        std::thread::scope(|t| {
+            let all: Vec<_> = records.chunks(part).map(|c| t.spawn(move || c.iter().filter_map(|r| one(r)).collect::<Vec<_>>())).collect();
+            all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+        })
     }
 
     /// The lowercase names of the compiled scripts marked `hidden`: the CK does not offer them.
@@ -244,9 +280,9 @@ impl Session {
         out
     }
 
-    /// The game's Papyrus compiler; its output goes to `Data\Scripts`, as the CK's does.
-    pub fn compiler(&self) -> Result<Compiler> {
-        Compiler::for_game(&self.game, &[]).map_err(|e| Error::Other(e.to_string()))
+    /// The game's Papyrus compiler or, without it, our own; the output goes to `Data\Scripts`, as the CK's does.
+    pub fn compiler(&self) -> Result<Builder> {
+        Builder::for_game(&self.game).map_err(|e| Error::Other(e.to_string()))
     }
 }
 

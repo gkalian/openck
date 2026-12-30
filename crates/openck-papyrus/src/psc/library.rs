@@ -49,11 +49,33 @@ impl Library {
         self.cache.lock().unwrap().insert(name.to_ascii_lowercase(), Some(Arc::new(s)));
     }
 
+    /// The library as it is now, for another thread: what is read already is shared.
+    pub fn snapshot(&self) -> Library {
+        Library { files: self.files.clone(), cache: Mutex::new(self.cache.lock().unwrap().clone()) }
+    }
+
     /// Names of all scripts (lowercase).
     pub fn names(&self) -> Vec<String> {
         let mut v: Vec<String> = self.files.keys().cloned().collect();
         v.sort();
         v
+    }
+
+    /// Names of all scripts as their files are named.
+    pub fn titles(&self) -> Vec<String> {
+        self.files.values().filter_map(|p| Some(p.file_stem()?.to_string_lossy().into_owned())).collect()
+    }
+
+    /// Whether the source has these bytes, in any case. A script not read yet is not parsed for that.
+    pub fn mentions(&self, name: &str, word: &[u8]) -> bool {
+        let key = name.to_ascii_lowercase();
+        let Some(first) = word.first() else { return true };
+        let has = |t: &[u8]| t.windows(word.len()).any(|w| w[0].eq_ignore_ascii_case(first) && w.eq_ignore_ascii_case(word));
+        let cached = self.cache.lock().unwrap().get(&key).cloned();
+        match cached {
+            Some(s) => s.is_some_and(|s| has(&s.text)),
+            None => self.files.get(&key).and_then(|p| std::fs::read(p).ok()).is_some_and(|t| has(&t)),
+        }
     }
 
     pub fn contains(&self, name: &str) -> bool {
