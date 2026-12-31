@@ -70,7 +70,7 @@ static WATER_PROPS: [At; 58] = [
     At((45, 161, 8, 8), Text("0", Align::Min)),
     At((255, 161, 16, 8), Text("100", Align::Min)),
     At((33, 177, 106, 12), Text("Refraction Magnitude", Align::Min)),
-    At((49, 192, 202, 17), Track(b"DNAM", "Water Properties - Refraction Magnitude", 0.0, 100.0)),
+    At((49, 192, 202, 17), Track(b"DNAM", "Water Properties - Refraction Magnitude", 4.0, 100.0)),
     At((277, 192, 38, 12), F(b"DNAM", "Water Properties - Refraction Magnitude", "")),
     At((45, 195, 8, 8), Text("0", Align::Min)),
     At((255, 195, 16, 8), Text("100", Align::Min)),

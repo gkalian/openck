@@ -250,6 +250,44 @@ pub fn assoc_item(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut Form
     layout::placed(ui, s, form, view, w);
 }
 
+/// Only an effect with two actor values has a weight of the second, and only when that is chosen.
+fn has_second(form: &mut Form, view: &mut FormView) -> bool {
+    let mut second = -1;
+    change(form, view, b"DATA", "Second Actor Value", |v| {
+        second = id(v);
+        false
+    });
+    assoc(archetype_of(form, view))[1] == Assoc::Second && second >= 0
+}
+
+pub fn second_weight(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    use crate::layout::W;
+    static WEIGHT: W = W::F(b"DATA", "Second AV Weight", "2nd AV Weight");
+    if has_second(form, view) {
+        return layout::placed(ui, s, form, view, &WEIGHT);
+    }
+    ui.disable();
+    layout::button_like(ui, "");
+}
+
+/// The delivery is Target Location, the only one Snap to Navmesh is for.
+pub fn at_a_place(form: &Form, _: &FormView) -> bool {
+    form.path(b"DATA").and_then(|p| layout::int_at(form, &p, "Delivery")) == Some(4)
+}
+
+/// The button Edit Form: for the archetypes with an item.
+pub fn edit_assoc(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    let mut item = 0;
+    change(form, view, b"DATA", "Assoc. Item", |v| {
+        item = id(v);
+        false
+    });
+    let on = assoc(archetype_of(form, view)).contains(&Assoc::Item) && item > 0;
+    if ui.add_enabled_ui(on, |ui| layout::button(ui, tl("Edit Form"))).inner.clicked() {
+        view.open = Some(GlobalId(item as u32));
+    }
+}
+
 const COUNTERED: &str = "Counter Effects";
 const COUNTER_CHOICE: &str = "Counter effect";
 
@@ -683,6 +721,27 @@ pub mod tests {
         assert!(place(&t, was[2]) < place(&t, was[1]));
         s.undo().unwrap();
         assert_eq!(s.camera_paths().siblings(was[1]), was);
+    }
+
+    #[test]
+    fn the_second_weight_waits_for_the_second_value() {
+        use crate::made_game::{folder, game, rec};
+        let mut data = vec![0u8; 152];
+        data[0x40..0x44].copy_from_slice(&5u32.to_le_bytes());
+        data[0x54..0x58].copy_from_slice(&4u32.to_le_bytes());
+        let s = game("second_weight", vec![rec(b"MGEF", 0x801, "Two", vec![(b"DATA", data)])]);
+        let (mut f, mut view) = (s.open_form(GlobalId(0x801)).unwrap(), FormView::default());
+        assert_eq!((archetype_of(&mut f, &mut view), at_a_place(&f, &view)), (5, true));
+        for (archetype, second, want) in [(5, 24, true), (5, -1, false), (0, 24, false), (34, 24, false)] {
+            for (field, x) in [("Archetype", archetype), ("Second Actor Value", second)] {
+                change(&mut f, &mut view, b"DATA", field, |v| {
+                    *v = Value::Int(x);
+                    true
+                });
+            }
+            assert_eq!(has_second(&mut f, &mut view), want, "{archetype} {second}");
+        }
+        std::fs::remove_dir_all(folder("second_weight")).ok();
     }
 
     #[test]

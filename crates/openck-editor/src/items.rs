@@ -297,6 +297,12 @@ mod tests {
         crate::spell_effects::settle_cost(&s, &mut form).unwrap();
         let b = form.bytes(b"ENIT").unwrap();
         assert_eq!((&b[..4], &b[12..16]), (&196u32.to_le_bytes()[..], &196u32.to_le_bytes()[..]));
+        // The same with its price and cost (2026-12-31-edits).
+        for (g, sig, cost) in [(0x000F_F9FF, b"ENIT", 668u32), (0x0003_EB0C, b"ENIT", 522), (0x000A_44C4, b"SPIT", 59)] {
+            let mut f = s.open_form(GlobalId(g)).unwrap();
+            crate::spell_effects::settle_cost(&s, &mut f).unwrap();
+            assert_eq!(f.bytes(sig).unwrap()[..4], cost.to_le_bytes(), "{g:X}");
+        }
         // By hand they stay as they were typed.
         let mut b = b.to_vec();
         (b[0], b[4]) = (7, b[4] | 1);

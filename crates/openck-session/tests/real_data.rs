@@ -547,6 +547,40 @@ fn exports() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Actor values that are only in the program of the CK.
+const ACTOR_VALUES_OF_EXE: [u32; 14] = [0x3F5, 0x5E0, 0x5E1, 0x5E6, 0x5EA, 0x5EE, 0x5EF, 0x5FC, 0x60B, 0x62F, 0x63C, 0x644, 0x647, 0x648];
+
+/// The same tables from the CK (`2026-12-31-export` in the folder of samples): the same lines, whatever their order.
+#[test]
+fn exports_of_the_ck() {
+    use openck_session::{Export, Table};
+    let (Some(data), Some(dir)) = (openck_testdata::data_dir(), openck_testdata::ck_sample("2026-12-31-export")) else { return };
+    let game = data.parent().unwrap().to_path_buf();
+    let s = Session::open(&OpenOptions { game, plugins: vec!["Skyrim.esm".into()], active: Active::New("OpenCK-session-ck.esp".into()) }).unwrap();
+    let mut wrong = Vec::new();
+    for (t, name) in [(Table::ActorValues, "ActorValues"), (Table::Ammo, "Ammo"), (Table::BodyParts, "BodyPartData"), (Table::Actors, "Actors")] {
+        let path = std::env::temp_dir().join(format!("openck-ck-{name}-{}.txt", std::process::id()));
+        s.export(Export::Table(t), &path).unwrap();
+        let lines = |p: &std::path::Path| {
+            let b = std::fs::read(p).unwrap();
+            let mut l: Vec<String> = String::from_utf8_lossy(&b).lines().map(String::from).collect();
+            l.sort();
+            l
+        };
+        let (ours, theirs) = (lines(&path), lines(&dir.join(format!("{name}.txt"))));
+        std::fs::remove_file(&path).unwrap();
+        let more: Vec<_> = ours.iter().filter(|x| theirs.binary_search(x).is_err()).collect();
+        let less: Vec<_> = theirs.iter().filter(|x| ours.binary_search(x).is_err()).collect();
+        eprintln!("{name}: ours {}, CK {}; only ours {}: {:?}; only CK {}: {:?}", ours.len(), theirs.len(), more.len(), &more[..more.len().min(12)], less.len(), &less[..less.len().min(20)]);
+        // What only the CK has is in no plugin: these forms are in the program itself.
+        let of_exe = |l: &&&String| ACTOR_VALUES_OF_EXE.iter().any(|x| l.starts_with(&format!("FormID: {x:08X}"))) || l.starts_with("FormID: 0000001C");
+        if !more.is_empty() || !less.iter().all(|l| of_exe(&l)) {
+            wrong.push(name);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 /// The Papyrus Manager's list: compiled scripts from the archives, and who uses them.
 #[test]
 fn scripts() {

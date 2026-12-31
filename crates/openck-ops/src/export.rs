@@ -89,6 +89,18 @@ fn each(set: &PluginSet, want: impl Fn(Sig) -> bool, mut f: impl FnMut(GlobalId,
     err
 }
 
+/// Actor values with the inner flag of the CK: they are not in its file (2026-12-31).
+const INNER_VALUES: [&[u8]; 8] = [
+    b"AVPerceptionCondition",
+    b"AVEnduranceCondition",
+    b"AVLeftAttackCondition",
+    b"AVRightAttackCondition",
+    b"AVLeftMobilityCondition",
+    b"AVRightMobilityCondition",
+    b"AVBrainCondition",
+    b"AVIgnoreCrippledLimbs",
+];
+
 /// One of the tab-separated tables.
 pub fn table(set: &PluginSet, strings: StringLookup, what: Table) -> Result<Vec<u8>> {
     let mut out = Vec::new();
@@ -153,21 +165,26 @@ pub fn table(set: &PluginSet, strings: StringLookup, what: Table) -> Result<Vec<
         })?,
         Table::ActorValues => each(set, only(b"AVIF"), |g, _, r| {
             let f = r.fields()?;
+            if INNER_VALUES.contains(&zstr(find(&f, b"EDID").map_or(&[][..], |x| &x.data))) {
+                return Ok(());
+            }
             let short = find(&f, b"ANAM").map(|x| clean(zstr(&x.data))).unwrap_or_default();
             line(&mut out, &[&form(g), &name(&f), &blank(short)]);
             Ok(())
         })?,
         Table::Ammo => each(set, only(b"AMMO"), |g, p, r| {
             let f = r.fields()?;
+            // Unlike the actor values: nothing, not a space.
             let short = find(&f, b"ONAM").map(|x| clean(&get(p, r, x))).unwrap_or_default();
-            line(&mut out, &[&form(g), &name(&f), &blank(short)]);
+            line(&mut out, &[&form(g), &name(&f), &short]);
             Ok(())
         })?,
         Table::BodyParts => each(set, only(b"BPTD"), |g, p, r| {
             let f = r.fields()?;
             line(&mut out, &[&form(g), &name(&f)]);
             for x in f.iter().filter(|x| x.sig.0 == *b"BPTN") {
-                line(&mut out, &[&get(p, r, x)]);
+                // The CK writes the zero at the end of a name too.
+                line(&mut out, &[&[&get(p, r, x)[..], &[0]].concat()]);
             }
             Ok(())
         })?,

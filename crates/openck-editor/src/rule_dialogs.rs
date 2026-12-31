@@ -590,7 +590,7 @@ static CLASS_AT: [At; 66] = [
 ];
 
 #[rustfmt::skip]
-static EFFECT_AT: [At; 125] = [
+static EFFECT_AT: [At; 126] = [
     At((224, 7, 431, 108), Box("Target Conditions")),
     At((443, 115, 214, 129), Box("Sounds")),
     At((224, 132, 213, 173), Box("Visual Effects")),
@@ -620,9 +620,10 @@ static EFFECT_AT: [At; 125] = [
     At((452, 125, 59, 8), Text("Draw/Sheathe", Align::Max)),
     At((92, 127, 126, 12), Own(|ui, s, f, v| rules::assoc_item(ui, s, f, v, 1))),
     At((41, 128, 43, 10), Text("Assoc. Item 2", Align::Max)),
+    At((7, 112, 24, 27), Own(rules::edit_assoc)),
     At((517, 139, 127, 12), Own(|ui, s, f, v| rules::effect_sound(ui, s, f, v, 1))),
     At((452, 141, 59, 8), Text("Charge", Align::Max)),
-    At((92, 142, 47, 12), F(b"DATA", "Second AV Weight", "2nd AV Weight")),
+    At((92, 142, 47, 12), Own(rules::second_weight)),
     At((7, 143, 77, 10), Text("2nd AV Weight", Align::Max)),
     At((298, 144, 127, 12), F(b"DATA", "Casting Art", "Casting Art")),
     At((230, 145, 59, 10), Text("Casting Art", Align::Max)),
@@ -682,7 +683,7 @@ static EFFECT_AT: [At; 125] = [
     At((155, 286, 55, 8), B(b"DATA", "Flags", 14, "Gory Visuals")),
     At((298, 288, 127, 12), F(b"DATA", "Image Space Modifier", "Image Space Mod")),
     At((231, 289, 59, 10), Text("Image Space Mod", Align::Max)),
-    At((11, 297, 69, 8), B(b"DATA", "Flags", 3, "Snap to Navmesh")),
+    At((11, 297, 69, 8), When(rules::at_a_place, &B(b"DATA", "Flags", 3, "Snap to Navmesh"))),
     At((83, 297, 69, 8), B(b"DATA", "Flags", 4, "No Hit Event")),
     At((155, 298, 55, 8), B(b"DATA", "Flags", 15, "Hide in UI")),
     At((7, 315, 37, 10), Text("Keywords", Align::Min)),

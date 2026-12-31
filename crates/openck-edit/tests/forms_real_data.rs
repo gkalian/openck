@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use openck_data::{DataFs, PluginStrings};
-use openck_esp::{FormId, Plugin, RecordFlags, Sig};
+use openck_esp::{Field, FormId, Plugin, RecordFlags, Sig};
 use openck_edit::forms::replace::{Filter, Op, What, preview, replace};
 use openck_edit::forms::*;
 use openck_history::History;
@@ -287,4 +287,16 @@ fn new_csty_from_skyrim() {
     assert_eq!(floats(b"CSGD")[0], f32::from_le_bytes([0x8F, 0xC2, 0x75, 0x3E]));
     assert_eq!(floats(b"CSME")[7], 0.1);
     assert_eq!(floats(b"CSFL")[5..], [0.5, 0.5, 0.75]);
+    // What the CK itself wrote for a new one.
+    let Some(dir) = openck_testdata::ck_sample("2026-12-31-edits") else { return };
+    let ck = Plugin::open(dir.join("saved.esp")).unwrap();
+    let mut seen = false;
+    ck.visit(|_, r| {
+        if r.sig().0 == *b"CSTY" {
+            seen = true;
+            let show = |f: &[Field]| f.iter().filter(|f| f.sig.0 != *b"EDID").map(|f| format!("{} {:02X?}", f.sig, &f.data[..])).collect::<Vec<_>>();
+            assert_eq!(show(&f), show(&r.fields().unwrap()));
+        }
+    });
+    assert!(seen);
 }

@@ -42,13 +42,13 @@ fn tables_as_the_ck_writes_them() {
     ]);
     assert_eq!(run(&s, Table::Names), "FormID: 00000800\tF\tFACT\t \tThe [QUOTE]Guild[QUOTE]\r\n");
     assert_eq!(run(&s, Table::FactionRanks), "FormID: 00000800\tF\t0\t0\tBoy\r\nFormID: 00000800\tF\t0\t1\tGirl\r\nFormID: 00000800\tF\t1\t0\tMan\r\n");
-    assert_eq!(run(&s, Table::Ammo), "FormID: 00000801\tArrow\t \r\n");
+    assert_eq!(run(&s, Table::Ammo), "FormID: 00000801\tArrow\t\r\n");
     assert_eq!(run(&s, Table::Descriptions), "FormID: 00000801\tArrow\t0\ta[TAB]b[CRLF]c\r\n");
     assert_eq!(run(&s, Table::GameSettings), "sHello\tHi\r\n");
     assert_eq!(run(&s, Table::QuestObjectives), "FormID: 00000804\tQ\t10\tGo\r\n");
     assert_eq!(run(&s, Table::Actors), "FormID: 00000806\tN\tVoice\t--\r\n");
     assert_eq!(run(&s, Table::Topics), "FormID: 00000808\tT\tInfoID: --------\tTopic\r\n");
-    assert_eq!(run(&s, Table::BodyParts), "FormID: 00000809\tB\r\nHead\r\n");
+    assert_eq!(run(&s, Table::BodyParts), "FormID: 00000809\tB\r\nHead\0\r\n");
 }
 
 #[test]

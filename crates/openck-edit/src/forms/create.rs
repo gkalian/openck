@@ -91,6 +91,7 @@ pub(crate) fn new_record(sig: Sig, id: FormId, edid: &str, localized: bool, arou
                     Some(i) => ((u32::from(i) << 24) | x).to_le_bytes().to_vec(),
                     None => continue,
                 },
+                ck_new::V::Dobj4(x) => skyrim.map_or(0, |i| (u32::from(i) << 24) | x).to_le_bytes().repeat(4),
                 ck_new::V::DobjIn(b, at, x) => {
                     let mut d = b.to_vec();
                     let v = skyrim.map_or(0, |i| (u32::from(i) << 24) | x);

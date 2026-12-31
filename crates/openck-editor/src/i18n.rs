@@ -1318,6 +1318,7 @@ static PAIRS: &[(&str, &str)] = &[
     ("Armor Type", "Тип брони"),
     ("Art", "Эффект"),
     ("Art and Sound", "Вид и звук"),
+    ("Edit Form", "Изменить форму"),
     ("Assoc. Item 1", "Связанный объект 1"),
     ("Assoc. Item 2", "Связанный объект 2"),
     ("Associated Spell", "Связанное заклинание"),

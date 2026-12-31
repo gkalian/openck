@@ -340,6 +340,8 @@ pub struct EffectLook {
     pub duration: u32,
     /// Seconds it takes to fade.
     pub taper: f32,
+    /// Its Casting Time.
+    pub charge: f32,
     pub school: &'static str,
     pub casting: &'static str,
     pub delivery: &'static str,
@@ -384,6 +386,7 @@ impl Session {
             magnitude,
             duration,
             taper,
+            charge: f32_at(d, 0x30).unwrap_or(0.0),
             school: actor_value(info.skill).unwrap_or("None"),
             casting: CASTING.get(info.casting as usize).copied().unwrap_or("None"),
             delivery: DELIVERY.get(info.delivery as usize).copied().unwrap_or("None"),

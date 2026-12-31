@@ -11,6 +11,8 @@ pub(crate) enum V {
     LStr,
     /// A default object (DOBJ): a FormID in Skyrim.esm. Not written without Skyrim.esm among the masters.
     Dobj(u32),
+    /// The same reference four times, one for each time of day.
+    Dobj4(u32),
     /// Data with a reference to a default object at an offset: without Skyrim.esm the reference is 0.
     DobjIn(&'static [u8], usize, u32),
     /// The first race by editor ID from the masters and the plugin: the ARMO edit window sets it (CK sample,
@@ -26,7 +28,7 @@ pub(crate) enum V {
     Csty(&'static [u8]),
 }
 
-use V::{AlphaRace, Bytes as B, Csty, Dobj, DobjIn, FirstClass, FirstRace, LStr};
+use V::{AlphaRace, Bytes as B, Csty, Dobj, Dobj4, DobjIn, FirstClass, FirstRace, LStr};
 
 /// DOBJ RHEQ and EHEQ: right hand, either hand.
 const ETYP_RIGHT: (&[u8; 4], V) = (b"ETYP", Dobj(0x13F42));
@@ -207,11 +209,11 @@ const WTHR_FNAM: [u8; 32] = le(&[0, 0, 0, 0, ONE, ONE, ONE, ONE]);
 
 /// WATR visual data (58 words; 232 bytes, as the CK writes now; older records have 228).
 const WATR_DNAM: [u8; 232] = le(&[
-    f(0.1), f(90.0), f(0.5), ONE, f(50.0), f(0.5), f(0.025), 0, 0, 0, // 0–9
+    f(0.1), f(90.0), f(0.5), ONE, f(50.0), f(0.5), f(0.02), 0, 0, 0, // 0–9; 6 is 0.025 before OK
     0x80_8000, 0x19_0000, 0xFF_FFFF, 0, // 10–13: shallow, deep, reflection colors; flags byte (the rest garbage)
     f(0.1), f(0.6), f(0.985), f(2.0), f(0.01), f(0.4), f(0.6), f(0.985), f(10.0), f(0.05), f(300.0), // 14–24
     0, 0, 0, 0, 0, 0, f(300.0), f(300.0), ONE, 0, // 25–34 (34 not set by the code)
-    ONE, 0, f(1000.0), f(250.0), f(100.0), ONE, f(10000.0), ONE, f(100.0), f(100.0), f(100.0), 0, 0, 0, // 35–48
+    ONE, 0, f(1000.0), f(100.0), f(100.0), ONE, f(10000.0), ONE, f(100.0), f(100.0), f(100.0), 0, 0, 0, // 35–48; 38 is 250 before OK
     ONE, ONE, ONE, ONE, ONE, ONE, ONE, ONE, ONE, // 49–57
 ]);
 
@@ -390,7 +392,7 @@ const RACE_DATA: [u8; 164] = {
     le(&[
         0x00FF_00FF, 0x00FF_00FF, 0x00FF_00FF, 0xFF, // 7 skill boosts (−1, 0), 2 unused bytes
         ONE, ONE, ONE, ONE, // height, weight (male, female)
-        0, f(50.0), f(50.0), f(50.0), 0, ONE, ONE, ONE, // flags, health, magicka, stamina, carry, mass, accel, decel
+        0x800, f(50.0), f(50.0), f(50.0), 0, ONE, ONE, ONE, // flags (set at OK), health, magicka, stamina, carry, mass, accel, decel
         1, M1, M1, 0, M1, 0, 0, 0, // size, head, hair, injured, shield, regen ×3
         0, f(64.0), M1, 0, 0, f(0.25), f(5.0), 0, // unarmed damage, reach, body, aim, flight, angular accel, tolerance, flags 2
         0xC27D_EA7F, 0, 0, f(-50.0), 0, f(65.0), 0, f(-300.0), 0, // mount, dismount, camera offsets
@@ -676,13 +678,16 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
             (b"MTNM", B(b"SNEK")),
             (b"MTNM", B(b"BLDO")),
             (b"MTNM", B(b"SWIM")),
-            (b"PNAM", B(&NONE4)),
-            (b"UNAM", B(&NONE4)),
+            // What the window puts at OK (2026-12-31): the default voices, the FaceGen clamps, DefaultBodyPartData.
+            (b"VTCK", V::DobjIn(&[0, 0, 0, 0, 0x2E, 0, 0, 0], 0, 0x2D)),
+            (b"PNAM", B(&[0, 0, 0xA0, 0x40])),
+            (b"UNAM", B(&[0, 0, 0x40, 0x40])),
             (b"NAM1", B(&[])),
             (b"MNAM", B(&[])),
             (b"INDX", B(&NONE4)),
             (b"FNAM", B(&[])),
             (b"INDX", B(&NONE4)),
+            (b"GNAM", V::Dobj(0x1D)),
             (b"NAM3", B(&[])),
             (b"MNAM", B(&[])),
             (b"FNAM", B(&[])),
@@ -706,7 +711,8 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
         ],
         // Cloud layer count 3 (empty cloud textures are not written).
         b"WTHR" => &[
-            (b"LNAM", B(&[3, 0, 0, 0])),
+            // 3 before OK; so has the game: 29 in 71 weathers of 84.
+            (b"LNAM", B(&[29, 0, 0, 0])),
             (b"MNAM", B(&NONE4)),
             (b"NNAM", B(&NONE4)),
             (b"RNAM", B(&[0x7F; 32])),
@@ -717,7 +723,8 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
             (b"FNAM", B(&WTHR_FNAM)),
             (b"DATA", B(&[0; 19])),
             (b"NAM1", B(&NONE4)),
-            (b"IMSP", B(&[0; 16])),
+            // DefaultImageSpace.
+            (b"IMSP", Dobj4(0x167)),
             (b"HNAM", B(&[0; 16])),
             (b"DALC", B(&DALC)),
             (b"DALC", B(&DALC)),

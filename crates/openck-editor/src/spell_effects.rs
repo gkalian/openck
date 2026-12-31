@@ -98,13 +98,23 @@ fn dialog(ctx: &egui::Context, s: &mut Session, form: &mut Form, view: &mut Form
     let row = view.row_of(EFFECTS.name);
     let empty = number(form, at, row, EFFECTS.cols[0]).unwrap_or(0) == 0;
     match end.or(shut.then_some(false)) {
-        Some(true) if !empty => view.effect = None,
+        Some(true) if !empty => {
+            view.effect = None;
+            drop_area(s, form, view, at, row);
+        }
         Some(false) => {
             if let Some(was) = view.effect.take() {
                 *form = *was;
             }
         }
         _ => {}
+    }
+}
+
+/// OK of the CK's dialog leaves no area to an effect whose magic effect has none (`GrandHealingScroll`, 2026-12-31).
+fn drop_area(s: &Session, form: &mut Form, view: &mut FormView, at: Path, row: usize) {
+    if look(s, form, at, row).is_some_and(|e| e.flags & NO_AREA != 0) && number(form, at, row, EFFECTS.cols[2]) != Some(0) {
+        layout::set_number(form, view, at, row, EFFECTS.cols[2], 0);
     }
 }
 
@@ -245,17 +255,31 @@ fn recount(form: &Form, sig: &[u8; 4]) -> bool {
     effects(&form.value) != effects(&form.original) || auto(form) != auto(&old)
 }
 
-/// As the CK does at OK: an enchantment with Auto-Calc that was edited gets the counted cost and amount, which its window
-/// shows all along (`EnchArmorResistShockBase`: 373 in the game, 196 after OK, 2026-12-30).
+/// As the CK does at OK: a magic item with Auto-Calc that was edited in any way, be it only the name, gets the counted
+/// cost, which its window shows all along (`FortifyHealRate04`: 3136 in the game, 522 after OK, 2026-12-31); with an
+/// enchantment goes its amount. After an edit of the effects a spell and a scroll also get the charge time: the longest
+/// casting time of the effects. Without such an edit the CK clears the charge time, which is its mistake.
 pub fn settle_cost(s: &Session, form: &mut Form) -> openck_session::Result<()> {
-    let Some(mut b) = form.bytes(b"ENIT").filter(|b| form.sig.0 == *b"ENCH" && b.len() >= 16 && b[4] & 1 == 0) else { return Ok(()) };
-    let x = form.list(EFFECTS.name).map_or(0, |at| sum(s, form, &at)).to_le_bytes();
-    if b[..4] == x && b[12..16] == x {
-        return Ok(());
-    }
+    let (sig, least): (&[u8; 4], usize) = match &form.sig.0 {
+        b"ENCH" => (b"ENIT", 16),
+        b"ALCH" => (b"ENIT", 8),
+        b"SPEL" | b"SCRL" => (b"SPIT", 16),
+        _ => return Ok(()),
+    };
+    let Some(mut b) = form.bytes(sig).filter(|b| b.len() >= least && b[4] & 1 == 0) else { return Ok(()) };
+    let was = b.clone();
+    let at = form.list(EFFECTS.name).unwrap_or_default();
+    let x = sum(s, form, &at).to_le_bytes();
     b[..4].copy_from_slice(&x);
-    b[12..16].copy_from_slice(&x);
-    form.set_bytes(b"ENIT", Some(&b))
+    match &form.sig.0 {
+        b"ENCH" => b[12..16].copy_from_slice(&x),
+        b"SPEL" | b"SCRL" if recount(form, sig) => {
+            let all = (0..form.value.element_count(&at)).filter_map(|i| look(s, form, &at, i));
+            b[12..16].copy_from_slice(&all.fold(0.0f32, |t, e| t.max(e.charge)).to_le_bytes());
+        }
+        _ => {}
+    }
+    if b == was { Ok(()) } else { form.set_bytes(sig, Some(&b)) }
 }
 
 /// The cost in SPIT or ENIT: counted from the effects while Auto-Calculate is on, and then kept in the record as well.
@@ -329,6 +353,56 @@ pub fn spell_cost(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut Form
     cost(ui, s, form, view, b"SPIT");
 }
 
+/// SPIT: the casting and the delivery.
+fn way(form: &Form) -> (u32, u32) {
+    let b = form.bytes(b"SPIT").unwrap_or_default();
+    let at = |i: usize| b.get(i..i + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    (at(16), at(20))
+}
+
+/// Every pair of casting and delivery was tried in the CK (2026-12-31): the duration is for concentration, and never of a
+/// scroll; the range is for a target actor or place.
+fn has_duration(form: &Form) -> bool {
+    form.sig.0 == *b"SPEL" && way(form).0 == 2
+}
+
+fn has_range(form: &Form) -> bool {
+    matches!(way(form).1, 3 | 4)
+}
+
+/// The field, or what the CK shows in it while it is grey; the record keeps its number.
+fn or_grey(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, on: bool, grey: &str, w: &'static layout::W) {
+    if on {
+        return layout::placed(ui, s, form, view, w);
+    }
+    ui.disable();
+    layout::button_like(ui, grey);
+}
+
+pub fn charge_time(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    // The CK shows 0.0 while it is grey, whatever the record has; the number says more.
+    if form.bytes(b"SPIT").is_some_and(|b| b.get(4).is_some_and(|x| x & 1 == 0)) {
+        ui.disable();
+    }
+    layout::placed(ui, s, form, view, &layout::W::F(b"SPIT", "Charge Time", "Charge Time"));
+}
+
+pub fn cast_duration(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let on = has_duration(form);
+    or_grey(ui, s, form, view, on, "", &layout::W::F(b"SPIT", "Cast Duration", "Cast Duration"));
+}
+
+pub fn range(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let on = has_range(form);
+    or_grey(ui, s, form, view, on, "", &layout::W::F(b"SPIT", "Range", "Range"));
+}
+
+/// Always the same in the window of a scroll, whatever the record says (3 in the game).
+pub fn scroll_casting(ui: &mut Ui, _: &mut Session, _: &mut Form, _: &mut FormView) {
+    ui.disable();
+    layout::button_like(ui, crate::i18n::tl("Fire and Forget"));
+}
+
 /// The school of a spell: that of its dearest effect, the first of equal ones; the costs are whole.
 pub fn school(ui: &mut Ui, s: &mut Session, form: &mut Form, _: &mut FormView) {
     let at = form.list(EFFECTS.name).unwrap_or_default();
@@ -351,4 +425,76 @@ pub fn describe(ui: &mut Ui, s: &mut Session, form: &mut Form, _: &mut FormView)
         let all: Vec<String> = (0..form.value.element_count(&at)).filter_map(|i| look(s, form, &at, i)).map(|e| e.description).filter(|t| !t.is_empty()).collect();
         ui.label(if all.is_empty() { crate::i18n::tl("No description").to_string() } else { all.join(" ") });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duration_and_range_go_with_casting_and_delivery() {
+        use crate::made_game::{folder, game, rec};
+        let spit = |cast: u32, delivery: u32| {
+            let mut b = vec![0u8; 36];
+            b[16..20].copy_from_slice(&cast.to_le_bytes());
+            b[20..24].copy_from_slice(&delivery.to_le_bytes());
+            vec![(b"SPIT", b)]
+        };
+        let ways: Vec<(u32, u32)> = (0..3).flat_map(|c| (0..5).map(move |d| (c, d))).collect();
+        let mut all: Vec<_> = ways.iter().zip(0x801..).map(|(w, i)| rec(b"SPEL", i, &format!("S{i:X}"), spit(w.0, w.1))).collect();
+        all.push(rec(b"SCRL", 0x900, "Paper", spit(2, 3)));
+        let s = game("spell_fields", all);
+        for (w, i) in ways.iter().zip(0x801..) {
+            let f = s.open_form(GlobalId(i)).unwrap();
+            // Concentration; Target Actor and Target Location.
+            assert_eq!((has_duration(&f), has_range(&f)), (w.0 == 2, w.1 >= 3), "{w:?}");
+        }
+        let f = s.open_form(GlobalId(0x900)).unwrap();
+        assert_eq!((has_duration(&f), has_range(&f)), (false, true));
+        std::fs::remove_dir_all(folder("spell_fields")).ok();
+    }
+
+    #[test]
+    fn ok_counts_the_cost_and_the_charge() {
+        use crate::made_game::{folder, game, rec};
+        let effect = |flags: u32, charge: f32| {
+            let mut d = vec![0u8; 152];
+            d[..4].copy_from_slice(&flags.to_le_bytes());
+            d[4..8].copy_from_slice(&10f32.to_le_bytes());
+            d[0x30..0x34].copy_from_slice(&charge.to_le_bytes());
+            vec![(b"DATA", d)]
+        };
+        let effects = || {
+            let one = |g: u32| [(b"EFID", g.to_le_bytes().to_vec()), (b"EFIT", [&2f32.to_le_bytes()[..], &15u32.to_le_bytes(), &0u32.to_le_bytes()].concat())];
+            [one(0x801), one(0x802)].concat()
+        };
+        let spell = |flag: u8| {
+            let mut b = vec![0u8; 36];
+            (b[0], b[4]) = (99, flag);
+            b[12..16].copy_from_slice(&3f32.to_le_bytes());
+            [vec![(b"SPIT", b)], effects()].concat()
+        };
+        let all = vec![rec(b"MGEF", 0x801, "Wide", effect(NO_AREA, 0.5)), rec(b"MGEF", 0x802, "Slow", effect(0, 1.5)), rec(b"SPEL", 0x803, "Auto", spell(0)), rec(b"SPEL", 0x804, "Hand", spell(1))];
+        let s = game("spell_ok", all);
+        let read = |f: &Form| {
+            let b = f.bytes(b"SPIT").unwrap();
+            (i32::from_le_bytes(b[..4].try_into().unwrap()), f32::from_le_bytes(b[12..16].try_into().unwrap()))
+        };
+        let mut f = s.open_form(GlobalId(0x803)).unwrap();
+        let (mut view, at) = (FormView::default(), f.list(EFFECTS.name).unwrap());
+        // Other edits leave the charge time.
+        settle_cost(&s, &mut f).unwrap();
+        assert_eq!(read(&f), (sum(&s, &f, &at), 3.0));
+        assert_ne!(read(&f).0, 99);
+        // The first effect loses the area, the second keeps it; the effects have changed.
+        (0..2).for_each(|i| drop_area(&s, &mut f, &mut view, &at, i));
+        assert_eq!([0, 1].map(|i| number(&f, &at, i, EFFECTS.cols[2])), [Some(0), Some(15)]);
+        settle_cost(&s, &mut f).unwrap();
+        assert_eq!(read(&f), (sum(&s, &f, &at), 1.5));
+        // By hand everything stays.
+        let mut f = s.open_form(GlobalId(0x804)).unwrap();
+        settle_cost(&s, &mut f).unwrap();
+        assert_eq!(read(&f), (99, 3.0));
+        std::fs::remove_dir_all(folder("spell_ok")).ok();
+    }
 }

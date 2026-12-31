@@ -558,3 +558,40 @@ fn ck_new_matches_sample() {
     });
     assert_eq!(n, 19);
 }
+
+/// The same for more types (`2026-12-31-edits`): made in the CK with New, editor ID, OK. CSTY takes its data from
+/// Skyrim.esm: `new_csty_from_skyrim`.
+#[test]
+fn ck_new_matches_sample_of_december() {
+    let Some(dir) = openck_testdata::ck_sample("2026-12-31-edits") else { return };
+    let Ok(ck) = Plugin::open(dir.join("saved.esp")) else { return };
+    let (mut n, mut wrong) = (0, Vec::new());
+    ck.visit(|_, r| {
+        let edid = edid_of(r);
+        if r.form_id().0 >> 24 != 1 || r.sig().0 == *b"CSTY" {
+            return;
+        }
+        let around = crate::forms::create::Around {
+            skyrim: Some(0),
+            alpha_race: Some(FormId(0x000E_7713)),
+            first_race: Some(FormId(0x0010_9C7C)),
+            first_class: Some(FormId(0x0001_7008)),
+            csty: None,
+        };
+        let show = |f: &[Field]| f.iter().map(|f| format!("{} {:02X?}", f.sig, &f.data[..])).collect::<Vec<_>>();
+        let want = show(&r.fields().unwrap());
+        let got = match crate::forms::create::new_record(r.sig(), r.form_id(), &edid, false, &around) {
+            Ok(x) => show(&x.fields().unwrap()),
+            Err(e) => vec![e.to_string()],
+        };
+        n += 1;
+        for w in want.iter().filter(|w| !got.contains(w)) {
+            wrong.push(format!("{} CK   {w}", r.sig()));
+        }
+        for g in got.iter().filter(|g| !want.contains(g)) {
+            wrong.push(format!("{} ours {g}", r.sig()));
+        }
+    });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(n, 7);
+}
