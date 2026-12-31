@@ -135,7 +135,7 @@ pub fn reset(ui: &mut Ui, form: &mut Form, view: &mut FormView, sig: S4, of: &st
 pub fn current(ui: &mut Ui, form: &mut Form, view: &mut FormView, k: usize, axis: usize) {
     let mut v = velocity(form, k);
     let there = everywhere(&flow(form)).is_some();
-    if ui.add_enabled(there, DragValue::new(&mut v[axis]).speed(0.01).max_decimals(4)).changed() && v[axis].is_finite() {
+    if ui.add_enabled(there, DragValue::new(&mut v[axis]).speed(0.01).fixed_decimals(4)).changed() && v[axis].is_finite() {
         view.note(set_velocity(form, k, v));
     }
 }
@@ -144,6 +144,11 @@ pub fn stop_current(ui: &mut Ui, form: &mut Form, view: &mut FormView, k: usize)
     if layout::button(ui, tl("Reset")).clicked() && velocity(form, k) != [0.0; 3] {
         view.note(set_velocity(form, k, [0.0; 3]));
     }
+}
+
+/// Out of doors there is water everywhere: the CK does not let Has Water be changed.
+pub fn indoors(form: &Form, _: &FormView) -> bool {
+    form.bytes(b"DATA").and_then(|b| b.first().copied()).unwrap_or(0) & 1 != 0
 }
 
 pub fn has_water(form: &Form, _: &FormView) -> bool {
@@ -216,11 +221,35 @@ pub fn rumble(ui: &mut Ui, form: &mut Form, view: &mut FormView, shift: u8, slid
     });
 }
 
-/// A number that is only shown.
-pub fn shown(ui: &mut Ui, form: &mut Form, view: &mut FormView, sig: S4, field: &str, k: f64) {
-    change(form, view, sig, field, |v| {
+pub fn attenuation(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    change(form, view, b"BNAM", "Static Attenuation (db)", |v| {
         if let Value::Int(x) = v {
-            ui.label((*x as f64 * k).to_string());
+            ui.label(format!("{} {:.2}", tl("Static Attenuation (dB):"), *x as f64 / 100.0));
+        }
+        false
+    });
+}
+
+/// The sound this one stands for.
+pub fn alternate(ui: &mut Ui, s: &mut Session, form: &mut Form, _: &mut FormView) {
+    let of = form.link(b"SNAM").map_or_else(|| tl("None").to_string(), |g| s.editor_id(g));
+    ui.label(format!("{} {of}", tl("Alternate:")));
+}
+
+/// Three priorities have names (`141a55710`).
+fn priority_text(x: i64) -> String {
+    match x {
+        1 => tl("Highest").into(),
+        128 => tl("Default").into(),
+        255 => tl("Lowest").into(),
+        x => x.to_string(),
+    }
+}
+
+pub fn urgency_name(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    change(form, view, b"BNAM", "Priority", |v| {
+        if let Value::Int(x) = v {
+            ui.label(priority_text(*x));
         }
         false
     });
@@ -373,10 +402,16 @@ pub fn track_down(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut Form
 }
 
 /// Without the tick there are no conditions; put on, it writes nothing until one is added.
+const WANTED: &str = "Has Conditions";
+
+/// The table is grey until Conditions is on.
+pub fn wants_conditions(form: &Form, view: &FormView) -> bool {
+    form.list_len("Conditions") > 0 || view.rows.get(WANTED) == Some(&1)
+}
+
 pub fn has_conditions(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView, label: &'static str) {
-    const WANTED: &str = "Has Conditions";
     let there = form.list("Conditions").is_some_and(|p| form.value.element_count(&p) > 0);
-    let mut on = there || view.rows.get(WANTED) == Some(&1);
+    let mut on = wants_conditions(form, view);
     if layout::tick(ui, &mut on, label) {
         view.rows.insert(WANTED, usize::from(on));
         if there && !on {
@@ -533,6 +568,11 @@ mod tests {
     use super::*;
 
     /// The old number of currents is not that of the CK: the currents after it are not read, and the first change takes it away.
+    #[test]
+    fn three_priorities_have_names() {
+        assert_eq!([1, 128, 255, 64].map(priority_text), [tl("Highest"), tl("Default"), tl("Lowest"), "64"]);
+    }
+
     #[test]
     fn currents_of_a_cell() {
         use crate::made_game::{folder, game, rec};

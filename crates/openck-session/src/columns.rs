@@ -238,6 +238,37 @@ fn f32_at(data: &[u8], i: usize) -> Option<f32> {
     at(data, i).map(f32::from_le_bytes)
 }
 
+/// The names the CK itself has for them (`1414e4e20`): these stand in conditions.
+pub const ACTOR_VALUE_KEYS: [&str; 164] = [
+    "Aggression", "Confidence", "Energy", "Morality", "Mood", "Assistance", "OneHanded", "TwoHanded", "Marksman",
+    "Block", "Smithing", "HeavyArmor", "LightArmor", "Pickpocket", "Lockpicking", "Sneak", "Alchemy", "Speechcraft",
+    "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting", "Health", "Magicka",
+    "Stamina", "HealRate", "MagickaRate", "StaminaRate", "SpeedMult", "InventoryWeight", "CarryWeight", "CritChance",
+    "MeleeDamage", "UnarmedDamage", "Mass", "VoicePoints", "VoiceRate", "DamageResist", "PoisonResist", "FireResist",
+    "ElectricResist", "FrostResist", "MagicResist", "DiseaseResist", "PerceptionCondition", "EnduranceCondition",
+    "LeftAttackCondition", "RightAttackCondition", "LeftMobilityCondition", "RightMobilityCondition",
+    "BrainCondition", "Paralysis", "Invisibility", "NightEye", "DetectLifeRange", "WaterBreathing", "WaterWalking",
+    "IgnoreCrippledLimbs", "Fame", "Infamy", "JumpingBonus", "WardPower", "RightItemCharge", "ArmorPerks",
+    "ShieldPerks", "WardDeflection", "Variable01", "Variable02", "Variable03", "Variable04", "Variable05",
+    "Variable06", "Variable07", "Variable08", "Variable09", "Variable10", "BowSpeedBonus", "FavorActive",
+    "FavorsPerDay", "FavorsPerDayTimer", "LeftItemCharge", "AbsorbChance", "Blindness", "WeaponSpeedMult",
+    "ShoutRecoveryMult", "BowStaggerBonus", "Telekinesis", "FavorPointsBonus", "LastBribedIntimidated",
+    "LastFlattered", "MovementNoiseMult", "BypassVendorStolenCheck", "BypassVendorKeywordCheck", "WaitingForPlayer",
+    "OneHandedMod", "TwoHandedMod", "MarksmanMod", "BlockMod", "SmithingMod", "HeavyArmorMod", "LightArmorMod",
+    "PickPocketMod", "LockpickingMod", "SneakMod", "AlchemyMod", "SpeechcraftMod", "AlterationMod", "ConjurationMod",
+    "DestructionMod", "IllusionMod", "RestorationMod", "EnchantingMod", "OneHandedSkillAdvance",
+    "TwoHandedSkillAdvance", "MarksmanSkillAdvance", "BlockSkillAdvance", "SmithingSkillAdvance",
+    "HeavyArmorSkillAdvance", "LightArmorSkillAdvance", "PickPocketSkillAdvance", "LockpickingSkillAdvance",
+    "SneakSkillAdvance", "AlchemySkillAdvance", "SpeechcraftSkillAdvance", "AlterationSkillAdvance",
+    "ConjurationSkillAdvance", "DestructionSkillAdvance", "IllusionSkillAdvance", "RestorationSkillAdvance",
+    "EnchantingSkillAdvance", "LeftWeaponSpeedMult", "DragonSouls", "CombatHealthRegenMult", "OneHandedPowerMod",
+    "TwoHandedPowerMod", "MarksmanPowerMod", "BlockPowerMod", "SmithingPowerMod", "HeavyArmorPowerMod",
+    "LightArmorPowerMod", "PickPocketPowerMod", "LockpickingPowerMod", "SneakPowerMod", "AlchemyPowerMod",
+    "SpeechcraftPowerMod", "AlterationPowerMod", "ConjurationPowerMod", "DestructionPowerMod", "IllusionPowerMod",
+    "RestorationPowerMod", "EnchantingPowerMod", "DragonRend", "AttackDamageMult", "HealRateMult", "MagickaRateMult",
+    "StaminaRateMult", "WerewolfPerks", "VampirePerks", "GrabActorOffset", "Grabbed", "DEPRECATED05", "ReflectDamage",
+];
+
 fn yes(b: bool) -> String {
     (if b { "Yes" } else { "No" }).into()
 }

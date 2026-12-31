@@ -217,6 +217,16 @@ pub fn scenes(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView
             let was = view.open.take();
             open = was.or(open);
             let v = ui.visuals().clone();
+            // The controls are there from the start, grey until a scene is chosen.
+            let mut empty = String::new();
+            b.text(ui, (155, 16, 10, 10), tl("ID"), Align::Min);
+            b.at(ui, (168, 14, 103, 12), false, |ui| ui.add_sized(ui.available_size(), egui::TextEdit::singleline(&mut empty)));
+            for (place, text) in [((290, 15, 58, 13), "Edit Data"), ((357, 14, 103, 13), "Edit Actor Behavior"), ((690, 14, 103, 13), "Edit Actor Flags"), ((449, 391, 12, 13), "+"), ((467, 391, 12, 13), "-")] {
+                b.at(ui, place, false, |ui| crate::layout::button(ui, tl(text)));
+            }
+            for (place, text) in [((473, 12, 53, 17), "Begin on quest start"), ((538, 13, 52, 17), "Stop quest on end"), ((595, 16, 87, 11), "Interruptible"), ((486, 390, 58, 14), "Show all text")] {
+                b.at(ui, place, false, |ui| crate::layout::tick(ui, &mut false, text));
+            }
             ui.painter().rect(b.rect((152, 37, 644, 352)), 0.0, v.extreme_bg_color, v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
         }
     }

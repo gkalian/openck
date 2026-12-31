@@ -160,7 +160,11 @@ pub fn play_button(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut For
 }
 
 pub fn stop_button(ui: &mut Ui, _: &mut Session, _: &mut Form, _: &mut FormView) {
-    if button(ui, tl("Stop playing")).clicked() {
+    stop_as(ui, "Stop playing");
+}
+
+pub fn stop_as(ui: &mut Ui, text: &'static str) {
+    if button(ui, tl(text)).clicked() {
         stop();
     }
 }

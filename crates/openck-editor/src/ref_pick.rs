@@ -342,7 +342,7 @@ pub fn button(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &str, want:
     let shown = match (text, cur) {
         (Some(t), _) => tl(t).to_string(),
         (None, Some(g)) => ref_name(s, g),
-        (None, None) => tl("Select Reference").to_string(),
+        (None, None) => tl(view.blank.unwrap_or("Select Reference")).to_string(),
     };
     let mut r = crate::layout::button(ui, &shown);
     if let Some(g) = cur {

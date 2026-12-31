@@ -112,6 +112,8 @@ pub enum W {
     From(u32, &'static W),
     /// Part of the light of a cell by its bit of Inherits: what the lighting template gives is grey and shows its data.
     Lit(u8, &'static W),
+    /// The same control with another text when nothing is chosen in it: the CK says `DEFAULT` for some forms.
+    Blank(&'static str, &'static W),
     /// Drawn by code of its own.
     Own(fn(&mut Ui, &mut Session, &mut Form, &mut FormView)),
 }
@@ -364,7 +366,7 @@ fn label_of(w: &W) -> &'static str {
         W::Pick(..) => "Select Color",
         W::One(.., l) => l,
         W::In(_, l, _) => l,
-        W::When(_, w) | W::From(_, w) | W::Lit(_, w) => label_of(w),
+        W::When(_, w) | W::From(_, w) | W::Lit(_, w) | W::Blank(_, w) => label_of(w),
         W::Own(_) | W::Conds | W::CondsOf(_) | W::Place(_) | W::Tabs(_) | W::Browse(_) => "",
         W::Text(l, _) | W::Box(l) | W::Radio(_, _, l) | W::Unless(_, _, _, l) | W::Sound(_, l) | W::Edit(_, _, l) => l,
         W::El(l, k) => l.cols[*k].2,
@@ -577,7 +579,7 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
         }
         IntFormat::Enum(e) => {
             let nothing = e.name_of(0).is_none();
-            let shown = e.name_of(*x).map_or_else(|| if *x == 0 { tl("NONE").to_string() } else { x.to_string() }, |n| ck_name(n).to_string());
+            let shown = view.blank.filter(|_| *x == 0).or(e.name_of(*x)).map_or_else(|| if *x == 0 { tl("NONE").to_string() } else { x.to_string() }, |n| ck_name(n).to_string());
             if e.names.len() > 24 {
                 if let Some(Some(i)) = ui.scope(|ui| wide(ui, view.exact, id, &shown, e.names.len(), |i| ck_name(e.names[i].1).to_string())).inner {
                     *x = e.names[i].0;
@@ -707,7 +709,7 @@ pub fn models(ws: &'static [W], out: &mut Vec<(S4, S4, &'static str)>) {
             }
             W::Place(at) => at.iter().for_each(|a| one(&a.1, out)),
             W::Tabs(pages) => pages.iter().flat_map(|p| p.cols).for_each(|c| models(c, out)),
-            W::When(_, w) | W::From(_, w) | W::Lit(_, w) => one(w, out),
+            W::When(_, w) | W::From(_, w) | W::Lit(_, w) | W::Blank(_, w) => one(w, out),
             _ => {}
         }
     }
@@ -860,6 +862,11 @@ fn widget(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, w:
             }
             None => widget(ui, s, form, view, w),
         },
+        W::Blank(text, w) => {
+            view.blank = Some(text);
+            widget(ui, s, form, view, w);
+            view.blank = None;
+        }
         W::In(at, label, what) => part_of(ui, s, form, view, at, label, what),
         W::Mult(sig, field) => {
             change(form, view, sig, field, |v| {
@@ -1394,6 +1401,24 @@ fn names(pages: impl Iterator<Item = &'static Page>) -> Vec<String> {
 }
 
 /// Draw controls at their places from `origin`.
+fn plain(n: f64) -> String {
+    let t = format!("{n:.4}");
+    t.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A number without zeroes after the point.
+pub fn short_float(ui: &mut Ui, form: &mut Form, view: &mut FormView, sig: S4) {
+    change(form, view, sig, "", |v| {
+        let Value::Float(f) = v else { return false };
+        let mut t = *f;
+        let changed = ui.add(DragValue::new(&mut t).speed(0.05).max_decimals(4).custom_formatter(|n, _| plain(n))).changed() && t.to_bits() != f.to_bits();
+        if changed {
+            *f = t;
+        }
+        changed
+    });
+}
+
 /// The key of the right edge of the free place after a control.
 const ROOM: &str = "room";
 
@@ -2341,11 +2366,16 @@ mod tests {
     use crate::forms::LAYOUTS;
     use openck_session::{Active, OpenOptions};
 
+    #[test]
+    fn plain_numbers() {
+        assert_eq!([0.0, -250.0, 100.0, 1.25].map(plain), ["0", "-250", "100", "1.25"]);
+    }
+
     fn walk(ws: &'static [W], f: &mut dyn FnMut(&'static W)) {
         for w in ws {
             f(w);
             match w {
-                W::When(_, x) | W::From(_, x) | W::Lit(_, x) => walk(std::slice::from_ref(*x), f),
+                W::When(_, x) | W::From(_, x) | W::Lit(_, x) | W::Blank(_, x) => walk(std::slice::from_ref(*x), f),
                 W::Place(x) => x.iter().for_each(|a| walk(std::slice::from_ref(&a.1), f)),
                 W::Tabs(x) => x.iter().flat_map(|p| p.cols).for_each(|c| walk(c, f)),
                 _ => {}

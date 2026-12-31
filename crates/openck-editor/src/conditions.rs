@@ -279,7 +279,7 @@ fn param(s: &Session, c: &Condition, k: usize, n: &Numbers) -> String {
         ParamKind::Int { signed } => if signed { i.to_string() } else { x.to_string() },
         ParamKind::Float => format!("{:.2}", f32::from_bits(x)),
         ParamKind::String => c.string(k).map(|b| s.encoding.decode(b)).unwrap_or_default(),
-        ParamKind::Enum(e) => enum_name_raw(e, x).map_or_else(|| x.to_string(), str::to_string),
+        ParamKind::Enum(e) => choice(e, i64::from(x as i32), enum_name_raw(e, x)),
         ParamKind::Alias => named(&n.aliases, i).map_or("INVALID ALIAS".into(), |a| format!("Alias: {a}")),
         ParamKind::PackData => named(&n.data, i).unwrap_or("INVALID").to_string(),
         ParamKind::Form(types) if x == 0 => match types {
@@ -292,6 +292,13 @@ fn param(s: &Session, c: &Condition, k: usize, n: &Numbers) -> String {
         ParamKind::Form(_) if x == PLAYER => "Reference: 'PlayerRef'".into(),
         ParamKind::Form(_) => form_name(s, x),
     }
+}
+
+/// The name of a value; the CK writes actor values here by the names it has for them itself, not by those of the game.
+fn choice(e: &openck_defs::EnumDef, x: i64, name: Option<&str>) -> String {
+    let values = e.name_of(6) == Some("One-Handed");
+    let own = usize::try_from(x).ok().filter(|_| values).and_then(|i| openck_session::ACTOR_VALUE_KEYS.get(i).copied());
+    own.or(name).map_or_else(|| x.to_string(), str::to_string)
 }
 
 fn form_name(s: &Session, x: u32) -> String {
@@ -790,8 +797,8 @@ fn edit(ui: &mut Ui, s: &mut Session, view: &mut FormView, c: &mut Condition, k:
             }
         }
         ParamKind::Enum(e) => {
-            let shown = enum_name_raw(e, *x).map_or_else(|| x.to_string(), str::to_string);
-            if let Some(i) = combo_at(ui, "enum", &shown, e.names.len(), |i| e.names[i].1.to_string(), size.x).0.flatten() {
+            let shown = choice(e, i64::from(*x as i32), enum_name_raw(e, *x));
+            if let Some(i) = combo_at(ui, "enum", &shown, e.names.len(), |i| choice(e, e.names[i].0, Some(e.names[i].1)), size.x).0.flatten() {
                 *x = e.names[i].0 as i32 as u32;
             }
         }

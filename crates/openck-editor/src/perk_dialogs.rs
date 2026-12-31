@@ -111,7 +111,7 @@ static PERK_AT: [At; 29] = [
     At((11, 97, 36, 8), Text("Num Ranks", Align::Min)),
     At((10, 114, 48, 8), Text("Conditions", Align::Min)),
     At((10, 237, 39, 8), Text("Perk Entries", Align::Min)),
-    At((309, 237, 52, 8), Text("Papyrus Scripts", Align::Min)),
+    At((309, 237, 52, 8), Text("Papyrus Scripts:", Align::Min)),
     At((7, 248, 293, 122), Grid(&perk::ENTRIES)),
     At((307, 248, 163, 122), SCRIPTS),
     At((186, 380, 50, 14), Press(Push::Ok)),

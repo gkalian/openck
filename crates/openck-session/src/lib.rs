@@ -81,7 +81,7 @@ use openck_world::World;
 
 pub use batch::{BatchAction, BatchReport, Target as BatchTarget};
 pub use cells::{CellRow, ObjectKind, ObjectRow};
-pub use columns::{ACTOR_VALUES, Column, EffectLook, actor_value, columns};
+pub use columns::{ACTOR_VALUE_KEYS, ACTOR_VALUES, Column, EffectLook, actor_value, columns};
 pub use edit::{Form, Saved};
 pub use elements::Elements;
 pub use open::{Active, Available, OpenOptions, available};

@@ -43,6 +43,8 @@ use crate::tools::{CheckWin, CleanWin, EslWin, FinderWin, ToolAct};
 use crate::use_info::{Pick, UseInfo};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const IDLES: [u8; 4] = *b"IDLE";
+const DEFAULTS: [u8; 4] = *b"DOBJ";
 
 /// Command line: a session to open at start and a screenshot to take (for checking the layout without a person).
 #[derive(Default, Debug)]
@@ -1775,6 +1777,13 @@ impl App {
             }
             Cmd::GameSettings => {
                 if let Some(g) = self.s.as_mut().and_then(|s| crate::batch::forms(s, &[Sig(*b"GMST")]).first().map(|x| x.0)) {
+                    self.open_form(g);
+                }
+            }
+            // These two have a window of their own, not a list.
+            Cmd::Type(sig @ (IDLES | DEFAULTS)) => {
+                let first = self.s.as_mut().and_then(|s| if sig == IDLES { crate::idle::first(s) } else { s.forms_of(Sig(sig)).first().copied() });
+                if let Some(g) = first {
                     self.open_form(g);
                 }
             }

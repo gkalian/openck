@@ -14,9 +14,9 @@ const FILTER: &str = "default filter";
 const USE: &str = "default object";
 
 /// The filter; the last one shows all.
-const GROUPS: [&str; 8] = ["Miscellaneous", "FaceGen", "Movement", "Actions", "Items", "Sounds", "Keywords", "-ALL-"];
+const GROUPS: [&str; 8] = ["Miscellaneous", "FaceGen", "Movement", "Actions", "Items", "Sounds", "Keywords", "ALL"];
 
-const COLS: [Col; 2] = [Col { title: "Use", share: 0.5, center: false }, Col { title: "Object ID", share: 0.5, center: false }];
+const COLS: [Col; 2] = [Col { title: "Use", share: 0.5, center: false }, Col { title: "Object ID", share: 0.5, center: true }];
 
 fn read(form: &Form) -> Vec<([u8; 4], u32)> {
     let b = form.bytes(b"DNAM").unwrap_or_default();
@@ -58,7 +58,8 @@ pub fn filter(ui: &mut Ui, _: &mut Session, _: &mut Form, view: &mut FormView) {
 }
 
 fn row(view: &FormView, n: usize) -> usize {
-    view.row_in(USE, n)
+    // The CK opens with the first one chosen.
+    if view.rows.contains_key(USE) { view.row_in(USE, n) } else { 0 }
 }
 
 pub fn list(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {

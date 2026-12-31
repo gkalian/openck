@@ -33,6 +33,10 @@ pub struct FormView {
     pub lists: HashMap<&'static str, Choices>,
     /// The Render Window shows an exterior.
     pub outdoors: bool,
+    /// What the control being drawn shows when nothing is chosen, if not `NONE`: see [`crate::layout::W::Blank`].
+    pub blank: Option<&'static str>,
+    /// The cells of a location, once they are found.
+    pub location_cells: Option<Vec<crate::rule_knobs::LocationCell>>,
     /// The control being drawn has a place of the CK's: it takes all of it.
     pub exact: bool,
     /// A button of the window was pressed.
@@ -308,6 +312,7 @@ impl FormView {
         self.lines = None;
         self.idles.stale();
         self.defaults = None;
+        self.location_cells = None;
         self.face = None;
         self.pictures.clear();
         self.template = None;
@@ -451,7 +456,7 @@ pub fn choose(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static st
     }
     let list = view.lists.entry(id).or_insert_with(|| forms(s, types));
     if view.exact {
-        let shown = cur.map_or_else(|| tl("NONE").to_string(), |g| Some(s.editor_id(g)).filter(|t| !t.is_empty()).unwrap_or_else(|| s.describe(g)));
+        let shown = cur.map_or_else(|| tl(view.blank.unwrap_or("NONE")).to_string(), |g| Some(s.editor_id(g)).filter(|t| !t.is_empty()).unwrap_or_else(|| s.describe(g)));
         let w = ui.available_width();
         let (pick, r) = crate::batch::combo_at(ui, id, &shown, list.len(), |i| list[i].1.clone(), w);
         let pick = pick.map(|p| p.map(|i| list[i].0));

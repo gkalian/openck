@@ -109,13 +109,13 @@ pub const DUCKING: Scaled = Scaled(b"PNAM", "Ducking (dB)", 0, 10000, 0.01);
 pub const REVERB_SEND: Scaled = Scaled(b"NAM1", "Reverb Send %", 0, 100, 1.0);
 
 impl Scaled {
-    /// A value past the bounds stays as it is until it is changed.
+    /// A value past the bounds is shown as the nearest one, like in the CK, and stays as it is until it is changed.
     pub fn slide(&self, ui: &mut Ui, form: &mut Form, view: &mut FormView) {
         change(form, view, self.0, self.1, |v| {
             let Value::Int(x) = v else { return false };
             ui.spacing_mut().slider_width = ui.available_width();
-            let mut t = *x;
-            let moved = layout::slider(ui, egui::Slider::new(&mut t, self.2..=self.3).clamping(egui::SliderClamping::Never)).changed();
+            let mut t = (*x).clamp(self.2, self.3);
+            let moved = layout::slider(ui, egui::Slider::new(&mut t, self.2..=self.3)).changed();
             if moved {
                 *x = t;
             }
@@ -126,10 +126,10 @@ impl Scaled {
     pub fn number(&self, ui: &mut Ui, form: &mut Form, view: &mut FormView) {
         change(form, view, self.0, self.1, |v| {
             let Value::Int(x) = v else { return false };
-            let mut t = *x as f64 * self.4;
+            let mut t = (*x).clamp(self.2, self.3) as f64 * self.4;
             let bounds = self.2 as f64 * self.4..=self.3 as f64 * self.4;
             let digits = if self.4 < 1.0 { 2 } else { usize::from(self.4 > 1.0) };
-            let drag = DragValue::new(&mut t).speed(self.4).range(bounds).clamp_existing_to_range(false).max_decimals(digits);
+            let drag = DragValue::new(&mut t).speed(self.4).range(bounds).max_decimals(digits);
             let changed = ui.add(drag).changed();
             if changed {
                 *x = (t / self.4).round() as i64;

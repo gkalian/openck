@@ -1094,6 +1094,19 @@ pub fn idle<const N: usize>(form: &Form, _: &FormView) -> Option<(Path, &'static
     Some((event(form, EVENTS[N], "Idle")?, ""))
 }
 
+/// The minutes are asked for only with an hour.
+pub fn at_hour(form: &Form, _: &FormView) -> bool {
+    form.bytes(b"PSDT").and_then(|b| b.get(3).copied()).is_some_and(|h| h as i8 >= 0)
+}
+
+/// Whole hours in the record, a fraction in the window of the CK.
+pub fn duration(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    crate::layout::change(form, view, b"PSDT", "Duration (Hours)", |v| {
+        let openck_model::Value::Int(x) = v else { return false };
+        ui.add(egui::DragValue::new(x).range(i32::MIN..=i32::MAX).custom_formatter(|n, _| format!("{n:.4}"))).changed()
+    });
+}
+
 const EVENTS: [&str; 3] = ["OnBegin", "OnEnd", "OnChange"];
 
 pub fn event_topic<const N: usize>(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {

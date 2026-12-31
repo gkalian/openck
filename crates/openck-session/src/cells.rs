@@ -145,6 +145,35 @@ impl Session {
         rows
     }
 
+    /// The interiors of a location, as the CK finds them: the location of the encounter zone goes before that of the
+    /// cell. Empty until [`Session::build_world`].
+    pub fn interiors_of(&self, location: GlobalId) -> Vec<GlobalId> {
+        let Some(w) = &self.world else { return Vec::new() };
+        let of = |g: GlobalId| {
+            let (p, rec) = self.shown(g)?;
+            if rec.header.flags.has(RecordFlags::DELETED) {
+                return None;
+            }
+            let fields = rec.fields().ok()?;
+            let zone = self.link(p, sub(&fields, b"XEZN"), 0);
+            self.zone(zone).0.or_else(|| self.link(p, sub(&fields, b"XLCN"), 0))
+        };
+        w.interiors().iter().map(|c| c.id).filter(|g| of(*g) == Some(location)).collect()
+    }
+
+    /// The actors that stand in a cell. Empty until [`Session::build_world`].
+    pub fn actors_in(&self, cell: GlobalId) -> Vec<GlobalId> {
+        let Some(w) = &self.world else { return Vec::new() };
+        let actor = |g: &GlobalId| w.refs.get(g).is_some_and(|r| r.sig == Sig(*b"ACHR") && !r.deleted);
+        w.refs_in(cell).into_iter().filter(actor).collect()
+    }
+
+    /// The type of a reference in its location (its XLRT).
+    pub fn ref_type(&self, g: GlobalId) -> Option<GlobalId> {
+        let (p, rec) = self.shown(g)?;
+        self.link(p, sub(&rec.fields().ok()?, b"XLRT"), 0)
+    }
+
     /// The objects of a cell: LAND, NAVMs and references, the world's persistent ones standing in it included. As in
     /// the CK, deleted objects and references to a deleted base are left out. Empty until [`Session::build_world`].
     pub fn object_rows(&self, cell: GlobalId) -> Vec<ObjectRow> {

@@ -268,11 +268,11 @@ static CELL_COMMON: [At; 38] = [
     At((97, 13, 51, 17), Text("Default Acoustic Space", Align::Max)),
     At((152, 14, 87, 12), V(b"XCAS", "Acoustic Space")),
     At((4, 24, 91, 12), V(b"XLCN", "Location")),
-    At((151, 32, 87, 12), V(b"XCMO", "Music Type")),
+    At((151, 32, 87, 12), Blank("DEFAULT", &V(b"XCMO", "Music Type"))),
     At((113, 35, 34, 9), Text("Music type", Align::Min)),
-    At((10, 59, 48, 8), B(b"DATA", "", 1, "Has Water")),
+    At((10, 59, 48, 8), When(knobs::indoors, &B(b"DATA", "", 1, "Has Water"))),
     At((135, 74, 97, 12), Own(knobs::cell_water)),
-    At((38, 75, 50, 13), When(knobs::has_water, &V(b"XCLW", "Water Height"))),
+    At((38, 75, 50, 13), When(knobs::has_water, &Own(|ui, _, f, v| crate::layout::short_float(ui, f, v, b"XCLW")))),
     At((12, 77, 24, 9), Text("Height", Align::Min)),
     At((106, 77, 24, 10), Text("Water", Align::Max)),
     At((25, 105, 55, 15), When(knobs::has_water, &Own(|ui, _, f, v| knobs::current(ui, f, v, 0, 0)))),
@@ -289,7 +289,7 @@ static CELL_COMMON: [At; 38] = [
     At((13, 150, 8, 10), Text("Z", Align::Max)),
     At((205, 150, 24, 12), When(knobs::has_water, &Own(|ui, _, f, v| knobs::stop_current(ui, f, v, 1)))),
     At((129, 153, 8, 10), Text("Z", Align::Max)),
-    At((88, 180, 97, 12), V(b"XCIM", "Image Space")),
+    At((88, 180, 97, 12), Blank("DEFAULT", &V(b"XCIM", "Image Space"))),
     At((30, 183, 52, 10), Text("ImageSpace", Align::Max)),
     At((24, 207, 37, 8), B(b"XCLC", "Land Flags", 0, "Quad 1")),
     At((77, 207, 37, 8), B(b"XCLC", "Land Flags", 1, "Quad 2")),
@@ -484,7 +484,7 @@ static CELL_AT: [At; 8] = [
 ];
 
 #[rustfmt::skip]
-static STANDARD_AT: [At; 32] = [
+static STANDARD_AT: [At; 31] = [
     At((147, 234, 133, 50), Box("Rumble Send:")),
     At((9, 6, 271, 62), Own(|ui, s, f, v| knobs::sound_files(ui, s, f, v, &FILES))),
     At((12, 70, 109, 8), Text("Category:", Align::Min)),
@@ -493,15 +493,14 @@ static STANDARD_AT: [At; 32] = [
     At((12, 100, 149, 12), V(b"ONAM", "Output Model")),
     At((175, 81, 77, 10), Own(|ui, s, f, v| knobs::has_conditions(ui, s, f, v, "Conditions"))),
     At((178, 116, 41, 8), Text("dB Variance:", Align::Min)),
-    At((12, 119, 94, 8), Text("Static Attenuation (dB): -", Align::Min)),
-    At((106, 119, 40, 8), Own(|ui, _, f, v| knobs::shown(ui, f, v, b"BNAM", "Static Attenuation (db)", 0.01))),
+    At((12, 119, 134, 8), Own(knobs::attenuation)),
     At((2, 126, 169, 15), Track(b"BNAM", "Static Attenuation (db)", 0.0, 10000.0)),
     At((176, 126, 62, 14), F(b"BNAM", "db Variance", "")),
     At((12, 140, 28, 8), Text("Looping:", Align::Min)),
     At((12, 149, 33, 10), One(b"LNAM", "Looping", -1, 0, "None")),
-    At((157, 152, 34, 8), Text("Alternate For...", Align::Min)),
+    At((157, 152, 113, 8), Own(knobs::alternate)),
     At((12, 158, 32, 10), One(b"LNAM", "Looping", -1, 8, "Loop")),
-    At((156, 163, 114, 14), V(b"SNAM", "Alternate Sound For")),
+    At((156, 163, 114, 14), Blank("Alternate For...", &V(b"SNAM", "Alternate Sound For"))),
     At((12, 167, 61, 10), One(b"LNAM", "Looping", -1, 16, "Envelope Fast")),
     At((12, 177, 63, 10), One(b"LNAM", "Looping", -1, 32, "Envelope Slow")),
     At((9, 189, 72, 8), Text("% Frequency Shift:", Align::Min)),
@@ -509,7 +508,7 @@ static STANDARD_AT: [At; 32] = [
     At((9, 201, 62, 14), F(b"BNAM", "% Frequency Shift", "")),
     At((90, 201, 62, 14), F(b"BNAM", "% Frequency Variance", "")),
     At((11, 219, 26, 10), Text("Priority:", Align::Min)),
-    At((42, 219, 49, 8), Own(|ui, _, f, v| knobs::shown(ui, f, v, b"BNAM", "Priority", 1.0))),
+    At((42, 219, 49, 8), Own(knobs::urgency_name)),
     At((16, 228, 16, 56), Own(knobs::urgency)),
     At((173, 247, 79, 15), Own(|ui, _, f, v| knobs::rumble(ui, f, v, 0, true))),
     At((154, 250, 20, 8), Text("Small:", Align::Min)),
@@ -520,8 +519,8 @@ static STANDARD_AT: [At; 32] = [
 ];
 
 static SOUND_PAGES: [Page; 2] = [
-    Page { name: "Standard", cols: &[&[Place(&STANDARD_AT)]] },
-    Page { name: "Conditions", cols: &[&[Place(&[At((4, 4, 540, 280), Conds)])]] },
+    Page { name: "Sound", cols: &[&[Place(&STANDARD_AT)]] },
+    Page { name: "Conditions", cols: &[&[Place(&[At((4, 4, 540, 280), When(knobs::wants_conditions, &Conds))])]] },
 ];
 
 #[rustfmt::skip]
@@ -531,7 +530,7 @@ static DESCRIPTOR_AT: [At; 11] = [
     At((7, 33, 562, 12), V(b"CNAM", "Descriptor Type")),
     At((7, 50, 66, 8), Text("Auditioning:", Align::Min)),
     At((7, 60, 50, 14), Own(crate::sound::play_button)),
-    At((61, 60, 50, 14), Own(crate::sound::stop_button)),
+    At((61, 60, 50, 14), Own(|ui, _, _, _| crate::sound::stop_as(ui, "Stop"))),
     At((7, 82, 562, 318), Tabs(&SOUND_PAGES)),
     At((97, 408, 50, 14), Press(Push::Ok)),
     At((149, 408, 50, 14), Press(Push::Cancel)),

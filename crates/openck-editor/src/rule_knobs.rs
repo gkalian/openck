@@ -532,6 +532,9 @@ pub fn shot(s: &Session, form: &Form, at: &[u16], i: usize, field: &str) -> Stri
     layout::text_at(s, &f, &p, field)
 }
 
+/// A cell of a location; an exterior one with its world and place.
+pub type LocationCell = (Option<GlobalId>, Option<(GlobalId, i32, i32)>);
+
 /// What a location holds, counted by the CK from the references of the plugins; it is only shown.
 fn rows_of(form: &Form, sigs: [S4; 2]) -> Vec<&Vec<Value>> {
     let array = |sig| form.path(sig).and_then(|p| form.value.get_path(&p));
@@ -569,6 +572,12 @@ fn name(s: &Session, x: i64) -> String {
     if x == 0 { String::new() } else { s.editor_id(GlobalId(x as u32)) }
 }
 
+/// A reference without a name of its own is shown by that of its base.
+fn ref_name(s: &Session, x: i64) -> String {
+    let own = name(s, x);
+    if own.is_empty() { s.stands(GlobalId(x as u32)).map_or(own, |b| b.0) } else { own }
+}
+
 fn hex(x: i64) -> String {
     format!("({:08X})", x as u32)
 }
@@ -580,55 +589,72 @@ pub fn location_refs(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut F
     let rows: Vec<i64> = v.iter().map(|x| x.1).collect();
     shown(ui, view, "Location Ref Types", &cols, &rows, &mut |i, c| match c {
         0 => name(s, v[i].0),
-        1 => name(s, v[i].1),
+        1 => ref_name(s, v[i].1),
         _ => hex(v[i].1),
     });
 }
 
-pub fn location_cells(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
-    let mut v: Vec<(i64, (i32, i32))> = Vec::new();
+/// The cells of a location: the interiors that name it and the exterior ones it lists. They are found once: all the
+/// cells are looked at.
+fn cells_of(s: &mut Session, form: &Form, view: &mut FormView) -> Vec<LocationCell> {
+    if let Some(v) = &view.location_cells {
+        return v.clone();
+    }
+    let _ = s.build_world();
+    let mut v: Vec<LocationCell> = s.interiors_of(form.form).into_iter().map(|g| (Some(g), None)).collect();
     for list in ["Master Worldspace Cells", "Added Worldspace Cells"] {
         let Some(at) = form.list(list) else { continue };
         for i in 0..form.value.element_count(&at) {
             let Some(Value::Struct(f)) = form.value.get_path(&element(form, &at, i)) else { continue };
-            let (w, Some(Value::Array(cells))) = (id(&f[0]), f.get(1)) else { continue };
+            let (w, Some(Value::Array(cells))) = (GlobalId(id(&f[0]) as u32), f.get(1)) else { continue };
             for c in cells {
                 if let Value::Struct(c) = c {
                     // The Y goes first in the record.
-                    v.push((w, (id(&c[1]) as i32, id(&c[0]) as i32)));
+                    let (x, y) = (id(&c[1]) as i32, id(&c[0]) as i32);
+                    v.push((s.world().and_then(|m| m.cell_at(w, x, y)), Some((w, x, y))));
                 }
             }
         }
     }
-    let rows: Vec<i64> = v.iter().map(|x| x.0).collect();
-    if !v.is_empty() {
-        let _ = s.build_world();
-    }
+    view.location_cells = Some(v.clone());
+    v
+}
+
+pub fn location_cells(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let v = cells_of(s, form, view);
+    let rows: Vec<i64> = v.iter().map(|x| x.0.or(x.1.map(|w| w.0)).map_or(0, |g| i64::from(g.0))).collect();
     // The CK has only the first column, where all cells without a name are the same.
-    shown(ui, view, "Cells", &[left("Editor ID", 0.65), left("World Space", 0.35)], &rows, &mut |i, k| match k {
-        0 => {
-            let (w, (x, y)) = v[i];
-            let edid = s.world().and_then(|m| m.cell_at(GlobalId(w as u32), x, y)).map_or(String::new(), |g| s.editor_id(g));
-            format!("{} ({x:02}, {y:02})", if edid.is_empty() { crate::cells::DEFAULT_CELL_NAME } else { &edid })
+    shown(ui, view, "Cells", &[left("Editor ID", 0.65), left("World Space", 0.35)], &rows, &mut |i, k| {
+        let edid = v[i].0.map_or(String::new(), |g| s.editor_id(g));
+        match (k, v[i].1) {
+            (0, None) => edid,
+            (0, Some((_, x, y))) => format!("{} ({x:02}, {y:02})", if edid.is_empty() { crate::cells::DEFAULT_CELL_NAME } else { &edid }),
+            (_, w) => w.map_or(String::new(), |w| s.editor_id(w.0)),
         }
-        _ => name(s, v[i].0),
     });
 }
 
+/// The actors that stand in the cells of the location: the CK does not take them from the record either.
 pub fn location_actors(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
-    let gone = removed(form, b"RCUN");
-    let v: Vec<[i64; 3]> =
-        rows_of(form, [b"LCUN", b"ACUN"]).iter().map(|f| [id(&f[0]), id(&f[1]), id(&f[2])]).filter(|x| !gone.contains(&x[0])).collect();
-    let kinds: std::collections::HashMap<i64, i64> = rows_of(form, [b"LCSR", b"ACSR"]).iter().map(|f| (id(&f[1]), id(&f[0]))).collect();
-    let cols = [left("Editor ID", 0.2), mid("ID", 0.2), mid("Location ref type", 0.2), mid("In location", 0.2), mid("Persists in location", 0.2)];
-    let rows: Vec<i64> = v.iter().map(|x| x[0]).collect();
-    shown(ui, view, "Actors", &cols, &rows, &mut |i, c| match c {
-        0 => name(s, v[i][0]),
-        1 => hex(v[i][1]),
-        2 => kinds.get(&v[i][1]).map_or(String::new(), |t| name(s, *t)),
-        3 => name(s, v[i][2]),
-        _ => s.persists_in(GlobalId(v[i][1] as u32)).map_or(String::new(), |l| s.editor_id(l)),
+    let cells = cells_of(s, form, view);
+    let rows: Vec<i64> = cells.iter().filter_map(|c| c.0).flat_map(|c| s.actors_in(c)).map(|g| i64::from(g.0)).collect();
+    let cols = [left("Editor ID", 0.25), mid("ID", 0.25), mid("Location ref type", 0.25), mid("In location", 0.25), mid("Persists in location", 0.25)];
+    let of = |g: Option<GlobalId>| g.map_or(String::new(), |g| s.editor_id(g));
+    shown(ui, view, "Actors", &cols, &rows, &mut |i, c| {
+        let g = GlobalId(rows[i] as u32);
+        match c {
+            0 => ref_name(s, rows[i]),
+            1 => hex(rows[i]),
+            2 => of(s.ref_type(g)),
+            3 => of(Some(form.form)),
+            _ => of(s.persists_in(g)),
+        }
     });
+}
+
+/// A number the CK writes without zeroes after the point.
+pub fn radius(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    layout::short_float(ui, form, view, b"RNAM");
 }
 
 #[cfg(test)]
@@ -671,6 +697,19 @@ pub mod tests {
         assert!(view.error.is_none());
         assert_eq!((left(&f), countered(&f)), (vec![0x802], vec![GlobalId(0x803)]));
         std::fs::remove_dir_all(folder("counters")).ok();
+    }
+
+    /// The numbers are those of the CK: the record of the house names neither its cell nor the actors.
+    #[test]
+    fn a_house_has_its_cell_and_actors() {
+        let Some(mut s) = open("OpenCK-location-test.esp") else { return };
+        let f = s.open_form(GlobalId(0x1706E)).unwrap();
+        let cells = cells_of(&mut s, &f, &mut FormView::default());
+        assert_eq!(cells, [(Some(GlobalId(0x37CC6)), None)]);
+        let mut actors: Vec<u32> = s.actors_in(GlobalId(0x37CC6)).iter().map(|g| g.0).collect();
+        actors.sort();
+        assert_eq!(actors, [0x27EDE, 0x27EE9, 0x54E57]);
+        assert_eq!((ref_name(&s, 0x54E57), ref_name(&s, 0x37CD9)), ("LvlBanditWizard".into(), "XMarker".into()));
     }
 
     #[test]

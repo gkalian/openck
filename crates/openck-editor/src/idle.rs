@@ -28,6 +28,8 @@ pub enum Key {
 #[derive(Default)]
 pub struct Tree {
     all: Option<Idles>,
+    /// The behavior files as they are written, by the small letters they are sorted by.
+    names: std::collections::HashMap<String, String>,
     open: HashSet<Key>,
     /// The idle the tree was last unfolded for.
     shown: Option<GlobalId>,
@@ -103,7 +105,7 @@ impl Tree {
             let top = Key::File(file.clone());
             if last != Some(file) {
                 last = Some(file);
-                let name = if file.is_empty() { tl("NONE").to_string() } else { file.clone() };
+                let name = if file.is_empty() { tl("NONE").to_string() } else { self.names.get(file).unwrap_or(file).clone() };
                 out.push((0, top.clone(), name, true));
             }
             if !self.open.contains(&top) {
@@ -139,10 +141,30 @@ impl Tree {
     }
 }
 
+/// How the first idle of every behavior file writes it.
+fn spelled(all: &Idles) -> std::collections::HashMap<String, String> {
+    let mut nodes: Vec<_> = all.nodes.iter().filter(|n| !n.1.file.is_empty()).collect();
+    nodes.sort_by_key(|n| *n.0);
+    let mut out = std::collections::HashMap::new();
+    for (_, n) in nodes {
+        out.entry(n.file.to_lowercase()).or_insert_with(|| n.file.clone());
+    }
+    out
+}
+
+/// The idle the window opens with from the menu: the first one of the tree.
+pub fn first(s: &mut Session) -> Option<GlobalId> {
+    let all = s.idles();
+    let tops = all.children.iter().filter(|(k, v)| !k.1.is_empty() && !v.is_empty() && !k.0.is_some_and(|p| all.nodes.contains_key(&p)));
+    tops.min_by_key(|(k, _)| (k.1.clone(), k.0.map(|g| s.editor_id(g)))).map(|(_, v)| v[0])
+}
+
 pub fn tree(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
     let mut t = std::mem::take(&mut view.idles);
     if t.all.is_none() {
-        t.all = Some(s.idles());
+        let all = s.idles();
+        t.names = spelled(&all);
+        t.all = Some(all);
     }
     let jump = t.shown != Some(form.form);
     if jump {
@@ -335,6 +357,9 @@ mod tests {
         let tops: Vec<_> = all.children.keys().filter(|k| !k.0.is_some_and(|p| all.nodes.contains_key(&p))).collect();
         let files: HashSet<_> = tops.iter().map(|k| &k.1).collect();
         assert_eq!(lines.len(), ids.len() + tops.len() + files.len());
+        let names = spelled(all);
+        assert_eq!(names["actors\\ambient\\chicken\\behaviors\\chickenbehavior.hkx"], "Actors\\Ambient\\Chicken\\Behaviors\\ChickenBehavior.hkx");
+        assert!(first(&mut s).is_some_and(|g| all.file(g).to_lowercase().contains("chicken")));
         // Down and up again: the order is as it was.
         let all = s.idles();
         let was = all.children.values().find(|c| c.len() > 3).unwrap().clone();
