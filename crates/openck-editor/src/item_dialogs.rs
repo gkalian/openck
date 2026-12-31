@@ -3,7 +3,7 @@
 
 use eframe::egui::Align;
 
-use crate::items::{self as goods, EFFECTS, KEYWORDS, NON_PLAYABLE, SCRIPTS};
+use crate::items::{self as goods, KEYWORDS, NON_PLAYABLE, SCRIPTS};
 use crate::layout::W::*;
 use crate::layout::{At, Layout, Push, W};
 use crate::spell_effects as magic;
@@ -267,7 +267,7 @@ static EFFECT_AT: [At; 30] = [
     At((57, 9, 69, 10), Own(magic::casting)),
     At((134, 9, 33, 10), Text("Delivery", Align::Min)),
     At((168, 9, 59, 10), Own(magic::delivery)),
-    At((47, 26, 132, 12), El(&EFFECTS, 0)),
+    At((47, 26, 132, 12), Own(magic::effect)),
     At((7, 28, 33, 10), Text("Effect", Align::Min)),
     At((47, 46, 44, 12), Own(magic::magnitude)),
     At((159, 46, 44, 12), Own(magic::area)),

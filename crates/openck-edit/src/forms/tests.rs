@@ -540,6 +540,7 @@ fn ck_new_matches_sample() {
             alpha_race: Some(FormId(0x000E_7713)),  // AlduinRace is the first by editor ID in Skyrim.esm
             first_race: Some(FormId(0x0010_9C7C)),  // FoxRace and EncClassDremoraMelee come first in their groups
             first_class: Some(FormId(0x0001_7008)),
+            number: 0,
             csty: None,
         };
         let ours = crate::forms::create::new_record(r.sig(), r.form_id(), &edid, false, &around).unwrap();
@@ -576,6 +577,7 @@ fn ck_new_matches_sample_of_december() {
             alpha_race: Some(FormId(0x000E_7713)),
             first_race: Some(FormId(0x0010_9C7C)),
             first_class: Some(FormId(0x0001_7008)),
+            number: 0,
             csty: None,
         };
         let show = |f: &[Field]| f.iter().map(|f| format!("{} {:02X?}", f.sig, &f.data[..])).collect::<Vec<_>>();

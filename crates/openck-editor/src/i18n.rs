@@ -1319,6 +1319,8 @@ static PAIRS: &[(&str, &str)] = &[
     ("Art", "Эффект"),
     ("Art and Sound", "Вид и звук"),
     ("Edit Form", "Изменить форму"),
+    ("Invalid Effect Item", "Неподходящий эффект"),
+    ("Its casting or delivery is not that of the item.", "Его Casting или Delivery не такие, как у предмета."),
     ("Assoc. Item 1", "Связанный объект 1"),
     ("Assoc. Item 2", "Связанный объект 2"),
     ("Associated Spell", "Связанное заклинание"),

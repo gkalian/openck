@@ -23,12 +23,14 @@ pub(crate) enum V {
     /// the first records of their Skyrim.esm groups).
     FirstRace,
     FirstClass,
+    /// The number after the largest one of this type in the load order (ADDN, COLL).
+    NextNumber,
     /// Combat style data: the default combat style's (DOBJ `CSTY`) bytes over these class defaults; without it, the
     /// defaults.
     Csty(&'static [u8]),
 }
 
-use V::{AlphaRace, Bytes as B, Csty, Dobj, Dobj4, DobjIn, FirstClass, FirstRace, LStr};
+use V::{AlphaRace, Bytes as B, Csty, Dobj, Dobj4, DobjIn, FirstClass, FirstRace, LStr, NextNumber};
 
 /// DOBJ RHEQ and EHEQ: right hand, either hand.
 const ETYP_RIGHT: (&[u8; 4], V) = (b"ETYP", Dobj(0x13F42));
@@ -80,8 +82,10 @@ const DATA8: (&[u8; 4], V) = (b"DATA", B(&[0; 8]));
 const PNAM: (&[u8; 4], V) = (b"PNAM", B(&[0xCC, 0x4C, 0x33, 0x00]));
 const FNAM16: (&[u8; 4], V) = (b"FNAM", B(&[0, 0]));
 const LEVELED: [(&[u8; 4], V); 3] = [OBND, (b"LVLD", B(&[0])), (b"LVLF", B(&[0]))];
-/// Color −1.
-const CNAM_NONE: (&[u8; 4], V) = (b"CNAM", B(&[0xFF; 4]));
+/// The code sets color −1, the edit window writes black (CK sample, 2026-12-31).
+const CNAM_BLACK: (&[u8; 4], V) = (b"CNAM", B(&[0; 4]));
+/// The same with the color of a marker, except in the window of ACTI.
+const PNAM_BLACK: (&[u8; 4], V) = (b"PNAM", B(&[0; 4]));
 
 const WEAP_DNAM: [u8; 100] = [
     0, 0, 0, 0, // animation type
@@ -116,12 +120,12 @@ const WEAP_CRDT: [u8; 24] = [0, 0, 0, 0, 0x00, 0x00, 0x80, 0x3F, 1, 0, 0, 0, 0, 
 
 const LIGH_DATA: [u8; 48] = [
     0xFF, 0xFF, 0xFF, 0xFF, // time −1: not carriable
-    0, 0, 0, 0, // radius
+    16, 0, 0, 0, // radius: 0 in the code, the edit window writes 16
     0, 0, 0, 0, // color
     0, 0, 0, 0, // flags
     0, 0, 0, 0, // falloff exponent
     0x00, 0x00, 0xB4, 0x42, // FOV 90
-    0x6F, 0x12, 0x83, 0x3A, // near clip 0.001
+    0x00, 0x00, 0x80, 0x3F, // near clip: 0.001 in the code, the edit window writes 1
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // flicker
     0, 0, 0, 0, 0, 0, 0, 0, // value, weight
 ];
@@ -145,7 +149,7 @@ const IPCT_DATA: [u8; 24] = [
 /// Decal: width and height 8…32, depth 32, shininess 4, parallax 1.0 and 4 passes, color −1.
 const DODT: [u8; 36] = [
     0x00, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x42,
-    0x00, 0x00, 0x80, 0x40, 0x00, 0x00, 0x80, 0x3F, 4, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x00, 0x00, 0x80, 0x40, 0x00, 0x00, 0x80, 0x3F, 4, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0,
 ];
 /// Density 30, slope 0…90, position range 32, height range 0.2, color range 0.5, wave period 10.
 const GRAS_DATA: [u8; 32] = [
@@ -344,11 +348,13 @@ const PROJ_DATA: [u8; 92] = {
 /// EXPL: references and floats 0, flags 0, sound level 1 (normal).
 const EXPL_DATA: [u8; 52] = {
     let mut w = [0u32; 13];
+    w[11] = 1;
     w[12] = 1;
     le(&w)
 };
-/// HAZD: target interval from `fHazardDefaultTargetInterval` (not in Skyrim.esm: the built-in 0.25).
-const HAZD_DATA: [u8; 40] = le(&[0, 0, 0, 0, f(0.25), 0, 0, 0, 0, 0]);
+/// HAZD: target interval from `fHazardDefaultTargetInterval` (not in Skyrim.esm: the built-in 0.25), which the
+/// edit window rounds to 0.3.
+const HAZD_DATA: [u8; 40] = le(&[0, 0, 0, 0, f(0.3), 0, 0, 0, 0, 0]);
 
 const MATO_DATA: [u8; 52] = le(&[f(0.4), f(0.4), f(512.0), f(512.0), 0, 0, f(-1.0), ONE, 0, 0, 0, 0, 0]);
 const MOVT_SPED: [u8; 44] = {
@@ -402,8 +408,8 @@ const RACE_DATA: [u8; 164] = {
 /// Subrecords of a new form after EDID, if the type was worked out from the CK code.
 pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> {
     Some(match sig {
-        b"AACT" => &[CNAM_NONE],
-        b"ADDN" => &[OBND, (b"DATA", B(&[0xFF; 4])), (b"DNAM", B(&[0; 4]))],
+        b"AACT" => &[CNAM_BLACK],
+        b"ADDN" => &[OBND, (b"DATA", NextNumber), (b"DNAM", B(&[0; 4]))],
         b"ANIO" | b"DEBR" | b"FSTS" | b"IPDS" => &[],
         b"ASPC" => &[OBND],
         b"ASTP" => &[(b"DATA", B(&[0; 4]))],
@@ -411,7 +417,7 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
         b"CLFM" => &[(b"CNAM", B(&[0; 4])), (b"FNAM", B(&[0; 4]))],
         b"COLL" => &[
             DESC,
-            (b"BNAM", B(&[0xFF; 4])),
+            (b"BNAM", NextNumber),
             (b"FNAM", B(&[0; 4])),
             (b"GNAM", B(&[0; 4])),
             (b"INTV", B(&[0; 4])),
@@ -449,10 +455,12 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
         b"SNCT" => &[(b"FNAM", B(&[0; 4])), (b"VNAM", B(&[0xFF, 0xFF]))],
         // No SDSC: the CK warns that such a sound will not be saved, but writes the record.
         b"SOUN" => &[OBND],
-        b"ACTI" | b"TACT" => &[OBND, PNAM, FNAM16],
+        b"ACTI" => &[OBND, PNAM, FNAM16],
+        b"TACT" => &[OBND, PNAM_BLACK, FNAM16],
         // The code sets cost −1 as "unset", the edit window sets 0 (CK sample).
         b"ALCH" => &[OBND, (b"DATA", B(&[0; 4])), (b"ENIT", B(&[0; 20]))],
-        b"AMMO" => &[OBND, DESC, (b"DATA", B(&[0; 20]))],
+        // Weight 0.1.
+        b"AMMO" => &[OBND, DESC, (b"DATA", B(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xCD, 0xCC, 0xCC, 0x3D]))],
         // As for ARMO: armor type 2 and the first race by editor ID are set by the edit window (CK sample).
         b"ARMA" => &[(b"BOD2", B(&[0, 0, 0, 0, 2, 0, 0, 0])), (b"RNAM", AlphaRace), (b"DNAM", B(&[0; 12]))],
         // Armor type 2 (clothing) and race are set by the edit window: the first items of their lists (CK sample).
@@ -477,21 +485,21 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
             (b"CRVA", B(&[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
             (b"VENV", B(&[0; 12])),
         ],
-        b"FLOR" => &[OBND, PNAM, FNAM16, (b"PFPC", B(&[0; 4]))],
+        b"FLOR" => &[OBND, PNAM_BLACK, FNAM16, (b"PFPC", B(&[0; 4]))],
         b"FLST" => &[],
-        b"FURN" => &[OBND, PNAM, FNAM16, (b"MNAM", B(&[0; 4])), (b"WBDT", B(&[0, 0xFF]))],
+        b"FURN" => &[OBND, PNAM_BLACK, FNAM16, (b"MNAM", B(&[0; 4])), (b"WBDT", B(&[0, 0xFF]))],
         // Type "short".
         b"GLOB" => &[(b"FNAM", B(b"s")), (b"FLTV", B(&[0; 4]))],
         b"IDLM" => &[OBND],
         b"INGR" => &[OBND, DATA8, (b"ENIT", B(&[0; 8]))],
         b"KEYM" | b"MISC" => &[OBND, DATA8],
-        b"KYWD" | b"LCRT" => &[CNAM_NONE],
+        b"KYWD" | b"LCRT" => &[CNAM_BLACK],
         b"LIGH" => &[OBND, (b"DATA", B(&LIGH_DATA)), (b"FNAM", B(&[0x00, 0x00, 0x80, 0x3F]))],
         b"LVLI" | b"LVLN" | b"LVSP" => &LEVELED,
         // A message box (flag 1), hence no TNAM.
         b"MESG" => &[DESC, (b"INAM", B(&[0; 4])), (b"DNAM", B(&[1, 0, 0, 0]))],
         b"MGEF" => &[(b"DATA", B(&MGEF_DATA)), (b"SNDD", B(&[])), (b"DNAM", LStr)],
-        b"MSTT" => &[OBND, (b"DATA", B(&[0]))],
+        b"MSTT" => &[OBND, (b"DATA", B(&[1]))],
         b"OTFT" => &[(b"INAM", B(&[]))],
         // CK sample (2026-12-04). ACBS: level 1, speed 100, disposition 35; AIDT: confidence 2, energy 50,
         // morality 3; DNAM: skills 5 each, equip flag 1; NAM5 255, NAM6 1.0, NAM7 50.0, NAM8 1. The CK compresses the
@@ -555,7 +563,11 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
         ],
         b"WOOP" => &[(b"TNAM", LStr)],
         // From the CK code, 2026-12-08.
-        b"BPTD" | b"LCTN" | b"MUST" | b"SNDR" => &[],
+        b"BPTD" | b"LCTN" => &[],
+        // The type is the first of the list: a palette. The code sets none, the edit window writes it (CK sample, 2026-12-31).
+        b"MUST" => &[(b"CNAM", B(&[0xC3, 0x78, 0xF6, 0x23])), (b"FLTV", B(&[0; 4])), (b"DNAM", B(&[0; 4]))],
+        // The same: type "standard", priority 128. The window also takes the first output model; here there is none.
+        b"SNDR" => &[(b"CNAM", B(&[0x0A, 0x54, 0xEF, 0x1E])), (b"LNAM", B(&[0; 4])), (b"BNAM", B(&[0, 0, 0x80, 0, 0, 0]))],
         b"CLMT" => &[(b"TNAM", B(&[0, 0, 0, 0, 0, 3]))],
         b"CSTY" => &[
             (b"CSGD", Csty(&CSTY_CSGD)),
@@ -575,7 +587,8 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
         ],
         b"EXPL" => &[OBND, (b"DATA", B(&EXPL_DATA))],
         b"HAZD" => &[OBND, (b"DATA", B(&HAZD_DATA))],
-        b"HDPT" => &[(b"DATA", B(&[0])), (b"PNAM", B(&NONE4))],
+        // Playable.
+        b"HDPT" => &[(b"DATA", B(&[1])), (b"PNAM", B(&NONE4))],
         // Byte 3 of DATA is not set by the code.
         b"IDLE" => &[(b"ANAM", B(&[0; 8])), (b"DATA", B(&[0; 6]))],
         b"IMAD" => &[
@@ -627,7 +640,7 @@ pub(crate) fn fields(sig: &[u8; 4]) -> Option<&'static [(&'static [u8; 4], V)]> 
         b"PROJ" => &[OBND, (b"DATA", B(&PROJ_DATA)), (b"NAM1", B(&[0])), (b"VNAM", B(&[1, 0, 0, 0]))],
         b"REGN" => &[(b"RCLR", B(&[0x0A, 0x0F, 0xC8, 0x00]))],
         // The last two bytes are not set by the code.
-        b"REVB" => &[(b"DATA", B(&[0xE2, 0x04, 0x20, 0x03, 0x64, 0x64, 0, 0, 0x64, 0, 0, 0x64, 0, 0]))],
+        b"REVB" => &[(b"DATA", B(&[0xE2, 0x04, 0x20, 0x03, 0, 0, 0, 0, 0x64, 0, 0, 0x64, 0, 0]))],
         b"RFCT" => &[(b"DATA", B(&[0; 12]))],
         b"SCEN" => &[(b"FNAM", B(&NONE4)), (b"PNAM", B(&NONE4)), (b"INAM", B(&NONE4)), (b"VNAM", B(&SCEN_VNAM))],
         b"SMBN" => &[(b"PNAM", B(&NONE4)), (b"SNAM", B(&NONE4)), (b"CITC", B(&NONE4)), (b"DNAM", B(&NONE4)), (b"XNAM", B(&NONE4))],

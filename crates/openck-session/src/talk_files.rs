@@ -468,6 +468,10 @@ impl Session {
 
     pub fn view_add(&mut self, quest: GlobalId, edid: &str) -> Result<GlobalId> {
         self.placing(&tr!("New Dialogue View {edid}", "Новый вид диалогов {edid}"), |s| {
+            // The CK always has the first master under 00 and looks for the picture by the number the view has there.
+            if s.active > 0 && s.set.plugins[s.active].masters.is_empty() {
+                s.ensure_masters([0])?;
+            }
             let g = s.talk_form(b"DLVW", edid)?;
             let mut f = s.open_form(g)?;
             crate::batch::set(&mut f, b"QNAM", Some(&quest.0.to_le_bytes()))?;

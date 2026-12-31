@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use openck_esp::{Field, FormId, Plugin};
+use openck_esp::{Field, FormId, Plugin, Record, Sig};
 use openck_history::History;
 use openck_lang::pick;
 use openck_plugins::{GlobalId, PluginSet};
@@ -39,10 +39,22 @@ pub struct Names {
     /// Subrecords of the default combat style (DOBJ key `CSTY`), the winning version from the masters: a new CSTY
     /// copies its data (from the CK code, 2026-12-08).
     csty: Option<Vec<Field>>,
+    /// The largest numbers of `NUMBERED` in the set.
+    numbers: [Option<u32>; 2],
 }
 
 /// Types for which the first form in load order is needed.
 const LOADED_FIRST: [[u8; 4]; 2] = [*b"RACE", *b"CLAS"];
+/// Types that have numbers of their own, and where: the CK gives a new one the next (CK sample, 2026-12-31).
+const NUMBERED: [([u8; 4], [u8; 4]); 2] = [(*b"ADDN", *b"DATA"), (*b"COLL", *b"BNAM")];
+
+/// The place of the type in `NUMBERED` and the number of the record.
+fn number_of(r: &Record) -> Option<(usize, u32)> {
+    let i = NUMBERED.iter().position(|(s, _)| *s == r.sig().0)?;
+    let f = r.fields().ok()?;
+    let d = &f.iter().find(|f| f.sig.0 == NUMBERED[i].1)?.data;
+    Some((i, u32::from_le_bytes(d.get(..4)?.try_into().ok()?))).filter(|(_, n)| *n != u32::MAX)
+}
 
 impl Names {
     /// Every editor ID of the set and of the working copy `plugin`, in lower case.
@@ -78,7 +90,7 @@ impl Names {
             }
         }
         out.remove("");
-        let mut loaded_first = [None; 2];
+        let (mut loaded_first, mut numbers) = ([None; 2], [None; 2]);
         for (q, l) in set.plugins.iter().enumerate() {
             if q == p {
                 continue;
@@ -89,10 +101,27 @@ impl Names {
                 {
                     loaded_first[i] = set.to_local(p, set.to_global(q, r.form_id()));
                 }
+                if let Some((i, n)) = number_of(r) {
+                    numbers[i] = numbers[i].max(Some(n));
+                }
             });
         }
         let csty = dobj.and_then(|g| default_csty(set, p, g));
-        Names { names: out, race, loaded_first, csty }
+        Names { names: out, race, loaded_first, csty, numbers }
+    }
+
+    /// The number for a new form of a type that has them; 0 for the others.
+    pub(crate) fn next_number(&self, plugin: &Plugin, sig: Sig) -> u32 {
+        let Some(at) = NUMBERED.iter().position(|(s, _)| *s == sig.0) else { return 0 };
+        let mut last = self.numbers[at];
+        plugin.visit(|_, r| {
+            if let Some((i, n)) = number_of(r)
+                && i == at
+            {
+                last = last.max(Some(n));
+            }
+        });
+        last.map_or(0, |n| n + 1)
     }
 
     /// The default combat style's subrecords, if a master has one.

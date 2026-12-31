@@ -300,3 +300,36 @@ fn new_csty_from_skyrim() {
     });
     assert!(seen);
 }
+
+/// Every kind of form the CK made by «New», an editor id and «OK» against ours.
+#[test]
+fn new_forms_match_the_ck() {
+    let (Some((set, _, p)), Some(dir)) = (load("Dwarfsphere.esp"), openck_testdata::ck_sample("2026-12-31-view")) else { return };
+    let names = Names::build(&set, p);
+    let ck = Plugin::open(dir.join("new-forms.esp")).unwrap();
+    let (mut kinds, mut off) = (0, Vec::new());
+    ck.visit(|_, r| {
+        let f = r.fields().unwrap();
+        let made = |f: &&Field| f.sig.0 == *b"EDID" && f.data.starts_with(b"OCKN");
+        if !f.iter().any(|f| made(&f)) {
+            return;
+        }
+        kinds += 1;
+        let mut plugin = set.plugins[p].plugin.clone();
+        let id = match create(&names, &mut plugin, &mut History::new(), r.sig(), "OpenCKNewForm", Place::Top) {
+            Ok(id) => id,
+            Err(e) => return off.push(format!("{}: {e}", r.sig())),
+        };
+        let show = |f: &[Field]| f.iter().filter(|f| f.sig.0 != *b"EDID").map(|f| format!("{} {:02X?}", f.sig, &f.data[..])).collect::<Vec<_>>();
+        let (ours, theirs) = (show(&plugin.find_record(id).unwrap().fields().unwrap()), show(&f));
+        if ours != theirs {
+            off.push(format!("{}\n  ours {}\n  CK   {}", r.sig(), ours.iter().filter(|x| !theirs.contains(x)).cloned().collect::<Vec<_>>().join("; "),
+                theirs.iter().filter(|x| !ours.contains(x)).cloned().collect::<Vec<_>>().join("; ")));
+        }
+    });
+    // The windows of SOUN, LTEX, FSTP and SNDR take the first form of a list, ours leave it empty; a new MOVT of the CK
+    // stands still. The numbers of ADDN and COLL are the next in Skyrim.esm there, and in more masters here.
+    let known = ["SOUN", "LTEX", "FSTP", "SNDR", "MOVT", "ADDN", "COLL"];
+    let news: Vec<_> = off.iter().filter(|x| !known.contains(&&x[..4])).collect();
+    assert!(kinds > 60 && news.is_empty(), "{kinds}: {news:#?}");
+}

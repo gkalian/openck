@@ -92,6 +92,30 @@ fn stats_cost_leveled() {
     }
 }
 
+/// Actors made in the CK 1.7.99 (`2026-12-31-edits`): Nords of three classes at levels 30, 46 and 50, skills at the cap.
+#[test]
+fn actors_made_in_the_ck() {
+    let (Some(data), Some(dir)) = (openck_testdata::data_dir(), openck_testdata::ck_sample("2026-12-31-edits")) else { return };
+    let mine = "EnchArmorResistShockBase.esp";
+    if !data.join(mine).is_file() {
+        return;
+    }
+    let mut order = LoadOrder::build(&data, &[(mine.to_string(), true)], &[]).unwrap();
+    order.entries.retain(|e| e.name.eq_ignore_ascii_case("Skyrim.esm") || e.name == mine);
+    let set = PluginSet::load_files(&order, |n| if n == mine { dir.join("npc-stats.esp") } else { data.join(n) }).unwrap();
+    let p = set.position(mine).unwrap();
+    let settings = npc::Settings::from_set(&set).unwrap();
+    let (mut n, mut full) = (0, 0);
+    for r in set.plugins[p].plugin.records().into_iter().filter(|r| r.sig().0 == *b"NPC_") {
+        let Some(i) = npc::input(&set, p, r).unwrap() else { continue };
+        let have = npc::stored(r).unwrap();
+        assert_eq!(npc::compute(&i, &settings), have, "{} {i:?}", r.form_id());
+        n += 1;
+        full += have.skills.iter().filter(|x| **x == 100).count();
+    }
+    assert_eq!((n, full), (8, 9));
+}
+
 #[test]
 fn modt_of_models() {
     let Some((set, fs)) = load() else { return };

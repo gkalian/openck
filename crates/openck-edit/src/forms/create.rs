@@ -44,6 +44,8 @@ pub(crate) struct Around {
     /// The first race and class in load order.
     pub first_race: Option<FormId>,
     pub first_class: Option<FormId>,
+    /// The next free number of the type.
+    pub number: u32,
     /// The default combat style's subrecords (DOBJ `CSTY`).
     pub csty: Option<Vec<Field>>,
 }
@@ -110,6 +112,7 @@ pub(crate) fn new_record(sig: Sig, id: FormId, edid: &str, localized: bool, arou
                     Some(d) => d,
                     None => continue,
                 },
+                ck_new::V::NextNumber => around.number.to_le_bytes().to_vec(),
                 // The master's bytes over the class defaults: what the master lacks keeps the default.
                 ck_new::V::Csty(b) => {
                     let mut d = b.to_vec();
@@ -208,6 +211,7 @@ pub fn create(
         alpha_race: names.first_race(plugin),
         first_race: names.loaded_first(plugin, b"RACE"),
         first_class: names.loaded_first(plugin, b"CLAS"),
+        number: names.next_number(plugin, sig),
         csty: names.default_csty().map(<[Field]>::to_vec),
     };
     let mut rec = new_record(sig, id, edid, plugin.flags().has(RecordFlags::LOCALIZED), &around)?;

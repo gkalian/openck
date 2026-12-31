@@ -302,6 +302,12 @@ fn countered(form: &Form) -> Vec<GlobalId> {
     (0..form.value.element_count(&at)).filter_map(|i| layout::number(form, &at, i, (0, "", ""))).map(|x| GlobalId(x as u32)).collect()
 }
 
+/// The name of a counter effect.
+pub fn counter_name(s: &Session, form: &Form, at: &[u16], i: usize) -> String {
+    let g = layout::number(form, at, i, (0, "", "")).map(|x| GlobalId(x as u32));
+    g.and_then(|g| s.effect_look(g, 0.0, 0, 0)).map_or_else(String::new, |e| e.name)
+}
+
 /// The effect that «Add» puts into the table.
 fn counter_chosen(form: &Form, view: &FormView) -> Option<GlobalId> {
     view.rows.get(COUNTER_CHOICE).map(|x| GlobalId(*x as u32)).filter(|g| !countered(form).contains(g))

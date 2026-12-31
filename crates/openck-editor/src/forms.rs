@@ -51,6 +51,9 @@ pub struct FormView {
     pub under: Option<&'static str>,
     /// The dialog of an effect is open: the form as it was before it.
     pub effect: Option<Box<Form>>,
+    /// The casting and the delivery of the magic item a frame ago; they changed, and the effects are to be looked through.
+    pub effect_way: Option<(GlobalId, (u32, u32))>,
+    pub effects_unfit: bool,
     /// The dialog of an element of a list is open: the list and the form as it was before it.
     pub element: Option<(&'static str, Box<Form>)>,
     /// Pictures of icons with the files they are from.

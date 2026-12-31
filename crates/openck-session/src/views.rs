@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
-use openck_dialogue::quest::views::{BranchKind, FRAME, NewTopic, NodeKind, View, path, topic_size};
+use openck_dialogue::quest::views::{BranchKind, FRAME, NewTopic, NodeKind, View, path, topic_height, topic_size};
 use openck_esp::{Backups, FormId, Sig, save_atomic};
 use openck_edit::forms::Deleted;
 use openck_lang::{pick, tr};
@@ -26,6 +26,26 @@ const WIDE: f32 = 400.0;
 const GAP: f32 = 40.0;
 /// The space for links between two columns.
 const COLUMN: f32 = 110.0;
+
+/// No bounds yet.
+const NOWHERE: [f32; 4] = [f32::MAX, f32::MAX, 0.0, 0.0];
+
+/// The bounds round two.
+fn join(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    if a == NOWHERE {
+        return b;
+    }
+    let (x, y) = (a[0].min(b[0]), a[1].min(b[1]));
+    [x, y, (a[0] + a[2]).max(b[0] + b[2]) - x, (a[1] + a[3]).max(b[1] + b[3]) - y]
+}
+
+/// What moves as one: the forms, the bounds before and now.
+type Block = (Vec<GlobalId>, [f32; 4], [f32; 4]);
+
+/// Where the topics of a picture stand.
+fn topics_at(v: Option<&View>) -> HashMap<GlobalId, [f32; 4]> {
+    v.into_iter().flat_map(|v| &v.nodes).filter(|n| n.kind == NodeKind::Topic).filter_map(|n| Some((GlobalId(n.form?), n.bounds))).collect()
+}
 
 /// The pictures that were edited.
 #[derive(Default)]
@@ -165,7 +185,7 @@ impl Session {
                         let y = down.entry(col).or_insert(from);
                         let (caption, heights) = topic_size(&t.edid, &t.text, &rows, WIDE);
                         let at = [left + col as f32 * (WIDE + COLUMN), *y];
-                        *y += caption + heights.iter().sum::<f32>() + GAP;
+                        *y += topic_height(caption, &heights) + GAP;
                         (at, WIDE)
                     }
                 };
@@ -242,12 +262,56 @@ impl Session {
         Ok(())
     }
 
-    /// Read the texts, the infos and the links again; the topics stay where they are.
+    /// Move down the places that stood under a topic (or a `whole` branch) that has grown since `before` in the picture `new`.
+    fn make_room(&self, before: &HashMap<GlobalId, [f32; 4]>, places: &mut HashMap<GlobalId, [f32; 4]>, new: &View, whole: bool) -> bool {
+        let now = topics_at(Some(new));
+        let branch: HashMap<GlobalId, Option<GlobalId>> = self.topics_for(|t, _| now.contains_key(&t)).into_iter().map(|t| (t.form, t.branch)).collect();
+        let home = |g: &GlobalId| branch.get(g).copied().flatten();
+        let mut blocks: BTreeMap<GlobalId, Block> = BTreeMap::new();
+        for (g, b) in now.iter() {
+            let key = home(g).filter(|_| whole).unwrap_or(*g);
+            let old = before.get(g);
+            let block = blocks.entry(key).or_insert_with(|| (Vec::new(), NOWHERE, NOWHERE));
+            block.0.extend(old.map(|_| *g));
+            block.1 = old.map_or(block.1, |o| join(block.1, *o));
+            block.2 = join(block.2, *b);
+        }
+        let mut blocks: Vec<_> = blocks.into_values().filter(|b| !b.0.is_empty()).collect();
+        blocks.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+        let mut down = vec![0f32; blocks.len()];
+        for i in 0..blocks.len() {
+            let (forms, old, new) = &blocks[i];
+            let bottom = old[1] + old[3];
+            let grown = new[1] + new[3] - bottom;
+            if grown <= 0.0 {
+                continue;
+            }
+            for (k, (others, at, _)) in blocks.iter().enumerate().skip(i + 1) {
+                let beside = at[0] >= new[0] + new[2] || at[0] + at[2] <= new[0];
+                if at[1] >= bottom && !beside && (whole || home(&forms[0]) == home(&others[0])) {
+                    down[k] += grown;
+                }
+            }
+        }
+        for ((forms, ..), d) in blocks.iter().zip(&down) {
+            forms.iter().for_each(|g| places.get_mut(g).unwrap()[1] += d);
+        }
+        down.iter().any(|d| *d > 0.0)
+    }
+
+    /// Read the texts, the infos and the links again; the topics stay where they are, unless one above them has grown.
     pub fn view_refresh(&mut self, view: GlobalId) -> Result<()> {
         let quest = self.view_open(view)?;
         let old = self.view_picture(view);
-        let places = old.iter().flat_map(|v| &v.nodes).filter(|n| n.kind == NodeKind::Topic).filter_map(|n| Some((GlobalId(n.form?), n.bounds))).collect();
-        let v = self.view_build(quest, view, &places)?;
+        let before = topics_at(old.as_ref());
+        let mut places = before.clone();
+        let mut v = self.view_build(quest, view, &places)?;
+        // First what stands under a grown topic of the same branch, then the branches under a grown one.
+        for whole in [false, true] {
+            if self.make_room(&before, &mut places, &v, whole) {
+                v = self.view_build(quest, view, &places)?;
+            }
+        }
         self.view_store(view, v);
         Ok(())
     }

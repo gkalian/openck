@@ -2040,6 +2040,35 @@ fn branches_and_links_of_a_view() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// The branches of a view do not run into each other as they grow, and a plugin without masters gets one: the CK looks for
+/// the picture under 01.
+#[test]
+fn a_view_grows() {
+    let root = game_with_cells("dlvw-grows");
+    let mut s = Session::open(&OpenOptions { game: root.clone(), plugins: vec!["A.esm".into()], active: Active::New("T.esp".into()) }).unwrap();
+    let quest = s.create(Sig(*b"QUST"), "OwnQuest").unwrap();
+    let v = s.view_add(quest, "OwnView").unwrap();
+    let one = s.view_new_branch(v, "One").unwrap();
+    let two = s.view_new_branch(v, "Two").unwrap();
+    let a = s.view_new_topic(v, "OneMore", Some(one), None, None).unwrap();
+    s.view_new_topic(v, "OneLast", Some(one), None, None).unwrap();
+    s.view_new_topic(v, "TwoMore", Some(two), None, None).unwrap();
+    (0..9).for_each(|_| _ = s.view_new_info(v, a, None).unwrap());
+    let (nodes, _) = view_nodes(&s, quest, v);
+    let apart = |x: &[f32; 4], y: &[f32; 4]| x[1] + x[3] <= y[1] || y[1] + y[3] <= x[1] || x[0] + x[2] <= y[0] || y[0] + y[2] <= x[0];
+    for kind in [true, false] {
+        let all: Vec<_> = nodes.iter().filter(|n| n.branch == kind).collect();
+        assert_eq!(all.len(), if kind { 2 } else { 5 });
+        for (i, x) in all.iter().enumerate() {
+            all[i + 1..].iter().for_each(|y| assert!(apart(&x.at, &y.at), "{} and {}: {:?} {:?}", x.title, y.title, x.at, y.at));
+        }
+    }
+    s.save(true).unwrap();
+    let files: Vec<_> = std::fs::read_dir(root.join("Data").join("DialogueViews")).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    assert!(files.len() == 1 && files[0].starts_with("01"), "{files:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// The file of a view goes with the view when the plugin is saved, a copy of it stays; an undone deletion writes it again.
 #[test]
 fn file_of_a_deleted_view() {

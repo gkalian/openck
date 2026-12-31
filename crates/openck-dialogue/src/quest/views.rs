@@ -109,6 +109,11 @@ pub fn topic_size(name: &str, prompt: &str, rows: &[(u32, String)], width: f32) 
     (height(&format!("{name}: {prompt}"), width), rows.iter().map(|r| height(&r.1, width - IDS)).collect())
 }
 
+/// The height of the whole table. In the CK a topic without infos is 130 high; one as high as its caption shows no name.
+pub fn topic_height(caption: f32, heights: &[f32]) -> f32 {
+    if heights.is_empty() { caption.max(130.0) } else { caption + heights.iter().sum::<f32>() }
+}
+
 /// Path of the view file in Data. The number is as in the plugin where the view was created.
 pub fn path(form: u32) -> String {
     format!("DialogueViews\\{form:08X}.xml")
@@ -399,7 +404,7 @@ impl View {
             rows += &format!("<Row><AnchorPattern Id=\"TableOutPattern\"/><Height>{h:.6}</Height><Header>False</Header><Expanded>True</Expanded></Row>");
         }
         let bold = if t.prompt.is_empty() { String::new() } else { format!(": <b>{}</b>", t.prompt) };
-        let high = caption + heights.iter().sum::<f32>();
+        let high = topic_height(caption, &heights);
         let node = TOPIC
             .replace("{ID}", &id.to_string())
             .replace("{BOUNDS}", &four([t.at[0], t.at[1], t.width, high]))

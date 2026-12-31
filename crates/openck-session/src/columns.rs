@@ -368,6 +368,15 @@ impl Magic {
 }
 
 impl Session {
+    /// The casting and the delivery of a magic effect.
+    pub fn effect_way(&self, magic: GlobalId) -> Option<(u32, u32)> {
+        if self.sig_of(magic) != Some(Sig(*b"MGEF")) {
+            return None;
+        }
+        let e = EffectInfo::of(&self.shown_fields(magic)?.1)?;
+        Some((e.casting, e.delivery))
+    }
+
     pub fn effect_look(&self, magic: GlobalId, magnitude: f32, area: u32, duration: u32) -> Option<EffectLook> {
         if self.sig_of(magic) != Some(Sig(*b"MGEF")) {
             return None;

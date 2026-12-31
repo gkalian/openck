@@ -68,6 +68,7 @@ fn name(s: &Session, form: &Form, at: Path, i: usize) -> String {
 /// The table; a new effect and a double click open the dialog.
 pub fn table(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
     let Some(at) = form.list(EFFECTS.name) else { return };
+    look_through(s, form, view, &at);
     let was = (form.value.element_count(&at), view.open);
     let before = form.clone();
     layout::list_table(ui, s, form, view, &EFFECTS, &at, ui.available_size());
@@ -83,6 +84,92 @@ pub fn table(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView)
     }
     if view.effect.is_some() {
         dialog(ui.ctx(), s, form, view, &at);
+    } else if let Some(i) = view.effects_unfit.then(|| unfit(s, form, &at)).flatten() {
+        ask(ui.ctx(), s, form, view, &at, i);
+    } else {
+        view.effects_unfit = false;
+    }
+}
+
+/// The casting and the delivery the effects of the item must have: its own; a scroll is always Fire and Forget, a potion
+/// and an ingredient are Fire and Forget on Self.
+fn way_of_item(form: &Form) -> Option<(u32, u32)> {
+    let (sig, casting, delivery): (&[u8; 4], usize, usize) = match &form.sig.0 {
+        b"SPEL" | b"SCRL" => (b"SPIT", 16, 20),
+        b"ENCH" => (b"ENIT", 8, 16),
+        _ => return Some((1, 0)),
+    };
+    let b = form.bytes(sig)?;
+    let at = |i: usize| b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    Some((if form.sig.0 == *b"SCRL" { 1 } else { at(casting)? }, at(delivery)?))
+}
+
+/// The first effect that does not go with the item.
+fn unfit(s: &Session, form: &Form, at: Path) -> Option<usize> {
+    let way = way_of_item(form)?;
+    (0..form.value.element_count(at)).find(|i| {
+        let g = GlobalId(number(form, at, *i, EFFECTS.cols[0]).unwrap_or(0) as u32);
+        s.effect_way(g).is_some_and(|w| w != way)
+    })
+}
+
+/// The effects are asked about when the casting or the delivery changes, not in an item that was opened so.
+fn look_through(s: &Session, form: &Form, view: &mut FormView, at: Path) {
+    let Some(way) = way_of_item(form) else { return };
+    if let Some((g, was)) = view.effect_way.replace((form.form, way))
+        && (g, was) != (form.form, way)
+    {
+        view.lists.remove(FITTING);
+        view.effects_unfit = g == form.form && form.editable && unfit(s, form, at).is_some();
+    }
+}
+
+/// The question of the CK. It deletes on Cancel and then misses the next effect; here each is asked about, and closing the
+/// question leaves the effects as they are.
+fn ask(ctx: &egui::Context, s: &Session, form: &mut Form, view: &mut FormView, at: Path, i: usize) {
+    use crate::i18n::tl;
+    use crate::look::{buttons, push};
+    let mut end = None;
+    let shut = crate::look::dialog_of(ctx, "effect_unfit", tl("Invalid Effect Item"), None, |ui| {
+        ui.label(name(s, form, at, i));
+        ui.label(tl("Its casting or delivery is not that of the item."));
+        buttons(ui, |ui| {
+            for (text, edit) in [("Edit", true), ("Delete", false)] {
+                if push(ui, text).clicked() {
+                    end = Some(edit);
+                }
+            }
+        });
+    });
+    match end {
+        Some(true) => {
+            view.rows.insert(EFFECTS.name, i);
+            view.rows.remove(UNIT_ROW);
+            view.effect = Some(Box::new(form.clone()));
+        }
+        Some(false) => view.note(form.list_remove(EFFECTS.name, i)),
+        None if shut => view.effects_unfit = false,
+        None => {}
+    }
+}
+
+const FITTING: &str = "effects that fit";
+
+/// The magic effect: only those with the casting and the delivery of the item are offered, as in the CK (2026-12-31).
+pub fn effect(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let Some(at) = form.list(EFFECTS.name) else { return };
+    let row = view.row_of(EFFECTS.name);
+    let Some(cur) = number(form, &at, row, EFFECTS.cols[0]) else { return };
+    let types = [openck_esp::Sig(*b"MGEF")];
+    if !view.lists.contains_key(FITTING) {
+        let way = way_of_item(form);
+        let mut all = crate::batch::forms(s, &types);
+        all.retain(|(g, _)| s.effect_way(*g) == way);
+        view.lists.insert(FITTING, all);
+    }
+    let cur = Some(GlobalId(cur as u32)).filter(|g| g.0 != 0);
+    if let Some(Some(g)) = crate::forms::choose(ui, s, view, FITTING, &types, cur) {
+        layout::set_number(form, view, &at, row, EFFECTS.cols[0], i64::from(g.0));
     }
 }
 
@@ -452,6 +539,50 @@ mod tests {
         let f = s.open_form(GlobalId(0x900)).unwrap();
         assert_eq!((has_duration(&f), has_range(&f)), (false, true));
         std::fs::remove_dir_all(folder("spell_fields")).ok();
+    }
+
+    #[test]
+    fn effects_go_with_the_item() {
+        use crate::made_game::{folder, game, rec};
+        let effect = |c: u32, d: u32| {
+            let mut b = vec![0u8; 152];
+            b[0x50..0x54].copy_from_slice(&c.to_le_bytes());
+            b[0x54..0x58].copy_from_slice(&d.to_le_bytes());
+            vec![(b"DATA", b)]
+        };
+        let with = |sig: &'static [u8; 4], mut b: Vec<u8>, at: [usize; 2], way: [u32; 2]| {
+            at.iter().zip(way).for_each(|(i, x)| b[*i..i + 4].copy_from_slice(&x.to_le_bytes()));
+            let one = |g: u32| [(b"EFID", g.to_le_bytes().to_vec()), (b"EFIT", vec![0; 12])];
+            [vec![(sig, b)], [one(0x801), one(0x802), one(0x801)].concat()].concat()
+        };
+        let all = vec![
+            rec(b"MGEF", 0x801, "Self", effect(1, 0)),
+            rec(b"MGEF", 0x802, "Aimed", effect(1, 2)),
+            rec(b"SPEL", 0x803, "Spell", with(b"SPIT", vec![0; 36], [16, 20], [1, 2])),
+            rec(b"SCRL", 0x804, "Scroll", with(b"SPIT", vec![0; 36], [16, 20], [3, 2])),
+            rec(b"ENCH", 0x805, "Ench", with(b"ENIT", vec![0; 36], [8, 16], [1, 2])),
+            rec(b"ALCH", 0x806, "Potion", with(b"ENIT", vec![0; 20], [8, 16], [0, 0])),
+        ];
+        let s = game("effects_fit", all);
+        for (g, way, bad) in [(0x803, (1, 2), 0), (0x804, (1, 2), 0), (0x805, (1, 2), 0), (0x806, (1, 0), 1)] {
+            let f = s.open_form(GlobalId(g)).unwrap();
+            let at = f.list(EFFECTS.name).unwrap();
+            assert_eq!((way_of_item(&f), unfit(&s, &f, &at)), (Some(way), Some(bad)), "{g:X}");
+        }
+        // Nothing is asked at first; a changed delivery is asked about until nothing is left that does not fit.
+        let mut f = s.open_form(GlobalId(0x803)).unwrap();
+        let (mut view, at) = (FormView::default(), f.list(EFFECTS.name).unwrap());
+        look_through(&s, &f, &mut view, &at);
+        assert!(!view.effects_unfit);
+        let mut b = f.bytes(b"SPIT").unwrap();
+        b[20] = 0;
+        f.set_bytes(b"SPIT", Some(&b)).unwrap();
+        look_through(&s, &f, &mut view, &at);
+        assert!(view.effects_unfit);
+        assert_eq!(unfit(&s, &f, &at), Some(1));
+        f.list_remove(EFFECTS.name, 1).unwrap();
+        assert_eq!((unfit(&s, &f, &at), f.value.element_count(&at)), (None, 2));
+        std::fs::remove_dir_all(folder("effects_fit")).ok();
     }
 
     #[test]

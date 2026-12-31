@@ -26,7 +26,7 @@ static SHOTS: List = List {
     ..List::new("Camera Shots", "Camera Shots", &[(0, "", "Camera Shot")])
 };
 
-static COUNTER: List = List { table: &[(left("Effect", 1.0), Show::Form(0))], ..List::new("Counter Effects", "Counter Effects", &[(0, "", "Effect")]) };
+static COUNTER: List = List { table: &[(left("Editor ID", 0.55), Show::Form(0)), (left("Name", 0.45), Show::With(rules::counter_name))], ..List::new("Counter Effects", "Counter Effects", &[(0, "", "Effect")]) };
 
 static LOCATION_TABS: [Page; 3] = [
     Page { name: "Location Ref Types", cols: &[&[Place(&[At((21, 17, 279, 294), Own(rules::location_refs))])]] },
