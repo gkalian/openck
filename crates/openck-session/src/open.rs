@@ -210,6 +210,7 @@ impl Session {
             languages.insert(i, settings.language.clone());
         }
         let active_languages = crate::lang::languages_of(&set, &fs, Some(active));
+        let views = crate::views::Views::new(set.plugins[active].masters.clone());
         Ok(Session {
             game: opts.game.clone(),
             set,
@@ -229,7 +230,7 @@ impl Session {
             rows: HashMap::new(),
             magic: std::sync::OnceLock::new(),
             flows: Default::default(),
-            views: Default::default(),
+            views,
             uses: Default::default(),
             looks: 0,
             warnings,

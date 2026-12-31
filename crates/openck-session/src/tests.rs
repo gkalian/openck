@@ -1411,7 +1411,7 @@ fn regions_place_and_clear() {
         f.enable(d);
         f
     };
-    let row = |g: GlobalId| Object { density: 100.0, height: [-1e6, 1e6], ..region_object(g) };
+    let row = |g: GlobalId| Object { density: 100.0, radius: 128, height: [-1e6, 1e6], ..region_object(g) };
     let mut painted = Object { flags: flag::PAINT, ..row(chest) };
     painted.set_color([10, 20, 30]);
     let woods = s.region_save(&region("Woods", 12400.0, vec![painted, row(snow)])).unwrap().form;
@@ -2066,6 +2066,40 @@ fn a_view_grows() {
     s.save(true).unwrap();
     let files: Vec<_> = std::fs::read_dir(root.join("Data").join("DialogueViews")).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
     assert!(files.len() == 1 && files[0].starts_with("01"), "{files:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// A new master changes the number of a view: its file goes to the new name with the picture as it was, and back with undo.
+#[test]
+fn a_view_and_a_new_master() {
+    let root = game("dlvw-master");
+    let open = |active| Session::open(&OpenOptions { game: root.clone(), plugins: vec!["A.esm".into(), "B.esm".into()], active }).unwrap();
+    let mut s = open(Active::New("T.esp".into()));
+    let quest = s.create(Sig(*b"QUST"), "OwnQuest").unwrap();
+    let v = s.view_add(quest, "OwnView").unwrap();
+    let branch = s.view_new_branch(v, "One").unwrap();
+    let a = s.view_new_topic(v, "OneMore", Some(branch), None, None).unwrap();
+    let node = view_nodes(&s, quest, v).0.iter().position(|n| n.form == Some(a)).unwrap();
+    s.view_place(v, node, [700.0, 450.0]).unwrap();
+    let picture = s.view_picture(v).unwrap();
+    s.save(true).unwrap();
+    let files = || {
+        let d = std::fs::read_dir(root.join("Data").join("DialogueViews")).unwrap();
+        d.map(|f| f.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>()
+    };
+    let old = files();
+    assert!(old.len() == 1 && old[0].starts_with("01"), "{old:?}");
+    // The view is not touched in this session.
+    let mut s = open(Active::Existing("T.esp".into()));
+    s.placing("Master", |s| s.ensure_masters([1])).unwrap();
+    assert_eq!(s.view_picture(v).unwrap().nodes, picture.nodes);
+    s.save(true).unwrap();
+    assert_eq!(files(), [old[0].replacen("01", "02", 1)]);
+    assert_eq!(open(Active::Existing("T.esp".into())).view_picture(v).unwrap().nodes, picture.nodes);
+    s.undo().unwrap();
+    assert_eq!(s.view_picture(v).unwrap().nodes, picture.nodes);
+    s.save(true).unwrap();
+    assert_eq!(files(), old);
     std::fs::remove_dir_all(&root).unwrap();
 }
 

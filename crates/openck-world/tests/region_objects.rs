@@ -1,4 +1,4 @@
-//! Placement by RDOT on real ground. There are no CK samples: all constraints, repeatability, writing and undo are
+//! Placement by RDOT on real ground. Against a map of free places made by the CK; besides, all constraints, repeatability, writing and undo are
 //! checked.
 use openck_esp::{FormId, Plugin};
 use openck_history::History;
@@ -79,7 +79,7 @@ fn scatter_on_land() {
     assert_ne!(made, scatter(&set, &world, p, &region, &rows, 2, Avoid::default()).unwrap());
     let count = |r: usize| made.iter().filter(|m| m.row == r).count();
     eprintln!("поставлено {}: {} {} {}", made.len(), count(0), count(1), count(2));
-    assert!((0..3).all(|r| count(r) > 50));
+    assert!((0..3).all(|r| count(r) > 25));
     let mut tilt = 0;
     for (n, m) in made.iter().enumerate() {
         let (o, t) = (&rows[m.row], &m.transform);
@@ -105,10 +105,10 @@ fn scatter_on_land() {
             (NO_PARENT, None) => {}
             (r, Some(k)) => {
                 assert_eq!(made[k].row, usize::from(r));
-                // A square of "radius + radius to the parent", no closer than the parent's radius with scale plus its
-                // own.
+                // Within "the parent's radius + radius to the parent", no closer than the parent's radius with scale plus
+                // its own.
                 let (dx, dy) = (made[k].transform.pos[0] - q[0], made[k].transform.pos[1] - q[1]);
-                let half = f32::from(o.radius) + f32::from(o.parent_radius);
+                let half = f32::from(rows[usize::from(r)].radius) + f32::from(o.parent_radius);
                 assert!(dx.abs() <= half + 0.5 && dy.abs() <= half + 0.5);
                 assert!(dx.hypot(dy) >= f32::from(rows[made[k].row].radius) * made[k].transform.scale + f32::from(o.radius) - 0.5);
             }
@@ -146,7 +146,7 @@ fn scatter_on_land() {
     // Edge falloff: fewer places in the strip near the boundary, the same number deeper inside.
     let dense = [Object { density: 100.0, radius: 128, slope: [0, 90], ..row() }];
     let soft = Region { areas: vec![Area { falloff: 2048, ..region.areas[0].clone() }], ..region.clone() };
-    let rim = |m: &[openck_world::region::objects::Placed]| m.iter().filter(|m| m.transform.pos[0] < x0 + 4000.0 && m.transform.pos[1] < y0 + 600.0).count();
+    let rim = |m: &[openck_world::region::objects::Placed]| m.iter().filter(|m| m.transform.pos[0] < x0 + 4000.0 && m.transform.pos[1] < y0 + 2000.0).count();
     let full = scatter(&set, &world, p, &region, &dense, 3, Avoid::default()).unwrap();
     let faded = scatter(&set, &world, p, &soft, &dense, 3, Avoid::default()).unwrap();
     eprintln!("всего {} и со спадом {}; у края {} и {}", full.len(), faded.len(), rim(&full), rim(&faded));
@@ -154,7 +154,9 @@ fn scatter_on_land() {
     // A zero radius is 32.
     let tiny = Region { areas: vec![Area { falloff: 0, ..Area::new(vec![[x0, y0], [x0 + 1500.0, y0], [x0 + 1500.0, y0 + 1500.0], [x0, y0 + 1500.0]]) }], ..region.clone() };
     let zero = scatter(&set, &world, p, &tiny, &[Object { radius: 0, slope: [0, 90], ..dense[0] }], 3, Avoid::default()).unwrap();
-    assert!(zero.len() > 300);
+    eprintln!("нулевой радиус: {}", zero.len());
+    let gap = |a: &openck_world::region::objects::Placed, b: &openck_world::region::objects::Placed| (a.transform.pos[0] - b.transform.pos[0]).hypot(a.transform.pos[1] - b.transform.pos[1]);
+    assert!(zero.iter().enumerate().any(|(i, a)| zero[..i].iter().any(|b| gap(a, b) == 32.0)));
     assert!(scatter(&set, &world, p, &Region { areas: vec![Area::new(vec![[-9e6, -9e6], [9e6, -9e6], [9e6, 9e6]])], ..region.clone() }, &[Object { radius: 1, ..row() }], 1, Avoid::default()).is_err());
     // Avoidance: no violations, and without avoidance there would be some.
     for (name, avoid) in [("дороги", Avoid { roads: Some(300.0), ..Avoid::default() }), ("ссылки", Avoid { refs: true, ..Avoid::default() })] {
@@ -218,4 +220,40 @@ fn scatter_on_land() {
     assert!(bad.iter().all(|x| !ids.iter().any(|i| set2.to_global(p, *i) == x.reference())), "{bad:?}");
     assert!(h.undo(&mut plugin).is_some());
     assert!(plugin.to_bytes() == before, "откат байт в байт");
+}
+
+/// "Generate Now" of the CK at density 100: a rock of radius 64 in two cells of Tamriel stands wherever it may, so what is
+/// left out shows which places the standing objects take.
+#[test]
+fn free_places_of_the_ck() {
+    let (Some(data), Some(dir)) = (openck_testdata::data_dir(), std::env::var_os("OPENCK_CK_SAMPLES")) else { return };
+    let Ok(bytes) = std::fs::read(std::path::Path::new(&dir).join("2026-12-31-region/e5.esp")) else { return };
+    let order = LoadOrder::build(&data, &[], &[]).unwrap().with_masters_of("Skyrim.esm").unwrap();
+    let set = PluginSet::load(&data, &order).unwrap();
+    let world = World::build(&set).unwrap();
+    let (x0, y0) = (41.0 * 4096.0, 14.0 * 4096.0);
+    let place = |x: f32, y: f32| (((x - x0) / 128.0).round() as i32, ((y - y0) / 128.0).round() as i32);
+    let mut theirs = std::collections::BTreeSet::new();
+    let ck = Plugin::parse(bytes.into()).unwrap();
+    for r in ck.records() {
+        if r.sig().0 == *b"REFR"
+            && let Some(d) = r.fields().unwrap().iter().find(|f| f.sig.0 == *b"DATA")
+        {
+            let at = |k: usize| f32::from_le_bytes(d.data[k..k + 4].try_into().unwrap());
+            theirs.insert(place(at(0), at(4)));
+        }
+    }
+    // A little wider than the cells: the CK does not look at the border here.
+    let region = Region {
+        world: Some(0x3C),
+        areas: vec![Area { falloff: 0, ..Area::new(vec![[x0 - 1.0, y0 - 1.0], [x0 + 8191.0, y0 - 1.0], [x0 + 8191.0, y0 + 4097.0], [x0 - 1.0, y0 + 4097.0]]) }],
+        ..Region::default()
+    };
+    let rows = [Object { object: 0x0001_8195, density: 100.0, radius: 64, slope: [0, 90], ..row() }];
+    let ours = scatter(&set, &world, 0, &region, &rows, 1, Avoid::default()).unwrap();
+    let ours: std::collections::BTreeSet<_> = ours.iter().map(|m| place(m.transform.pos[0], m.transform.pos[1])).collect();
+    // The far borders belong to the next cells, where rocks of the former tries stood.
+    let inside = |s: &std::collections::BTreeSet<(i32, i32)>| s.iter().copied().filter(|p| p.0 < 64 && p.1 < 32).collect::<Vec<_>>();
+    assert!(inside(&theirs).len() > 500);
+    assert_eq!(inside(&ours), inside(&theirs));
 }

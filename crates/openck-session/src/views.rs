@@ -55,9 +55,16 @@ pub(crate) struct Views {
     edits: Vec<(GlobalId, Option<View>, Option<View>)>,
     /// What the files hold.
     written: BTreeMap<GlobalId, Option<View>>,
+    /// The masters of the active plugin when the files were written: the names of the files and the FormIDs in them are by
+    /// these, whatever masters were added since.
+    masters: Vec<usize>,
 }
 
 impl Views {
+    pub fn new(masters: Vec<usize>) -> Views {
+        Views { masters, ..Views::default() }
+    }
+
     /// Undo or redo the edit `n`.
     pub fn turn(&mut self, n: u64, redo: bool) {
         if let Some((g, old, new)) = self.edits.get((n & !VIEW) as usize) {
@@ -105,13 +112,24 @@ impl Session {
             return v.clone();
         }
         let home = *self.set.chain(view).first()?;
-        let path = path(self.set.to_local(home, view)?.0);
+        let own = home == self.active;
+        let id = self.set.to_local(home, view)?.0;
+        let path = path(if own { self.view_file_id(id) } else { id });
         // A file written after the start is not in the index of `fs`.
         let b = std::fs::read(self.game.join("Data").join(&path)).ok().or_else(|| self.fs.read(&path).ok().flatten())?;
         let mut v = View::parse(&b).ok()?;
         // FormIDs in the file are of the plugin the view was made in. One not in UTF-8 stays as it is.
-        let _ = v.map_forms(|x| self.set.to_global(home, FormId(x)).0);
+        let _ = v.map_forms(|x| match self.views.masters.get((x >> 24) as usize) {
+            _ if !own => self.set.to_global(home, FormId(x)).0,
+            Some(&m) => self.set.plugins[m].entry.slot.global(x & 0xFF_FFFF),
+            None => self.set.plugins[home].entry.slot.global(x & 0xFF_FFFF),
+        });
         Some(v)
+    }
+
+    /// The number of a view of the active plugin in the name of its file on the disk.
+    fn view_file_id(&self, id: u32) -> u32 {
+        (self.views.masters.len() as u32) << 24 | id & 0xFF_FFFF
     }
 
     /// The branches of a quest and its topics without a branch, that are not in the view yet.
@@ -557,9 +575,38 @@ impl Session {
         })
     }
 
+    /// The number of masters has changed since the files were written, and with it the numbers of all own views: their files
+    /// get new names. The CK does not do it: it looks for a file by the new number and draws the view anew.
+    fn move_views(&mut self, backups: &Backups) -> Result<()> {
+        let masters = self.set.plugins[self.active].masters.clone();
+        if masters.len() != self.views.masters.len() {
+            let mut all: Vec<GlobalId> = self.forms_of(Sig(*b"DLVW")).into_iter().filter(|g| self.view_own(*g)).collect();
+            all.extend(self.views.written.keys().filter(|g| self.set.chain(**g).is_empty()));
+            for g in all {
+                let Some(id) = self.set.to_local(self.active, g) else { continue };
+                let old = self.game.join("Data").join(path(self.view_file_id(id.0)).replace('\\', "/"));
+                let now = self.view_picture(g);
+                // A file that is not read as a picture is left alone.
+                if now.is_none() && !self.views.now.contains_key(&g) {
+                    continue;
+                }
+                self.views.now.insert(g, now);
+                self.views.written.insert(g, None);
+                if old.exists() {
+                    backups.copy(&old)?;
+                    writable(&old)?;
+                    std::fs::remove_file(&old)?;
+                }
+            }
+        }
+        self.views.masters = masters;
+        Ok(())
+    }
+
     /// Write the files of the edited views that are still in the plugin; what was there goes to the backups.
     pub(crate) fn write_views(&mut self) -> Result<Vec<PathBuf>> {
         let backups = Backups { dir: self.game.join("OpenCK_backup").join("DialogueViews"), keep: 20 };
+        self.move_views(&backups)?;
         let mut out = Vec::new();
         for g in self.views.written.keys().copied().collect::<Vec<_>>() {
             let now = self.views.now.get(&g).cloned().flatten();
@@ -569,15 +616,7 @@ impl Session {
             }
             let Some(id) = self.set.to_local(self.active, g) else { continue };
             let file = self.game.join("Data").join(path(id.0).replace('\\', "/"));
-            // The CK marks its files as read-only.
-            if let Ok(m) = std::fs::metadata(&file)
-                && m.permissions().readonly()
-            {
-                let mut p = m.permissions();
-                #[allow(clippy::permissions_set_readonly_false)]
-                p.set_readonly(false);
-                std::fs::set_permissions(&file, p)?;
-            }
+            writable(&file)?;
             match &now {
                 Some(v) => {
                     let mut v = v.clone();
@@ -597,6 +636,18 @@ impl Session {
         }
         Ok(out)
     }
+}
+
+/// The CK marks its files as read-only.
+fn writable(file: &std::path::Path) -> std::io::Result<()> {
+    let Ok(m) = std::fs::metadata(file) else { return Ok(()) };
+    let mut p = m.permissions();
+    if p.readonly() {
+        #[allow(clippy::permissions_set_readonly_false)]
+        p.set_readonly(false);
+        std::fs::set_permissions(file, p)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

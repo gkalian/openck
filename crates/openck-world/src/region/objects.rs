@@ -1,7 +1,7 @@
 //! Region objects (RDOT) and placement by them, docs/formats/regions.md#объекты-rdot.
 //!
-//! ⚠ There are no non-empty RDOT in the game or in mods: the layout is per xEdit, the rules per the code of the CK. A row
-//! may be a landscape texture: those are for [`crate::region::cover`].
+//! There are no non-empty RDOT in the game or in mods: the layout is per xEdit and checked in the CK, the rules are per the
+//! code of the CK and its own "Generate Now". A row may be a landscape texture: those are for [`crate::region::cover`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -63,9 +63,9 @@ pub struct Object {
     pub tail: [u8; 6],
 }
 
-/// The owner in the version control of the CK that means "the Region system". It is the last user (the low byte): with a
-/// zero current user (the high byte) the CK takes the reference for a generated one.
-pub const REGION_SYSTEM: u16 = 0x00FF;
+/// The owner in the version control of the CK that means "the Region system", as the current user (the high byte): so the CK
+/// itself writes it.
+pub const REGION_SYSTEM: u16 = 0xFF00;
 
 /// Whether a reference was placed by a region: the CK's rule.
 pub fn is_generated(h: &RecordHeader) -> bool {
@@ -239,14 +239,14 @@ impl<'a> Ground<'a> {
     }
 }
 
-/// What to avoid. The CK dialog has no such settings: by default nothing is avoided.
+/// What to avoid besides what the CK does. Its dialog has no such settings: by default nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Avoid {
     /// No closer than this to preferred navmesh triangles: they mark roads.
     pub roads: Option<f32>,
     /// Not below the water level.
     pub water: bool,
-    /// Not inside already placed references (a circle from their Object Bounds).
+    /// Further from the references that stand there than the CK keeps: a circle from their Object Bounds with the scale.
     pub refs: bool,
 }
 
@@ -259,6 +259,7 @@ struct Obstacles<'a> {
     roads: HashMap<(i32, i32), Vec<[[f32; 2]; 3]>>,
     refs: HashMap<(i32, i32), Vec<Taken>>,
     water: HashMap<GlobalId, Option<f32>>,
+    boxes: HashMap<GlobalId, Vec<[f32; 4]>>,
 }
 
 impl Obstacles<'_> {
@@ -266,6 +267,23 @@ impl Obstacles<'_> {
         let k = |v: f32| (v / CELL_SIZE).floor() as i32;
         let (x, y) = ([k(p[0] - far), k(p[0] + far)], [k(p[1] - far), k(p[1] + far)]);
         (x[0]..=x[1]).flat_map(|a| (y[0]..=y[1]).map(move |b| (a, b))).collect()
+    }
+
+    /// "Due to Bounds": whether a rectangle of these half sides crosses the bounds of a reference of the cell. The rule of the
+    /// CK, checked against its map of free places: the bounds are the base's, neither turned nor scaled, and the references
+    /// of the neighbouring cells do not count.
+    fn crossed(&mut self, cell: GlobalId, p: [f32; 2], half: [f32; 2]) -> bool {
+        let (world, set) = (self.world, self.set);
+        let boxes = self.boxes.entry(cell).or_insert_with(|| {
+            let one = |r: GlobalId| {
+                let i = world.refs.get(&r).filter(|i| !i.deleted)?;
+                let b = bounds(set, i.base?).filter(|b| b[..3] != b[3..])?;
+                let [x, y, _] = i.transform.pos;
+                Some([x + b[0], y + b[1], x + b[3], y + b[4]])
+            };
+            world.refs_in(cell).into_iter().filter_map(one).collect()
+        });
+        boxes.iter().any(|b| (0..2).all(|k| b[k] < p[k] + half[k] && p[k] - half[k] < b[k + 2]))
     }
 
     fn blocked(&mut self, cell: GlobalId, p: [f32; 2], z: f32, mine: f32) -> bool {
@@ -319,10 +337,8 @@ impl Obstacles<'_> {
         let mut out = Vec::new();
         for r in self.world.cell_at(self.space, x, y).into_iter().flat_map(|c| self.world.refs_in(c)) {
             let Some(i) = self.world.refs.get(&r).filter(|i| !i.deleted && i.sig.0 == *b"REFR") else { continue };
-            let Some((_, base)) = i.base.and_then(|b| self.set.winner(b)) else { continue };
-            let Some(b) = base.fields().ok().and_then(|f| f.iter().find(|f| f.sig.0 == *b"OBND").map(|f| f.data.to_vec())) else { continue };
-            let side = |k: usize| b.get(2 * k..2 * k + 2).map_or(0.0, |x| f32::from(i16::from_le_bytes([x[0], x[1]])));
-            let far = [0, 1, 3, 4].map(|k| side(k).abs());
+            let Some(b) = i.base.and_then(|b| bounds(self.set, b)) else { continue };
+            let far = [0, 1, 3, 4].map(|k| b[k].abs());
             let radius = far[0].max(far[2]).hypot(far[1].max(far[3])) * i.transform.scale;
             if radius > 0.0 {
                 out.push(([i.transform.pos[0], i.transform.pos[1]], radius.min(CELL_SIZE / 2.0)));
@@ -330,6 +346,13 @@ impl Obstacles<'_> {
         }
         out
     }
+}
+
+/// Object Bounds of a base form: the smallest corner, then the largest.
+pub fn bounds(set: &PluginSet, base: GlobalId) -> Option<[f32; 6]> {
+    let f = set.winner(base)?.1.fields().ok()?;
+    let d = &f.iter().find(|f| f.sig.0 == *b"OBND")?.data;
+    (d.len() >= 12).then(|| std::array::from_fn(|k| f32::from(i16::from_le_bytes([d[2 * k], d[2 * k + 1]]))))
 }
 
 /// Distance from a point to a triangle in plan.
@@ -353,8 +376,10 @@ fn to_edge(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> f32 {
 type Taken = ([f32; 2], f32);
 
 /// Edge Fall-off: outside the area 0, inside the distance to the boundary divided by `falloff`, at most 1; a `falloff`
-/// below
-/// 1 gives 1 right away. With several areas, the largest.
+/// below 1 gives 1 right away. With several areas, the largest.
+///
+/// "Generate Now" of the CK works this out and then forgets to use it, so there the objects fill whole cells; its generation
+/// by cells does use it. Here it always counts.
 pub(super) fn edge(region: &Region, p: [f32; 2]) -> f32 {
     let one = |a: &crate::region::Area| {
         if !a.contains(p) {
@@ -450,6 +475,8 @@ struct Generator<'a> {
     obstacles: Obstacles<'a>,
     within: Within<'a>,
     lands: Vec<bool>,
+    /// Width and depth of each row's object.
+    sizes: Vec<[f32; 2]>,
     out: Vec<Live>,
 }
 
@@ -477,8 +504,9 @@ pub fn stood(rows: &[Object], placed: &[Placed]) -> Vec<Stood> {
 }
 
 impl Generator<'_> {
-    /// The chance of appearing at a point (0 means not allowed). `size` is this object's size variation.
-    fn chance(&mut self, row: usize, p: [f32; 2], size: f32) -> Option<(f32, f32, [f32; 3], GlobalId)> {
+    /// The chance of appearing at a point (0 means not allowed). `size` is this object's size variation; the distance to
+    /// `parent` is not looked at.
+    fn chance(&mut self, row: usize, p: [f32; 2], size: f32, parent: Option<usize>) -> Option<(f32, f32, [f32; 3], GlobalId)> {
         let o = &self.rows[row];
         let cell = self.world.cell_at(self.space, (p[0] / CELL_SIZE).floor() as i32, (p[1] / CELL_SIZE).floor() as i32)?;
         let (z, n) = self.ground.at(p)?;
@@ -496,16 +524,37 @@ impl Generator<'_> {
             let far = if tree && other { mine * k + radius * k } else { radius } + mine;
             (at[0] - p[0]).hypot(at[1] - p[1]) < far
         };
-        if self.out.iter().any(|e| near([e.placed.transform.pos[0], e.placed.transform.pos[1]], e.radius * e.scale, self.rows[e.placed.row].flags & flag::TREE != 0)) || self.within.taken.iter().any(|e| near(e.at, e.radius, e.tree)) {
+        if self.out.iter().enumerate().any(|(i, e)| parent != Some(i) && near([e.placed.transform.pos[0], e.placed.transform.pos[1]], e.radius * e.scale, self.rows[e.placed.row].flags & flag::TREE != 0)) || self.within.taken.iter().any(|e| near(e.at, e.radius, e.tree)) {
             return None;
         }
-        if self.obstacles.blocked(cell, p, z, mine) {
+        let half = self.sizes[row].map(|v| v * (1.0 + size) / 2.0);
+        if self.obstacles.crossed(cell, p, half) || self.obstacles.blocked(cell, p, z, mine) {
             return None;
         }
         if self.tuning.density_power > 0.0 && self.tuning.density_power <= 100.0 {
             chance = chance.powf(self.tuning.density_power);
         }
         Some((chance.clamp(0.0, 1.0), z, n, cell))
+    }
+
+    /// The ground's normal for "Conform to slope": under an object of 256 units and more, the average over its square.
+    fn normal(&mut self, row: usize, p: [f32; 2], n: [f32; 3]) -> [f32; 3] {
+        let k = (self.sizes[row][0].max(self.sizes[row][1]) / 128.0) as i32 / 2;
+        if k == 0 {
+            return n;
+        }
+        let cell = |p: [f32; 2]| p.map(|v| (v / CELL_SIZE).floor());
+        let mut sum = [0.0f32; 3];
+        for (y, x) in (-k..k).flat_map(|y| (-k..k).map(move |x| (y, x))) {
+            let q = [p[0] + x as f32 * 128.0, p[1] + y as f32 * 128.0];
+            // Only the land of its cell.
+            if cell(q) == cell(p)
+                && let Some((_, m)) = self.ground.at(q)
+            {
+                sum = std::array::from_fn(|i| sum[i] + m[i]);
+            }
+        }
+        sum
     }
 
     /// An attempt at a point: random numbers in the same order as in the CK.
@@ -515,7 +564,12 @@ impl Generator<'_> {
         if o.flags & flag::SIZE_BOTH != 0 && !self.random.draw().is_multiple_of(2) {
             size = -size;
         }
-        let Some((chance, z, n, cell)) = self.chance(row, p, size) else { return Ok(None) };
+        self.place(row, p, size, parent)
+    }
+
+    fn place(&mut self, row: usize, p: [f32; 2], size: f32, parent: Option<usize>) -> Result<Option<usize>> {
+        let o = self.rows[row];
+        let Some((chance, z, n, cell)) = self.chance(row, p, size, parent) else { return Ok(None) };
         if self.random.float() >= chance {
             return Ok(None);
         }
@@ -540,15 +594,20 @@ impl Generator<'_> {
             *r = f32::from(angle[k]).to_radians() * self.random.float();
         }
         if o.flags & flag::CONFORM != 0 {
-            rot[0] += n[1].atan2(n[2]);
-            rot[1] -= n[0].clamp(-1.0, 1.0).asin();
+            let n = self.normal(row, p, n);
+            if n[2] > 0.0 {
+                rot[0] += (n[1] / n[2]).atan();
+                rot[1] -= (n[0] / n[2]).atan();
+            }
         }
         if self.out.len() >= LIMIT {
             return Err(Error::TooMany(LIMIT));
         }
         let turn = std::f32::consts::TAU;
-        let transform = Transform { pos: [p[0], p[1], z - sink], rot: rot.map(|r| r.rem_euclid(turn)), scale: 1.0 + size };
-        self.out.push(Live { placed: Placed { row, cell, transform, parent }, radius: f32::from(o.radius), scale: 1.0 + size });
+        // The CK keeps the scale of a reference in hundredths.
+        let scale = ((1.0 + size) * 100.0 + 0.5).floor().clamp(1.0, 1000.0) / 100.0;
+        let transform = Transform { pos: [p[0], p[1], z - sink], rot: rot.map(|r| r.rem_euclid(turn)), scale };
+        self.out.push(Live { placed: Placed { row, cell, transform, parent }, radius: f32::from(o.radius), scale });
         let me = self.out.len() - 1;
         for child in (0..self.rows.len()).filter(|c| usize::from(self.rows[*c].parent) == row && !self.lands[*c]).collect::<Vec<_>>() {
             self.children(child, me)?;
@@ -561,25 +620,24 @@ impl Generator<'_> {
         if o.radius == 0 { DEFAULT_RADIUS } else { f32::from(o.radius) * 2.0 }
     }
 
-    /// Children around the parent: a square of "radius + radius to the parent". A step of at least half the square
-    /// means one
-    /// random attempt, otherwise a grid.
+    /// Children around the parent, within "the parent's radius + Radius wrt Parent" and no closer than the two radii. A step
+    /// of at least half the square means one attempt anywhere in the square, otherwise a grid in the circle.
     fn children(&mut self, row: usize, parent: usize) -> Result<()> {
         let o = self.rows[row];
-        let half = f32::from(o.radius) + f32::from(o.parent_radius);
+        let half = self.out[parent].radius + f32::from(o.parent_radius);
         let at = self.out[parent].placed.transform.pos;
         let inner = self.out[parent].radius * self.out[parent].scale + f32::from(o.radius);
-        if inner > half {
+        if o.density == 0.0 || inner > half {
             return Ok(());
         }
         let (lo, hi) = ([at[0] - half, at[1] - half], [at[0] + half, at[1] + half]);
-        let size = 1.0 + o.size * self.random.float();
-        let step = Self::step(&o) * size;
-        let far = |p: [f32; 2]| (p[0] - at[0]).hypot(p[1] - at[1]) >= inner;
+        let size = o.size * self.random.float();
+        let mut step = Self::step(&o) * (1.0 + size);
+        let away = |p: [f32; 2]| (p[0] - at[0]).hypot(p[1] - at[1]);
         if step >= (hi[0] - lo[0]) * 0.5 || step >= (hi[1] - lo[1]) * 0.5 {
             let p = [lo[0] + self.random.float() * (hi[0] - lo[0]), lo[1] + self.random.float() * (hi[1] - lo[1])];
-            if far(p) {
-                self.spot(row, p, Some(parent))?;
+            if away(p) >= inner {
+                self.place(row, p, size, Some(parent))?;
             }
             return Ok(());
         }
@@ -587,8 +645,9 @@ impl Generator<'_> {
         while y <= hi[1] {
             let mut x = lo[0];
             while x <= hi[0] {
-                if far([x, y]) {
-                    self.spot(row, [x, y], Some(parent))?;
+                if (inner..=half).contains(&away([x, y])) && self.spot(row, [x, y], Some(parent))?.is_some() {
+                    // Each placed one changes the step.
+                    step = Self::step(&o) * (1.0 + o.size * self.random.float());
                 }
                 x += step;
             }
@@ -629,7 +688,7 @@ impl Generator<'_> {
                 for k in 0..self.tuning.cluster_attempts {
                     let t = 1.0 - k as f32 / attempts;
                     let q = [p[0] + pull[0] * t, p[1] + pull[1] * t];
-                    if let Some((_, z, _, cell)) = self.chance(row, q, me.scale - 1.0) {
+                    if let Some((_, z, _, cell)) = self.chance(row, q, me.scale - 1.0, None) {
                         moved = Some((q, z, cell));
                         break;
                     }
@@ -689,9 +748,10 @@ pub fn scatter_within(set: &PluginSet, world: &World, p: usize, region: &Region,
         tuning,
         random: Random::new(seed),
         ground: Ground::new(set, world, space),
-        obstacles: Obstacles { set, world, space, avoid, roads: HashMap::new(), refs: HashMap::new(), water: HashMap::new() },
+        obstacles: Obstacles { set, world, space, avoid, roads: HashMap::new(), refs: HashMap::new(), water: HashMap::new(), boxes: HashMap::new() },
         within,
         lands,
+        sizes: rows.iter().map(|o| bounds(set, set.to_global(p, FormId(o.object))).map_or([0.0; 2], |b| [b[3] - b[0], b[4] - b[1]])).collect(),
         out: Vec::new(),
     };
     let _ = g.set;

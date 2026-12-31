@@ -306,9 +306,9 @@ fn new_csty_from_skyrim() {
 fn new_forms_match_the_ck() {
     let (Some((set, _, p)), Some(dir)) = (load("Dwarfsphere.esp"), openck_testdata::ck_sample("2026-12-31-view")) else { return };
     let names = Names::build(&set, p);
-    let ck = Plugin::open(dir.join("new-forms.esp")).unwrap();
     let (mut kinds, mut off) = (0, Vec::new());
-    ck.visit(|_, r| {
+    // The second file: the kinds made in the list of their own window, and a body part data with a model.
+    let mut check = |r: &openck_esp::Record| {
         let f = r.fields().unwrap();
         let made = |f: &&Field| f.sig.0 == *b"EDID" && f.data.starts_with(b"OCKN");
         if !f.iter().any(|f| made(&f)) {
@@ -326,10 +326,13 @@ fn new_forms_match_the_ck() {
             off.push(format!("{}\n  ours {}\n  CK   {}", r.sig(), ours.iter().filter(|x| !theirs.contains(x)).cloned().collect::<Vec<_>>().join("; "),
                 theirs.iter().filter(|x| !ours.contains(x)).cloned().collect::<Vec<_>>().join("; ")));
         }
-    });
+    };
+    for file in ["new-forms.esp", "new-forms2.esp"] {
+        Plugin::open(dir.join(file)).unwrap().visit(|_, r| check(r));
+    }
     // The windows of SOUN, LTEX, FSTP and SNDR take the first form of a list, ours leave it empty; a new MOVT of the CK
-    // stands still. The numbers of ADDN and COLL are the next in Skyrim.esm there, and in more masters here.
-    let known = ["SOUN", "LTEX", "FSTP", "SNDR", "MOVT", "ADDN", "COLL"];
+    // stands still. The BPTD was given a model. The numbers of ADDN and COLL are the next in Skyrim.esm there, and in more masters here.
+    let known = ["SOUN", "LTEX", "FSTP", "SNDR", "MOVT", "ADDN", "COLL", "BPTD"];
     let news: Vec<_> = off.iter().filter(|x| !known.contains(&&x[..4])).collect();
     assert!(kinds > 60 && news.is_empty(), "{kinds}: {news:#?}");
 }

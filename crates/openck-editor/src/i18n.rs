@@ -696,6 +696,7 @@ static PAIRS: &[(&str, &str)] = &[
     ("The game's files have no such data: it is kept as it is and not edited", "В файлах игры таких данных нет: они сохраняются как есть и не правятся"),
     ("The region is not in the active plugin", "Региона нет в активном плагине"),
     ("The rows did not parse and are kept as they are", "Строки не разобраны и сохраняются как есть"),
+    ("The CK shows the grass of a texture only if the texture is in the Objects list of the region", "CK показывает траву текстуры, только если текстура есть в списке объектов региона"),
     ("View All", "Все"),
     ("View None", "Ни одного"),
     ("Weather", "Погода"),

@@ -10,7 +10,7 @@ use openck_esp::Sig;
 use openck_plugins::GlobalId;
 use openck_session::region::objects::{NO_PARENT, Object, flag};
 use openck_session::region::{Area, Grass, Sound, Weather, data_kind};
-use openck_session::{RegionData, RegionForm, RegionPart, RegionRow, RowState, Session, region_object};
+use openck_session::{RegionData, RegionForm, RegionPart, RegionRow, RowState, Session};
 
 use crate::batch::{Choices, form_combo, forms};
 use crate::look;
@@ -816,6 +816,15 @@ impl RegionWin {
             }
         });
         gone.map(|i| rows.remove(i));
+        // The CK lists the grass of a texture under its row of the Objects tab, and nowhere else.
+        let used: Vec<u32> = rows.iter().map(|r| r.texture).filter(|t| *t != 0).collect();
+        let known: Vec<u32> = match f.part(data_kind::OBJECTS).map(|d| &d.part) {
+            Some(RegionPart::Objects(Some(v))) => v.iter().map(|o| o.object).collect(),
+            _ => Vec::new(),
+        };
+        if used.iter().any(|t| !known.contains(t)) {
+            ui.label(RichText::new(tl("The CK shows the grass of a texture only if the texture is in the Objects list of the region")).weak());
+        }
     }
 
     fn sound(&mut self, ui: &mut egui::Ui, s: &mut Session) {
@@ -897,14 +906,14 @@ impl RegionWin {
             if ui.add_enabled(cur.is_some(), egui::Button::new(tl("Add"))).clicked()
                 && let Some(g) = cur
             {
-                rows.push(region_object(g));
+                rows.push(s.region_object(g));
                 self.object = rows.len() - 1;
             }
             let child = ui.add_enabled(cur.is_some() && !rows.is_empty(), egui::Button::new(tl("Add as child")));
             if child.on_hover_text(tl("It is placed around the chosen object")).clicked()
                 && let Some(g) = cur
             {
-                rows.push(Object { parent: self.object as u16, parent_radius: 256, ..region_object(g) });
+                rows.push(Object { parent: self.object as u16, ..s.region_object(g) });
                 self.object = rows.len() - 1;
             }
         });
@@ -1522,7 +1531,7 @@ mod tests {
 
     #[test]
     fn rows_of_objects() {
-        let o = |id: u32, parent: u16| Object { parent, ..region_object(GlobalId(id)) };
+        let o = |id: u32, parent: u16| Object { parent, ..openck_session::region_object(GlobalId(id)) };
         let mut v = vec![o(1, NO_PARENT), o(2, 0), o(3, NO_PARENT), o(4, 2), o(5, 3)];
         assert_eq!(depth(&v, 4), 2);
         assert_eq!(swap_rows(&mut v, 1, false), 1, "a child stays under its parent");

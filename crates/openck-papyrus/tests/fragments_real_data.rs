@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use openck_esp::Sig;
 use openck_papyrus::fragments::*;
+use openck_papyrus::vmad::Vmad;
 use openck_plugins::{LoadOrder, PluginSet, parse_ccc};
 
 type Stats = BTreeMap<String, usize>;
@@ -277,4 +278,41 @@ fn names_and_vmad() {
     // 10 exceptions in the set: the fragment script is not in the script list (3), phases with flag 0 (6),
     // perk points out of order (1).
     assert!(total - rebuilt <= 10, "bind не воспроизвёл {}", total - rebuilt);
+}
+
+/// Fragments made in the CK 1.7.99 in a quest and an info of our plugin: the same steps here give the same bytes.
+#[test]
+fn made_in_the_ck() {
+    let Some(dir) = openck_testdata::ck_sample("2026-12-31-fragments") else { return };
+    let file = |n: &str| std::fs::read(dir.join(n)).unwrap();
+    let mut s = Source::new(Kind::Info, "TIF__02000809");
+    s.add_fragment(Kind::Info, &["; begin"], None);
+    assert_eq!(s.to_bytes(), file("1-info-begin.psc"));
+    s.add_fragment(Kind::Info, &["; end"], None);
+    assert_eq!(s.to_bytes(), file("TIF__02000809.psc"));
+
+    let mut s = Source::new(Kind::Quest, "QF_OpenCKQuest_02000800");
+    s.add_fragment(Kind::Quest, &["; test"], None);
+    // The CK had counted the button Compile as one more fragment.
+    s.next_index = 2;
+    assert_eq!(s.to_bytes(), file("1-stage0.psc"));
+    s.next_index = 3;
+    // The CK keeps one copy of a text whatever its case: `Place` became `place`.
+    s.set_aliases(&["Boss", "place"].map(|a| AliasProperty { alias: a.into(), type_name: "ReferenceAlias".into() }));
+    assert_eq!(s.to_bytes(), file("QF_OpenCKQuest_02000800.psc"));
+
+    let mut made = 0;
+    openck_esp::Plugin::open(dir.join("2-all.esp")).unwrap().visit(|_, r| {
+        let Some(ck) = r.fields().unwrap().into_iter().find(|f| f.sig.0 == *b"VMAD") else { return };
+        let sig = r.sig().0;
+        let was = Vmad::decode(&ck.data, r.sig()).unwrap();
+        if sig == *b"INFO" {
+            let mut v = Vmad { version: 5, object_format: 2, ..Default::default() };
+            bind(&mut v, Slot::InfoBegin, "TIF__02000809", "Fragment_0").unwrap();
+            bind(&mut v, Slot::InfoEnd, "TIF__02000809", "Fragment_1").unwrap();
+            assert_eq!(v, was);
+        }
+        made += 1;
+    });
+    assert_eq!(made, 2);
 }

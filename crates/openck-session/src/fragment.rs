@@ -105,8 +105,10 @@ impl Session {
         let kind = slot.kind();
         let named = v.fragments.as_ref().map(|f| show(f.file())).filter(|f| !f.is_empty());
         let edid = form.path(b"EDID").map_or(String::new(), |p| self.form_text(form, &p));
+        // The number by the masters of the plugin, as in the CK, where nothing else is loaded.
+        let id = self.local_id(self.active, form.form);
         let script = named.clone().unwrap_or_else(|| {
-            let name = |n| script_name_n(kind, "", &edid, FormId(form.form.0), n);
+            let name = |n| script_name_n(kind, "", &edid, id, n);
             let taken = |x: &String| self.source_of(x).is_some() || self.fs.exists(&format!("scripts\\{x}.pex"));
             (0..=u8::MAX).map(name).find(|x| !taken(x)).unwrap_or_else(|| name(0))
         });

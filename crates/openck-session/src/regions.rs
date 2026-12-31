@@ -451,6 +451,12 @@ impl Session {
         Ok(cells.into_iter().map(|c| c.2).collect())
     }
 
+    /// A new row of the Objects tab, as the CK makes it: the radius is half the diagonal of the object's bounds in plan.
+    pub fn region_object(&self, object: GlobalId) -> Object {
+        let b = objects::bounds(&self.set, object).unwrap_or_default();
+        Object { radius: ((b[3] - b[0]).hypot(b[4] - b[1]) / 2.0) as u16, ..region_object(object) }
+    }
+
     /// The references a region has placed in its cells: those of the active plugin with the mark of the Region system. As
     /// in the CK, the ones of other regions in the same cells are among them.
     pub fn region_generated(&mut self, g: GlobalId) -> Result<Vec<GlobalId>> {
@@ -597,23 +603,24 @@ impl Session {
     }
 }
 
-/// A new row of the Objects tab for form `object`. ⚠ The numbers are ours: the CK's for a new object are not known.
+/// A new row of the Objects tab for form `object`, with the numbers of the CK. The radius is by the size of the object:
+/// [`Session::region_object`].
 pub fn region_object(object: GlobalId) -> Object {
     Object {
         object: object.0,
         parent: NO_PARENT,
         unknown: [0; 2],
-        density: 10.0,
+        density: 30.0,
         clustering: 0,
         slope: [0, 90],
         flags: 0,
-        parent_radius: 0,
-        radius: 128,
-        height: [-32768.0, 32768.0],
+        parent_radius: 512,
+        radius: 0,
+        height: [0.0, 200_000.0],
         sink: [0.0; 2],
         size: 0.0,
         angle: [0; 3],
-        tail: [0, 0, 255, 255, 255, 100],
+        tail: [0, 0, 255, 255, 255, 0],
     }
 }
 
