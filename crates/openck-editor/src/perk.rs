@@ -467,8 +467,7 @@ pub fn button_label(form: &Form, view: &FormView) -> Place {
 
 pub fn actor_value(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
     let Some(p) = epfd(form, view) else { return };
-    let known = |i: &usize| !ACTOR_VALUES[*i].starts_with("Unknown");
-    let v: Vec<usize> = sorted(ACTOR_VALUES.len(), |i| ACTOR_VALUES[i]).into_iter().filter(known).collect();
+    let v: Vec<usize> = sorted(ACTOR_VALUES.len(), |i| ACTOR_VALUES[i]);
     if let Some(i) = pick(ui, "actor value", Some(av_name(av(form, &p))), &v, |i| ACTOR_VALUES[i]) {
         change_at(form, view, &p, "Actor Value", |v| {
             *v = Value::Int((i as f32).to_bits().into());

@@ -624,9 +624,10 @@ pub fn topic_head(ui: &mut Ui, s: &Session, form: &mut Form, view: &mut FormView
         ui.label(tl("Priority"));
         let was = f32::from_bits(part(form, b"PNAM", 0, 4));
         let mut x = was;
-        ui.add(DragValue::new(&mut x).range(0.0..=100.0).speed(0.2));
+        // The CK keeps only whole numbers here.
+        ui.add(DragValue::new(&mut x).range(0.0..=100.0).speed(0.2).fixed_decimals(0));
         if x.to_bits() != was.to_bits() {
-            set_part(form, view, b"PNAM", 0, 4, 4, x.to_bits());
+            set_part(form, view, b"PNAM", 0, 4, 4, x.round().to_bits());
         }
         let mut all = part(form, b"DATA", 0, 1) != 0;
         if ui.checkbox(&mut all, tl("Do all before repeating")).changed() {

@@ -161,7 +161,7 @@ pub fn show_all(ui: &mut Ui, _: &mut Session, _: &mut Form, view: &mut FormView)
 pub fn rating(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
     let raw = form.bytes(b"DNAM").filter(|b| b.len() >= 4).map_or(0, |b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
     let mut x = f64::from(raw) / 100.0;
-    if ui.add(eframe::egui::DragValue::new(&mut x).speed(0.1).max_decimals(2).range(0.0..=655.35)).changed() {
+    if ui.add(eframe::egui::DragValue::new(&mut x).speed(0.1).fixed_decimals(2).range(0.0..=655.35)).changed() {
         view.note(form.set_bytes(b"DNAM", Some(&((x * 100.0).round() as i32).to_le_bytes())));
     }
 }

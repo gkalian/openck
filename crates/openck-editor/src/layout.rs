@@ -3,7 +3,7 @@
 
 use eframe::egui::emath::GuiRounding as _;
 use eframe::egui::{self, Align, DragValue, Rect, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
-use openck_defs::{IntDef, IntFormat, MemberDef, ValueDef};
+use openck_defs::{EnumDef, IntDef, IntFormat, MemberDef, ValueDef};
 use openck_esp::Sig;
 pub use openck_model::Path;
 use openck_model::{Value, member_at, sub_def, zero_value};
@@ -579,9 +579,9 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
         }
         IntFormat::Enum(e) => {
             let nothing = e.name_of(0).is_none();
-            let shown = view.blank.filter(|_| *x == 0).or(e.name_of(*x)).map_or_else(|| if *x == 0 { tl("NONE").to_string() } else { x.to_string() }, |n| ck_name(n).to_string());
+            let shown = view.blank.filter(|_| *x == 0).or(e.name_of(*x)).map_or_else(|| if *x == 0 { tl("NONE").to_string() } else { x.to_string() }, |n| ck_value(e, *x, n).to_string());
             if e.names.len() > 24 {
-                if let Some(Some(i)) = ui.scope(|ui| wide(ui, view.exact, id, &shown, e.names.len(), |i| ck_name(e.names[i].1).to_string())).inner {
+                if let Some(Some(i)) = ui.scope(|ui| wide(ui, view.exact, id, &shown, e.names.len(), |i| ck_value(e, e.names[i].0, e.names[i].1).to_string())).inner {
                     *x = e.names[i].0;
                 }
             } else {
@@ -594,7 +594,7 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
                         ui.selectable_value(x, 0, tl("NONE"));
                     }
                     for &(k, n) in e.names {
-                        ui.selectable_value(x, k, ck_name(n));
+                        ui.selectable_value(x, k, ck_value(e, k, n));
                     }
                 });
             }
@@ -617,6 +617,8 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
             });
         }
         IntFormat::FormId(types) => {
+            // The schema has no types for it; every one in Skyrim.esm is a static.
+            let types: &[[u8; 4]] = if d.name == "Menu Display Object" { &[*b"STAT"] } else { types };
             let sigs: Vec<Sig> = types.iter().filter(|t| *t != b"NULL").map(|t| Sig(*t)).collect();
             let cur = Some(GlobalId(*x as u32)).filter(|g| g.0 != 0);
             if let Some(g) = choose(ui, s, view, id, &sigs, cur) {
@@ -1236,7 +1238,7 @@ pub fn of_chosen(form: &Form, view: &FormView, l: &List, at: &[u16], k: u16) -> 
 }
 
 /// The names of values are xEdit's; where the CK's window is known to write another, it is the CK's.
-fn ck_name(n: &str) -> &str {
+fn ck_name(n: &'static str) -> &'static str {
     match n {
         "One Handed" => "One-handed",
         "Two Handed" => "Two-handed",
@@ -1244,6 +1246,16 @@ fn ck_name(n: &str) -> &str {
         "None" => "NONE",
         "Any" => "-Any-",
         n => n,
+    }
+}
+
+/// The name of a value of an enumeration: actor values and kinds of armor are called otherwise than in xEdit.
+fn ck_value(e: &EnumDef, x: i64, n: &'static str) -> &'static str {
+    match (e.names, n) {
+        ([(0, "Aggression"), ..], _) => i32::try_from(x).ok().and_then(openck_session::actor_value).unwrap_or_else(|| ck_name(n)),
+        ([(0, "Light Armor"), _, _], "Light Armor") => "Light",
+        ([(0, "Light Armor"), _, _], "Heavy Armor") => "Heavy",
+        _ => ck_name(n),
     }
 }
 
@@ -2077,7 +2089,7 @@ pub fn cell(s: &Session, view: &FormView, def: &ValueDef, v: &Value) -> String {
     match (def, v) {
         (_, Value::Float(f)) => f.to_string(),
         (ValueDef::Int(d), Value::Int(x)) => match d.format {
-            IntFormat::Enum(e) => e.name_of(*x).map_or_else(|| x.to_string(), |n| ck_name(n).to_string()),
+            IntFormat::Enum(e) => e.name_of(*x).map_or_else(|| x.to_string(), |n| ck_value(e, *x, n).to_string()),
             IntFormat::Flags(f) => f.names.iter().filter(|(b, _)| *x >> b & 1 == 1).map(|(_, n)| *n).collect::<Vec<_>>().join(", "),
             IntFormat::FormId(_) if *x == 0 => String::new(),
             IntFormat::FormId(_) => {

@@ -8,7 +8,20 @@ use openck_facegen::tint::race_layers;
 use openck_plugins::GlobalId;
 
 use crate::folders::{find, u32_at};
-use crate::{Form, Session};
+use crate::{Form, Result, Session};
+
+/// The distance of the far away model in DNAM.
+const FAR_AWAY: std::ops::Range<usize> = 44..48;
+
+/// The CK keeps no distance of an actor without a skin for far away. `None` if there is nothing to take off.
+pub(crate) fn no_far_distance(form: &Form) -> Result<Option<Form>> {
+    let far = form.link(b"ANAM").is_some();
+    let Some(mut d) = form.bytes(b"DNAM").filter(|d| !far && d.get(FAR_AWAY).is_some_and(|x| x != [0; 4])) else { return Ok(None) };
+    d[FAR_AWAY].fill(0);
+    let mut out = form.clone();
+    out.set_bytes(b"DNAM", Some(&d))?;
+    Ok(Some(out))
+}
 
 const FEMALE: u32 = 1;
 const AUTO_CALC: u32 = 0x10;

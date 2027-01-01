@@ -24,7 +24,7 @@ fn region() {
     std::fs::write(&file, p.to_bytes()).unwrap();
     let out = d.join("out.esp");
     let run = |args: &[&str]| {
-        let o = Command::new(env!("CARGO_BIN_EXE_openck")).arg("region").arg(&file).args(args).output().unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_openck")).args(["--lang", "ru", "region"]).arg(&file).args(args).output().unwrap();
         (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr))
     };
     let r = "OpenCKTestRegion";

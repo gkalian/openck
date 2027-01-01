@@ -139,6 +139,11 @@ fn typed_offset(text: &str) -> u8 {
     text.trim().parse::<i64>().unwrap_or(0).clamp(0, 100) as u8
 }
 
+/// Only a model for far away has a distance.
+pub fn far_skin(form: &Form, _: &FormView) -> bool {
+    form.link(b"ANAM").is_some()
+}
+
 /// The skin; without one of its own the actor has that of its race.
 pub fn skin(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
     let types = [openck_esp::Sig(*b"ARMO")];

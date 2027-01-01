@@ -1508,6 +1508,15 @@ fn primitives() {
     assert_eq!(s.shown(a).unwrap().1.fields().unwrap()[1].data.to_vec(), [10.0f32, 20.0, 30.0].map(f32::to_le_bytes).concat());
     let o = s.place_primitive(PrimitiveKind::Occlusion, Shape::Plane, [64.0; 3], room, at(0.0)).unwrap();
     assert_eq!(half(&s, o), [64.0, 1.0, 64.0]);
+    // A sphere has one size, also when a box is made into it in the window.
+    let mut f = s.open_form(o).unwrap();
+    let mut d = f.bytes(b"XPRM").unwrap().to_vec();
+    d[..12].copy_from_slice(&[40.0f32, 50.0, 60.0].map(f32::to_le_bytes).concat());
+    d[28] = Shape::Sphere as u8;
+    f.set_bytes(b"XPRM", Some(&d)).unwrap();
+    s.apply(&f).unwrap();
+    assert_eq!(half(&s, o), [40.0; 3]);
+    s.undo().unwrap();
     let n = new(&mut s, PrimitiveKind::NavCut, 0.0);
     let cut = s.shown(n).unwrap().1.fields().unwrap();
     assert_eq!((subs(&s, n), cut[2].data.to_vec()), (["NAME", "XPRM", "XTRI", "DATA"].map(String::from).to_vec(), vec![49, 0, 0, 0]));
@@ -1703,6 +1712,19 @@ fn form_components() {
     assert_eq!(row("Bush")[..5], [("Flora Ingredient", "Sword"), ("Spring Chance", "10 %"), ("Summer Chance", "20 %"), ("Fall Chance", "30 %"), ("Winter Chance", "40 %")]);
     assert_eq!(row("Bare")[1], ("Spring Chance", "NA"));
     assert_eq!(row("Loot"), [("Leveled List", "Sword - 4 (3)")]);
+    // The distance of the model for far away stays only with a skin for it, as in the CK.
+    let who = GlobalId(0x0100_0802);
+    let far = |s: &mut Session, skin: Option<GlobalId>| {
+        let mut f = s.open_form(who).unwrap();
+        let mut d = vec![0; 52];
+        d[44..48].copy_from_slice(&300.0f32.to_le_bytes());
+        f.set_bytes(b"DNAM", Some(&d)).unwrap();
+        f.set_link(b"ANAM", skin).unwrap();
+        s.apply(&f).unwrap();
+        let d = s.open_form(who).unwrap().bytes(b"DNAM").unwrap();
+        f32::from_le_bytes(d[44..48].try_into().unwrap())
+    };
+    assert_eq!((far(&mut s, None), far(&mut s, Some(GlobalId(0x0100_0800)))), (0.0, 300.0));
     // Nothing that stands in the world.
     assert!(t.rows.iter().all(|r| !matches!(&r.cells[0][..], "CELL" | "WRLD" | "REFR" | "TES4")));
     std::fs::remove_dir_all(root).unwrap();

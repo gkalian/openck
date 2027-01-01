@@ -105,6 +105,24 @@ fn main() -> Any<()> {
     })?;
     s.hold(water, Hold::Light, lamp, true)?;
 
+    // What no file of the game has: a teleport place of another reference, the time left of a torch, primitives of each shape,
+    // one of them changed afterwards.
+    edit(&mut s, b, |_, f| f.set_link(b"XRTM", Some(lamp)))?;
+    let torch = by_name(&mut s, b"LIGH", "Torch01")?;
+    let torch = s.place_ref(torch, ROOM, at(128.0, 200.0, 40.0))?;
+    edit(&mut s, torch, |_, f| f.set_bytes(b"XTIM", Some(&floats(&[77.5]))))?;
+    let trigger = by_name(&mut s, b"ACTI", "defaultBlankTrigger")?;
+    for (i, shape) in [Shape::Box, Shape::Sphere, Shape::Box].into_iter().enumerate() {
+        let t = s.place_primitive(PrimitiveKind::Trigger(trigger), shape, [40.0, 50.0, 60.0], ROOM, at(i as f32 * 200.0, 400.0, 60.0))?;
+        if i == 2 {
+            edit(&mut s, t, |_, f| patch(f, b"XPRM", 28, &(Shape::Sphere as u32).to_le_bytes()))?;
+        }
+    }
+    // Places for the shots: `ck-drive/shots.py` turns them into PMIS and the like.
+    for i in 0..8 {
+        s.place_ref(FLOOR, ROOM, at(i as f32 * 64.0, -200.0, 0.0))?;
+    }
+
     copy(&mut s, b"WEAP", "IronSword", "OpenCKSword", |f| patch(f, b"DATA", 0, &[&777_u32.to_le_bytes()[..], &floats(&[12.5]), &33_u16.to_le_bytes()].concat()))?;
     copy(&mut s, b"ARMO", "ArmorIronCuirass", "OpenCKCuirass", |f| patch(f, b"DNAM", 0, &4500_u32.to_le_bytes()))?;
     copy(&mut s, b"ALCH", "RestoreHealth01", "OpenCKPotion", |f| patch(f, b"DATA", 0, &floats(&[1.5])))?;

@@ -303,7 +303,11 @@ impl Session {
 
     /// Write an edited form inside an open step.
     pub(crate) fn apply_items(&mut self, form: &Form) -> Result<()> {
-        let next = if form.sig.0 == *b"PACK" { crate::packages::next_version(form)? } else { None };
+        let next = match &form.sig.0 {
+            b"PACK" => crate::packages::next_version(form)?,
+            b"NPC_" => crate::person::no_far_distance(form)?,
+            _ => None,
+        };
         let form = next.as_ref().unwrap_or(form);
         let matched = openck_model::align(form.value.def, &form.original.items, &form.value.items);
         let fresh: Vec<usize> = (0..form.value.items.len()).filter(|&i| matched[i].is_none()).collect();

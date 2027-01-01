@@ -21,7 +21,7 @@ fn dir(tag: &str) -> Dir {
 }
 
 fn run(args: &[&str]) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_openck")).args(args).output().unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_openck")).args(["--lang", "ru"]).args(args).output().unwrap();
     let s = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
     (o.status.code().unwrap_or(-1), s)
 }

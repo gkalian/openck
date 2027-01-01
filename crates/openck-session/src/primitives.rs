@@ -99,6 +99,14 @@ fn floats(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
+/// The sizes of a sphere are all as the first one: the CK makes them so whatever the file has.
+pub(crate) fn round_sphere(data: &mut [u8]) {
+    if u32_at(data, 28) == Some(Shape::Sphere as u32) {
+        data.copy_within(..4, 4);
+        data.copy_within(..4, 8);
+    }
+}
+
 fn after(fields: &[Field], sig: &[u8; 4]) -> usize {
     fields.iter().position(|f| f.sig.0 == *sig).map_or(fields.len(), |i| i + 1)
 }
@@ -164,8 +172,10 @@ impl Session {
         if half.iter().any(|h| !h.is_finite() || *h <= 0.0) {
             return other(pick("the sizes of a primitive must be above zero", "размеры примитива должны быть больше нуля"));
         }
-        if shape == Shape::Plane {
-            half[1] = PLANE;
+        match shape {
+            Shape::Plane => half[1] = PLANE,
+            Shape::Sphere => half = [half[0]; 3],
+            _ => {}
         }
         let persistent = kind == PrimitiveKind::Room;
         self.masters_of(base)?;
@@ -204,6 +214,7 @@ impl Session {
                 };
                 let mut data = old.data.to_vec();
                 data[..12].copy_from_slice(&floats(&half));
+                round_sphere(&mut data);
                 put(fields, b"XPRM", data);
                 if find(fields, b"XMBO").is_some() {
                     put(fields, b"XMBO", floats(&half));

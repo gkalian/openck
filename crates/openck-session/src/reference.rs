@@ -190,6 +190,12 @@ impl Session {
         if form.teleport().is_some_and(|t| t.door.is_none() || random) {
             form.set_teleport(None)?;
         }
+        if let Some(mut d) = form.bytes(b"XPRM") {
+            crate::primitives::round_sphere(&mut d);
+            if form.bytes(b"XPRM").as_deref() != Some(&d[..]) {
+                form.set_bytes(b"XPRM", Some(&d))?;
+            }
+        }
         let was = Form { value: form.original.clone(), ..form.clone() };
         let (old, new) = (was.teleport().and_then(|t| t.door), form.teleport().and_then(|t| t.door));
         let nav = if old.is_some() && old != new { Self::free_door(&mut form)? } else { None };

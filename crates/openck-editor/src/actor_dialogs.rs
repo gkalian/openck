@@ -22,7 +22,7 @@ static TRAITS: [At; 21] = [
     At((164, 49, 55, 13), From(0, &V(b"NAM7", "Weight"))),
     At((35, 52, 24, 8), Text("Height", Align::Min)),
     At((136, 52, 24, 8), Text("Weight", Align::Min)),
-    At((189, 77, 55, 13), From(0, &F(b"DNAM", "Far away model distance", "Distance"))),
+    At((189, 77, 55, 13), From(0, &When(person::far_skin, &F(b"DNAM", "Far away model distance", "Distance")))),
     At((37, 78, 106, 12), From(0, &V(b"ANAM", "Skin"))),
     At((9, 80, 25, 8), Text("Skin", Align::Max)),
     At((145, 80, 42, 8), Text("Distance", Align::Max)),

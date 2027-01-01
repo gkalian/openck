@@ -64,12 +64,20 @@ pub struct Base {
     charge: f32,
 }
 
+impl Base {
+    /// Not a dynamic light: the CK lets it have no water of its own.
+    fn lights_water(&self) -> bool {
+        &self.sig.0 == b"LIGH" && self.lamp.is_none_or(|l| !l.dynamic)
+    }
+}
+
 /// What a light says itself: the reference has only the differences.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Lamp {
     radius: f32,
     /// How long it burns; none is a lamp nobody can carry.
     time: Option<f32>,
+    dynamic: bool,
     fov: f32,
     fade: f32,
     /// Only a shadow spotlight has an end of its own.
@@ -111,6 +119,7 @@ impl State {
 }
 
 fn lamp(s: &Session, g: GlobalId) -> Option<Lamp> {
+    const DYNAMIC: u32 = 1;
     const CARRIED: u32 = 2;
     const SPOT: u32 = 0x400;
     let f = s.open_form(g).ok()?;
@@ -118,7 +127,7 @@ fn lamp(s: &Session, g: GlobalId) -> Option<Lamp> {
     let whole = |at: usize| d.get(at..at + 4).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()));
     let fade = f.bytes(b"FNAM").map_or(0.0, |d| number_at(&d, 0));
     let time = (whole(12) & CARRIED != 0).then_some(whole(0) as i32 as f32);
-    Some(Lamp { radius: whole(4) as f32, time, fov: number_at(&d, 20), fade, cap: whole(12) & SPOT != 0 })
+    Some(Lamp { radius: whole(4) as f32, time, dynamic: whole(12) & DYNAMIC != 0, fov: number_at(&d, 20), fade, cap: whole(12) & SPOT != 0 })
 }
 
 fn leveled(s: &Session, mut g: GlobalId) -> bool {
@@ -227,7 +236,8 @@ fn has(form: &Form, b: &Base, tab: &str) -> bool {
         "Ownership" => !matches!(sig, b"STAT" | b"TREE"),
         "Lock" => matches!(sig, b"CONT" | b"DOOR"),
         "Spawn Container" | "Leveled Item" => item(sig),
-        "Light Data" | "Lit Water" => sig == b"LIGH",
+        "Light Data" => sig == b"LIGH",
+        "Lit Water" => b.lights_water(),
         "Bound Contents" => there(b"XMBO"),
         "Reflects" | "Water Lights" => b.water,
         "Reflected by" => !item(sig) && sig != b"NPC_" && !b.water,
@@ -1186,6 +1196,8 @@ mod tests {
         let torch = base(0x801, b"LIGH", Some(240.0));
         assert_eq!((of_base(b"XTIM", &torch), of_base(b"XCHG", &torch), of_base(b"XRDS", &torch)), (Some(240.0), Some(500.0), None));
         assert_eq!(of_base(b"XTIM", &base(0x802, b"LIGH", None)), None);
+        let dynamic = Base { lamp: Some(Lamp { dynamic: true, ..Lamp::default() }), ..base(0x802, b"LIGH", None) };
+        assert_eq!((torch.lights_water(), dynamic.lights_water(), base(0x803, b"STAT", None).lights_water()), (true, false, false));
     }
 
     #[test]
