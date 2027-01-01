@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0 (2027-01-02)
+
+- feat: show the attacks of the race on the actor's Attack Data tab ([279554a](https://github.com/gkalian/openck/commit/279554a1b60ea32bca327bf2a164340a1217cf84))
+- fix: blend face tint layers the way the Creation Kit does, test against its output ([d05ff5f](https://github.com/gkalian/openck/commit/d05ff5f04d3bd0fda1338ab3e18d050c0eb54e87))
+- fix: keep deleted navmesh triangles apart, clear the not-edited flag; add a CK probe ([711d849](https://github.com/gkalian/openck/commit/711d849ffeb63373bdf5d657e77095318c330c37))
+- feat: move cut-off navmesh pieces into navmeshes of their own on saving, as the Creation Kit does ([c8fc1c4](https://github.com/gkalian/openck/commit/c8fc1c481ac43d9944360cad36a3b730e880136e))
+- fix: update flow to use node24 ([5a58916](https://github.com/gkalian/openck/commit/5a58916341d6bc18971bfb94ca89c3f4cd2a4fa3))
+- fix: delete navmesh triangles the way the Creation Kit does in the plugin's own navmeshes ([ff791b6](https://github.com/gkalian/openck/commit/ff791b653bc1545308984cc6f6f23cb85f219a2b))
+- fix: upgrade old FACT and IMGS records the way the Creation Kit does, test against its output ([9e72c82](https://github.com/gkalian/openck/commit/9e72c82fb21c11f46e6219e0ce6beaa29c73f7e1))
+- fix: open object palettes from the game's OPAL folder, check the format against the CK ([82892ba](https://github.com/gkalian/openck/commit/82892ba57f6a0ea3bd700f1cc535a2bbe7331d9e))
+- fix: match the Creation Kit in regions, scenes, locations and the render window ([6423c8f](https://github.com/gkalian/openck/commit/6423c8f8fe1f5a32b05fff8c44abd8cdf3507b23))
+- fix: match the CK in spheres, lit water, actor value names and far away models ([a2e646e](https://github.com/gkalian/openck/commit/a2e646ed4993345282eabf2a5a4b7240db8cd129))
+- fix: region objects by the CK's rules, dialogue views after a new master ([1add033](https://github.com/gkalian/openck/commit/1add0335df3f86b55f3c2f09ad7e233dc9206138))
+- fix: make dialogue views open in the Creation Kit, match its new forms and effect checks ([7d2a314](https://github.com/gkalian/openck/commit/7d2a3146be13b376916c0afe05f79e6cdceff2fb))
+- fix: match the Creation Kit in magic windows, new forms and exports ([f237d8a](https://github.com/gkalian/openck/commit/f237d8a00c6424b83365103513558b2adf390fe1))
+- fix: list cells and actors of a location, match the CK in packages, sounds, reverbs and scenes ([368fc4a](https://github.com/gkalian/openck/commit/368fc4ac1b9de1c8dce0f698828f09692f918aa8))
+- fix: show inherited cell lighting, alias names in conditions and old water noise as the CK does ([851e7ed](https://github.com/gkalian/openck/commit/851e7edbf633ee7e67787b1a67dbfb5d4e7d9751))
+- fix: play an animation on every click, match the CK in aliases, packages and enchantments ([745ce76](https://github.com/gkalian/openck/commit/745ce76ace355beec1d69947c0e281f3007cbada))
+- fix: match CK screenshots: headgear, directional ambient, fog and weather time ([4c24f43](https://github.com/gkalian/openck/commit/4c24f43524821078997d1f6ce475adf55344673f))
+- fix: compare the archive writer with Archive.exe ([90b0253](https://github.com/gkalian/openck/commit/90b02533ba92857a89d2313ec60ed740d3eff851))
+- fix: match the CK in the race and enchantment windows ([60dcb47](https://github.com/gkalian/openck/commit/60dcb47706b1700d51c5b1b0686d06d881a441c6))
+- fix: match the CK in dialogue export, actor weapons and form windows ([96f387a](https://github.com/gkalian/openck/commit/96f387a6294add7a93e35e6cc6a25db227005128))
+- feat: complete names, find uses and replace in the script editor ([27b5b24](https://github.com/gkalian/openck/commit/27b5b24c29951c3da848121cc65a91bb7b3176ab))
+- fix: minor readme typo [skip ci] ([7a5ba4b](https://github.com/gkalian/openck/commit/7a5ba4b632fa3b8cfc945e766e82ff431800cc21))
+
 ## 1.1.0 (2026-12-30)
 
 - docs: minor update according to the recent changes ([ed09e05](https://github.com/gkalian/openck/commit/ed09e05ad4074a21e6a758d8f9ace66e4e65caa1))

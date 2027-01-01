@@ -601,7 +601,7 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 
 [[package]]
 name = "esp-diff"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "openck-esp",
@@ -612,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "esp-json"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "encoding_rs",
  "openck-data",
@@ -1579,7 +1579,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openck-calc"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-data",
  "openck-esp",
@@ -1592,7 +1592,7 @@ dependencies = [
 
 [[package]]
 name = "openck-cli"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "encoding_rs",
@@ -1622,7 +1622,7 @@ dependencies = [
 
 [[package]]
 name = "openck-conditions"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-defs",
  "openck-esp",
@@ -1634,7 +1634,7 @@ dependencies = [
 
 [[package]]
 name = "openck-data"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "lz4-sys",
  "lz4_flex",
@@ -1648,11 +1648,11 @@ dependencies = [
 
 [[package]]
 name = "openck-defs"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "openck-dialogue"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "openck-conditions",
@@ -1667,7 +1667,7 @@ dependencies = [
 
 [[package]]
 name = "openck-edit"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "encoding_rs",
@@ -1688,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "openck-editor"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "eframe",
  "egui_extras",
@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "openck-esp"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "flate2",
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "openck-facegen"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-data",
  "openck-esp",
@@ -1733,7 +1733,7 @@ dependencies = [
 
 [[package]]
 name = "openck-fuzz"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "openck-calc",
@@ -1756,7 +1756,7 @@ dependencies = [
 
 [[package]]
 name = "openck-history"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-esp",
  "openck-lang",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "openck-json"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "chardetng",
@@ -1783,11 +1783,11 @@ dependencies = [
 
 [[package]]
 name = "openck-lang"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "openck-lod"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "encoding_rs",
  "openck-data",
@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "openck-logic"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-conditions",
  "openck-defs",
@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "openck-mesh"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bcdec_rs",
  "flate2",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "openck-model"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-defs",
  "openck-esp",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "openck-navgen"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "glam",
  "openck-data",
@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "openck-ops"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "openck-data",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "openck-papyrus"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "encoding_rs",
  "openck-conditions",
@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "openck-plugins"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-esp",
  "openck-lang",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "openck-session"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "encoding_rs",
  "openck-calc",
@@ -1927,11 +1927,11 @@ dependencies = [
 
 [[package]]
 name = "openck-testdata"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "openck-translate"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "bytes",
  "encoding_rs",
@@ -1949,7 +1949,7 @@ dependencies = [
 
 [[package]]
 name = "openck-world"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "openck-data",
  "openck-defs",
@@ -3107,7 +3107,7 @@ checksum = "083a6e8d274c0502e7dc9b37f9bc26fdaf666efc9002c38815ea50d19a179aac"
 
 [[package]]
 name = "xedit-import"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "xkbcommon-dl"
