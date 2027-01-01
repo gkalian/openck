@@ -201,4 +201,37 @@ mod tests {
         set_own(&mut form, &m, row, false).unwrap();
         assert!(attacks_of(&form).is_empty() && form.link(RACE).is_some());
     }
+
+    /// The lists of twelve actors are those the CK shows (2027-01-02), with the same plugins loaded.
+    #[test]
+    fn lists_as_in_the_ck() {
+        const PLUGIN: &str = "OpenCK_ExtE.esp";
+        let (Some(data), Some(dir)) = (openck_testdata::data_dir(), std::env::var_os("OPENCK_CK_SAMPLES")) else { return };
+        let Ok(ck) = std::fs::read_to_string(std::path::Path::new(&dir).join("2027-01-01-attacks/lists.txt")) else { return };
+        if !data.join(PLUGIN).exists() {
+            return;
+        }
+        let game = data.parent().unwrap().to_path_buf();
+        let active = openck_session::Active::Existing(PLUGIN.into());
+        let mut s = Session::open(&openck_session::OpenOptions { game, plugins: vec![PLUGIN.into()], active }).unwrap();
+        let npcs = s.forms_of(openck_esp::Sig(*b"NPC_"));
+        let mut ours = std::collections::BTreeSet::new();
+        for name in ck.lines().filter_map(|l| l.split('|').next()).collect::<std::collections::BTreeSet<_>>() {
+            let g = npcs.iter().copied().find(|g| s.editor_id(*g) == name).unwrap();
+            let (form, mut view) = (s.open_form(g).unwrap(), FormView::default());
+            let m = take(&s, &form, &mut view).unwrap();
+            let at = m.form.list(ATTACKS.name).unwrap();
+            for i in 0..m.own.len() {
+                let cells = ATTACKS.table.iter().map(|c| match c.1 {
+                    Show::Field(k) | Show::Form(k) => layout::text_in(&s, &m.form, &view, &at, i, ATTACKS.cols[k]),
+                    Show::With(f) => f(&s, &m.form, &at, i),
+                });
+                ours.insert(std::iter::once(name.to_string()).chain(cells).collect::<Vec<_>>().join("|"));
+            }
+        }
+        let missing: Vec<_> = ck.lines().filter(|l| !ours.contains(*l)).collect();
+        assert!(missing.is_empty(), "{missing:#?}");
+        // One row was spoilt in the CK by the script that took the lists.
+        assert_eq!(ours.len(), ck.lines().count() + 1);
+    }
 }

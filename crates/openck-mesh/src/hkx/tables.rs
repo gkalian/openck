@@ -95,6 +95,8 @@ pub struct Attack {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EquipSet {
     pub name: String,
+    /// Variables of the behavior and the values they have with this set: from and to.
+    pub needs: Vec<(String, i32, i32)>,
     pub attacks: Vec<Attack>,
 }
 
@@ -156,12 +158,21 @@ fn movements(block: &[&str]) -> Result<Vec<Movement>> {
             "в таблице клипов нет числа")))?;
         let duration = l.number()?;
         let numbers = |s: &str| s.split_whitespace().filter_map(number).collect::<Vec<f32>>();
-        let places = l.list()?.into_iter().map(numbers).filter(|n| n.len() == 4).map(|n| (n[0], [n[1], n[2], n[3]])).collect();
+        let places = l.list()?.into_iter().map(numbers).filter(|n| n.len() == 4).map(|n| (short_time(n[0]), [n[1], n[2], n[3]])).collect();
         let turns = l.list()?.into_iter().map(numbers).filter(|n| n.len() == 5).map(|n| (n[0], [n[1], n[2], n[3], n[4]])).collect();
         l.0.next();
         out.push(Movement { id, duration, places, turns });
     }
     Ok(out)
+}
+
+/// The CK keeps the times of the places in 16 bits: eleven digits of a binary number.
+fn short_time(x: f32) -> f32 {
+    if x < 6.2e-5 {
+        return x;
+    }
+    let step = 2f32.powi(x.log2().floor() as i32 - 10);
+    (x / step).round() * step
 }
 
 /// The clips of a project out of the text of [`CLIPS`]; `None` if it is not there.
@@ -190,10 +201,11 @@ pub fn sets_of(text: &str, name: &str) -> Result<Vec<EquipSet>> {
             if l.text()?.trim() != "V3" {
                 return Err(Error::Animation(pick("unknown version of the clip set", "неизвестная версия набора клипов")));
             }
-            // Events that take the things out, and what variables have to be.
+            // Events that take the things out.
             l.list()?;
-            for _ in 0..l.number::<usize>()? * 3 {
-                l.text()?;
+            let mut needs = Vec::new();
+            for _ in 0..l.number::<usize>()? {
+                needs.push((l.text()?.to_string(), l.number()?, l.number()?));
             }
             let mut attacks = Vec::new();
             for _ in 0..l.number::<usize>()? {
@@ -204,7 +216,7 @@ pub fn sets_of(text: &str, name: &str) -> Result<Vec<EquipSet>> {
             for _ in 0..l.number::<usize>()? * 3 {
                 l.text()?;
             }
-            out.push(EquipSet { name: file.rsplit_once('.').map_or(file, |x| x.0).to_string(), attacks });
+            out.push(EquipSet { name: file.rsplit_once('.').map_or(file, |x| x.0).to_string(), needs, attacks });
         }
         if project(p) == want {
             return Ok(out);
@@ -244,6 +256,6 @@ mod tests {
 
         let sets = "1\nBData\\B.txt\n1\nBow.txt\nV3\n1\nequip\n1\niHand\n1\n2\n1\nattackStart\n1\n2\nx\ny\n1\n1\n2\n3\n";
         let want = Attack { event: "attackStart".into(), mirrored: true, clips: vec!["x".into(), "y".into()] };
-        assert_eq!(sets_of(sets, "b.hkx").unwrap(), [EquipSet { name: "Bow".into(), attacks: vec![want] }]);
+        assert_eq!(sets_of(sets, "b.hkx").unwrap(), [EquipSet { name: "Bow".into(), needs: vec![("iHand".into(), 1, 2)], attacks: vec![want] }]);
     }
 }

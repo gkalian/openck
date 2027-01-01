@@ -90,6 +90,14 @@ fn attack_flag(form: &Form, at: &[u16], i: usize, bit: u32) -> String {
     if on { "*".into() } else { String::new() }
 }
 
+/// The spell or the type of an attack.
+fn attack_link(s: &Session, form: &Form, at: &[u16], i: usize, col: usize) -> String {
+    match number(form, at, i, ATTACKS.cols[col]) {
+        None | Some(0) => "None".into(),
+        Some(x) => s.editor_id(GlobalId(x as u32)),
+    }
+}
+
 const ATTACK_TABLE: Table = &[
     (col("Overridden", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 31))),
     (col("Event", 0.4), Show::Field(0)),
@@ -99,8 +107,8 @@ const ATTACK_TABLE: Table = &[
     (col("Knockdown", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 7))),
     (col("Recovery Time", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 8))),
     (col("Stamina Mult", 0.1), Show::With(|_, f, at, i| attack_number(f, at, i, 9))),
-    (col("Spell", 0.2), Show::Field(3)),
-    (col("Type", 0.2), Show::Field(10)),
+    (col("Spell", 0.2), Show::With(|s, f, at, i| attack_link(s, f, at, i, 3))),
+    (col("Type", 0.2), Show::With(|s, f, at, i| attack_link(s, f, at, i, 10))),
     (col("Bash Attack", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 1))),
     (col("Power Attack", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 2))),
     (col("Left Attack", 0.05), Show::With(|_, f, at, i| attack_flag(f, at, i, 3))),

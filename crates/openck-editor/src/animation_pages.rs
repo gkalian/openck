@@ -888,4 +888,50 @@ mod tests {
         let r = crate::render::rig::Rig { mesh: 0, shape: "A".into(), vertices: Vec::new(), hang: crate::render::rig::Hang::Held(b"x".to_vec(), Mat4::IDENTITY) };
         assert!(r.posed(&bones, &Moved::new()).is_none());
     }
+
+    /// Event Data of seven races and what Update Events makes of them are as in the CK (2027-01-02, with the same plugins
+    /// loaded). The CK has lost the crossbow of NordRace, names the spell, the shield and the torch wrong, and its missing
+    /// events are in no order. Names differ in letter case, as it keeps the first spelling it has met.
+    #[test]
+    fn events_as_in_the_ck() {
+        const PLUGIN: &str = "OpenCK_ExtE.esp";
+        let (Some(data), Some(dir)) = (openck_testdata::data_dir(), std::env::var_os("OPENCK_CK_SAMPLES")) else { return };
+        let dir = std::path::Path::new(&dir).join("2027-01-01-attacks");
+        if !data.join(PLUGIN).exists() || !dir.exists() {
+            return;
+        }
+        let game = data.parent().unwrap().to_path_buf();
+        let mut s = Session::open(&OpenOptions { game, plugins: vec![PLUGIN.into()], active: Active::Existing(PLUGIN.into()) }).unwrap();
+        let races = s.forms_of(openck_esp::Sig(*b"RACE"));
+        for name in ["BearBrownRace", "DraugrRace", "GiantRace", "NordRace", "SabreCatRace", "TrollRace", "WolfRace"] {
+            let ck = std::fs::read_to_string(dir.join(format!("race-{name}.txt"))).unwrap();
+            let of_ck = |k: &str| -> Vec<String> {
+                ck.lines().filter_map(|l| l.strip_prefix(k)?.strip_prefix('|')).map(|l| l.trim_end().replace(" |", "|").to_lowercase()).collect()
+            };
+            // The missing ones are last.
+            let sorted = |mut rows: Vec<String>| {
+                let n = rows.iter().position(|r| r.contains("missing")).unwrap_or(rows.len());
+                rows[n..].sort();
+                rows
+            };
+            let g = races.iter().copied().find(|g| s.editor_id(*g) == name).unwrap();
+            let mut form = s.open_form(g).unwrap();
+            let d = s.event_data(g, &events_of(&s, &form), &[]).unwrap();
+            let mut sets: Vec<String> = d.sets.iter().enumerate().map(|(i, n)| format!("{i} {n}").to_lowercase()).collect();
+            let mut rows: Vec<String> = d.rows.iter().map(|r| (0..6).map(|c| cell(r, c)).collect::<Vec<_>>().join("|").to_lowercase()).collect();
+            if name == "NordRace" {
+                assert_eq!(sets.pop().unwrap(), "25 cbow/cbow");
+                rows.iter_mut().for_each(|r| *r = r.replace(" 25|", "|"));
+            }
+            let right: Vec<String> = of_ck("S").iter().map(|l| l.replace("shield", "torch").replace("spell", "shield").replace("cbow", "spell")).collect();
+            assert_eq!(sets, right, "{name}");
+            assert_eq!(sorted(rows), sorted(of_ck("E")), "{name}");
+            s.update_attacks(&mut form).unwrap();
+            let mut names: Vec<String> = events_of(&s, &form).into_iter().map(|e| e.0.to_lowercase()).collect();
+            let mut theirs: Vec<String> = of_ck("U").iter().map(|l| l.split('|').nth(1).unwrap().to_string()).collect();
+            names.sort();
+            theirs.sort();
+            assert_eq!(names, theirs, "{name}");
+        }
+    }
 }

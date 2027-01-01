@@ -8,6 +8,7 @@
 
 mod actor;
 mod animation;
+mod hands;
 mod addon;
 mod attach;
 mod batch;

@@ -17,6 +17,7 @@ use openck_plugins::GlobalId;
 
 use crate::actor::USE_TRAITS;
 use crate::folders::{find, u32_at};
+use crate::hands::hands_of;
 use crate::model::ModelRef;
 use crate::{Form, Result, Session, other};
 
@@ -448,11 +449,13 @@ impl Session {
             "нет файла {p}")), |b| Ok(String::from_utf8_lossy(&b).into_owned())) };
         let bad = |e: openck_mesh::hkx::Error| crate::Error::Other(e.to_string());
         let sets = sets_of(&text(SETS)?, &path).map_err(bad)?;
+        let flags = self.open_form(race)?.bytes(b"VNAM").and_then(|b| u32_at(&b, 0)).unwrap_or(u32::MAX);
+        let hands = hands_of(&sets, flags);
         let clips = clips_of(&text(CLIPS)?, &path).map_err(bad)?.unwrap_or_default();
-        let mut out = EventData { sets: sets.iter().map(|s| s.name.clone()).collect(), ..Default::default() };
+        let mut out = EventData { sets: hands.iter().map(|h| h.name.clone()).collect(), ..Default::default() };
         let mut all: BTreeMap<String, Played> = BTreeMap::new();
-        for (i, s) in sets.iter().enumerate() {
-            for a in s.attacks.iter().filter(|a| !a.clips.is_empty() && events.iter().any(|e| e.0.eq_ignore_ascii_case(&a.event))) {
+        for (i, h) in hands.iter().enumerate() {
+            for a in sets[h.set].attacks.iter().filter(|a| !a.clips.is_empty() && events.iter().any(|e| e.0.eq_ignore_ascii_case(&a.event))) {
                 let e = all.entry(a.event.to_lowercase()).or_insert_with(|| (a.event.clone(), a.mirrored, BTreeMap::new()));
                 for c in &a.clips {
                     e.2.entry(c.clone()).or_default().push(i);
@@ -463,6 +466,9 @@ impl Session {
         for (event, mirrored, by_clip) in all.into_values() {
             let mut rows = Vec::new();
             let mut taken = BTreeSet::new();
+            // The CK sorts without letter case.
+            let mut by_clip: Vec<_> = by_clip.into_iter().collect();
+            by_clip.sort_by_key(|c| c.0.to_lowercase());
             for (name, sets) in by_clip {
                 if !only.is_empty() && !sets.iter().any(|i| only.contains(i)) {
                     continue;
