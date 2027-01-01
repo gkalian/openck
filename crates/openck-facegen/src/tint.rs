@@ -17,7 +17,7 @@ use crate::head::{find, form, text, u32_at};
 pub const SIZE: u32 = 512;
 
 /// The color before the first layer is gray 0.5 (docs/formats/facegen.md#facetint).
-const BASE: f32 = 127.5;
+const BASE: f64 = 127.5;
 
 /// How much the average color of a 4 × 4 block may differ from the finished file. BC3 losses in game files are
 /// up to 16.
@@ -296,23 +296,28 @@ impl<'a> Baker<'a> {
     }
 }
 
-/// Blend layers in order. The CK keeps a layer's opacity as a byte.
+/// The color as the CK writes it: cut down to a 4096th, then rounded (docs/formats/facegen.md#facetint).
+fn byte(x: f64) -> u8 {
+    // The sum may be slightly less than a whole number of steps.
+    let steps = (x * 4096.0 / 255.0 + 1e-6).floor();
+    (steps * 255.0 / 4096.0 + 0.5) as u8
+}
+
+/// Blend layers in order.
 pub(crate) fn blend(layers: &[(Mask, [u8; 3], f32)]) -> Image {
     let n = (SIZE * SIZE) as usize;
-    let opacity: Vec<f32> = layers.iter().map(|l| (l.2 * 255.0).round() / 255.0).collect();
     let mut rgba = Vec::with_capacity(n * 4);
     for i in 0..n {
         let mut p = [BASE; 3];
-        for ((mask, color, _), opacity) in layers.iter().zip(&opacity) {
-            let w = mask[i] * opacity;
+        for (mask, color, opacity) in layers {
+            let w = f64::from(mask[i]) * f64::from(*opacity);
             if w > 0.0 {
                 for (p, c) in p.iter_mut().zip(color) {
-                    *p = *p * (1.0 - w) + *c as f32 * w;
+                    *p = *p * (1.0 - w) + f64::from(*c) * w;
                 }
             }
         }
-        // Exactly half rounds up (127.5 × 99/255 = 49.5 → 50), while f32 gives slightly less.
-        rgba.extend(p.map(|x| (x + 0.5 + 1e-4) as u8));
+        rgba.extend(p.map(byte));
         rgba.push(255);
     }
     Image {

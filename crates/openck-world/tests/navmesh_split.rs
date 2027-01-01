@@ -142,3 +142,20 @@ fn nvmi_of_a_changed_navmesh_of_a_master() {
     set.reindex(p).unwrap();
     assert!(find(&rebuild::rebuild_navi(&set, p, Rules::default()).unwrap()) == Some(ck));
 }
+
+/// A triangle put between two free edges of a master's navmesh (A on three vertices, `tri-0 → tri-1`): the navmesh as the
+/// CK has written it, byte for byte.
+#[test]
+fn a_new_triangle_as_the_ck() {
+    let Some((set, p)) = load("tri-0.esp") else { return };
+    let world = World::build(&set).unwrap();
+    let id = set.to_global(p, FormId(0x78DEB));
+    let mut ed = Editor::new(&world, &set, p, None);
+    assert_eq!(ed.add_triangle(id, [53, 51, 49]).unwrap(), 64);
+    ed.compact().unwrap();
+    let edits = ed.edits().unwrap();
+    let ours = edits.iter().find(|e| e.navmesh.0 == 0x78DEB).map(|e| geometry_of(&e.record).unwrap().unwrap()).unwrap();
+    let ck = sample("tri-1.esp").remove(&0x78DEB).unwrap();
+    assert_eq!(ours.triangles[64], ck.triangles[64]);
+    assert_eq!(ours, ck);
+}

@@ -67,6 +67,24 @@ fn dialogue_and_story() {
     assert!(hard * 50 < sm.nodes.len());
 }
 
+/// Our view after a topic was dragged and saved in the CK (sample `2027-01-01-view`): it reads back, and our own move
+/// of the same topic gives the frame the CK drew.
+#[test]
+fn a_block_moved_in_the_ck() {
+    let Some(dir) = openck_testdata::ck_sample("2027-01-01-view") else { return };
+    let b = std::fs::read(dir.join("ck.xml")).unwrap();
+    let mut v = View::parse(&b).unwrap();
+    assert_eq!(v.to_bytes(), b);
+    let at = |v: &View, form: u32| v.nodes.iter().find(|n| n.form == Some(form)).map(|n| (n.id, n.bounds)).unwrap();
+    let (topic, was) = at(&v, 0x01000807);
+    let frame = at(&v, 0x01000802).1;
+    assert_eq!((was[0], was[1]), (88.0, 312.0));
+    v.place(topic, 25.0, 393.0).unwrap();
+    assert_ne!(at(&v, 0x01000802).1, frame);
+    v.place(topic, was[0], was[1]).unwrap();
+    assert_eq!(at(&v, 0x01000802).1, frame);
+}
+
 #[test]
 fn view_files() {
     let Some(data) = openck_testdata::data_dir() else { return };

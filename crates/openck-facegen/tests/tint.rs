@@ -183,3 +183,25 @@ fn body_tints() {
     let n = |k| st.get(&("Skyrim.esm".to_string(), k)).copied().unwrap_or(0);
     assert!(n("точно") > 2700 && n("иначе") == 0);
 }
+
+/// FaceTints fresh from the CK (sample `2027-01-01-facetint`, not compressed): five NPCs, four of them with half
+/// transparent war paint over the game's uncompressed masks. One of them is the same byte for byte, in the others 402
+/// bytes of 4 million differ by one; the reason is not known.
+#[test]
+fn fresh_ck() {
+    let Some(dir) = openck_testdata::ck_sample("2027-01-01-facetint") else { return };
+    let Some((set, fs)) = load() else { return };
+    let dir = dir.join("Textures/Actors/Character/FaceGenData/FaceTint");
+    let mut baker = Baker::new(&set, &fs);
+    for (plugin, folder, form) in [("Skyrim.esm", "Skyrim.esm", 0x1A6D5u32), ("Skyrim.esm", "Skyrim.esm", 0x6C868), ("Skyrim.esm", "Skyrim.esm", 0x1092F5), ("Dwarfsphere.esp", "OpenCK_ExtE.esp", 0x515F92), ("Dwarfsphere.esp", "OpenCK_ExtE.esp", 0x51B0A2)] {
+        let Some(p) = set.plugins.iter().position(|l| l.entry.name.eq_ignore_ascii_case(plugin)) else { continue };
+        let own = set.plugins[p].plugin.masters().len() as u32;
+        let id = set.to_global(p, openck_esp::FormId(own << 24 | form));
+        let ck = std::fs::read(dir.join(folder).join(format!("{form:08X}.dds"))).unwrap();
+        let ours = to_dds(&baker.bake(id).unwrap());
+        assert_eq!((ours.len(), &ours[..128]), (ck.len(), &ck[..128]));
+        let other = ours.iter().zip(&ck).filter(|(a, b)| a != b).count();
+        assert!(ours.iter().zip(&ck).all(|(a, b)| a.abs_diff(*b) <= 1), "{form:08X}");
+        assert!(other <= if form == 0x515F92 { 0 } else { 360 }, "{form:08X}: {other}");
+    }
+}

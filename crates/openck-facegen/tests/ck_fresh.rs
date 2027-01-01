@@ -85,3 +85,28 @@ fn nameless(n: &Nif) -> Nif {
     }
     n
 }
+
+/// The same by Ctrl+F4 in the object window (sample `2027-01-01-facetint`).
+#[test]
+fn geom_by_hotkey() {
+    let Some(data) = openck_testdata::data_dir() else { return };
+    let Some(dir) = openck_testdata::ck_sample("2027-01-01-facetint") else { return };
+    let dir = dir.join("Meshes/Actors/Character/FaceGenData/FaceGeom");
+    let root = data.parent().unwrap();
+    let Some(order) = LoadOrder::build(&data, &[("Dwarfsphere.esp".into(), true)], &[]).unwrap().with_masters_of("Dwarfsphere.esp").ok() else { return };
+    let set = PluginSet::load(&data, &order).unwrap();
+    let (fs, _) = DataFs::for_game(root, &order).unwrap();
+    let me = (order.entries.len() - 1) as u32;
+    let mut b = Builder::new(&set, &fs);
+    for (file, id) in [("Skyrim.esm/0001A6D5", 0x1A6D5), ("Skyrim.esm/0006C868", 0x6C868), ("Skyrim.esm/001092F5", 0x1092F5), ("OpenCK_ExtE.esp/00515F92", me << 24 | 0x515F92), ("OpenCK_ExtE.esp/0051B0A2", me << 24 | 0x51B0A2)] {
+        let ck = std::fs::read(dir.join(format!("{file}.NIF"))).unwrap();
+        let ours = nameless(&b.build(GlobalId(id)).unwrap());
+        let f = Nif::parse(&ck).unwrap();
+        assert_eq!((&ours.header.strings, ours.blocks.len()), (&f.header.strings, f.blocks.len()), "{file}");
+        for (x, y) in ours.blocks.iter().zip(&f.blocks) {
+            // The sample's plugin is a copy of the mod under a name of the same length.
+            let same = String::from_utf8_lossy(&x.data).replace("Dwarfsphere.esp", "OpenCK_ExtE.esp") == String::from_utf8_lossy(&y.data);
+            assert!(x.data == y.data || x.type_name == "BSShaderTextureSet" && same, "{file} {}", x.type_name);
+        }
+    }
+}
