@@ -127,3 +127,18 @@ fn nvmi_of_the_whole_cell() {
     assert_eq!(rebuilt(0), None, "its cell was not edited");
     assert_eq!(rebuilt(0x78DEB), Some(ck));
 }
+
+/// A master's navmesh that the plugin has a version of is no longer "not edited". The CK's NVMI, from a plugin of ours
+/// that it has saved.
+#[test]
+fn nvmi_of_a_changed_navmesh_of_a_master() {
+    let Some((mut set, p)) = load("../2027-01-01-world/ck-1.esp") else { return };
+    let navi = rebuild::navi_of(&set.plugins[p].plugin).unwrap().clone();
+    let find = |r: &openck_esp::Record| r.fields().unwrap().into_iter().find(|f| f.sig == NVMI && f.data[..4] == 0x79BBFu32.to_le_bytes()).map(|f| f.data.to_vec());
+    let ck = find(&navi).unwrap();
+    let mut without = navi.clone();
+    without.set_fields(navi.fields().unwrap().into_iter().filter(|f| f.sig != NVMI || f.data[..4] != 0x79BBFu32.to_le_bytes()).collect());
+    rebuild::apply(&mut openck_history::History::new(), &mut set.plugins[p].plugin, without).unwrap();
+    set.reindex(p).unwrap();
+    assert!(find(&rebuild::rebuild_navi(&set, p, Rules::default()).unwrap()) == Some(ck));
+}

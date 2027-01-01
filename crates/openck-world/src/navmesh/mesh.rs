@@ -459,6 +459,26 @@ impl Geometry {
         Some(last)
     }
 
+    /// Put each deleted triangle at a vertex of its own. Two at one vertex the CK takes for joined triangles with opposite
+    /// normals and fills its log with every pair of them on saving (2027-01-01: hundreds of megabytes).
+    pub fn spread_deleted(&mut self) {
+        let gone: Vec<usize> = (0..self.triangles.len()).filter(|t| self.degenerate(&self.triangles[*t])).collect();
+        let mut taken = BTreeSet::new();
+        let crowd: Vec<usize> = gone.into_iter().filter(|t| !taken.insert(self.triangles[*t].vertices[0])).collect();
+        let mut free = (0..self.vertices.len() as u16).filter(|v| !taken.contains(v)).collect::<Vec<_>>().into_iter();
+        for t in crowd {
+            let v = match free.next() {
+                Some(v) => v,
+                None => {
+                    let p = self.vertices[usize::from(self.triangles[t].vertices[0])];
+                    let Ok(v) = self.add_vertex(p) else { return };
+                    v
+                }
+            };
+            self.triangles[t].vertices = [v; 3];
+        }
+    }
+
     /// Set or clear triangle flags ([`EDITABLE_FLAGS`]).
     pub fn set_flags(&mut self, t: usize, mask: u16, on: bool) -> Result<()> {
         if mask & !EDITABLE_FLAGS != 0 {

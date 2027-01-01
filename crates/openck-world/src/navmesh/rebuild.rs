@@ -198,7 +198,7 @@ pub fn rebuild_navi_after(set: &PluginSet, p: usize, rules: Rules, edited: impl 
             continue;
         };
         let old = NavmeshInfo::decode(&f.data).ok();
-        let merged = merge(old.as_ref(), new);
+        let merged = touched(set, p, merge(old.as_ref(), new));
         if old.as_ref() == Some(&merged) {
             infos.push(f.clone());
         } else {
@@ -208,7 +208,7 @@ pub fn rebuild_navi_after(set: &PluginSet, p: usize, rules: Rules, edited: impl 
     // The navmesh was not in the plugin's NAVI: flags, island and order come from the master's NVMI, if there is one.
     for (id, new) in mine {
         let old = master_info(set, p, set.to_global(p, FormId(id)));
-        infos.push(Field::new(NVMI, merge(old.as_ref(), new).encode()));
+        infos.push(Field::new(NVMI, touched(set, p, merge(old.as_ref(), new)).encode()));
     }
     // One without an NVMI in the masters (Navmesh Gen Cell) does not get it here either.
     for (id, island) in beside.into_values() {
@@ -230,6 +230,16 @@ pub fn rebuild_navi_after(set: &PluginSet, p: usize, rules: Rules, edited: impl 
             .cloned(),
     );
     Ok(Record::new(header, out))
+}
+
+/// The NVMI of a navmesh the plugin has a version of. The CK takes [`info_flags::NOT_EDITED`] off a master's navmesh once
+/// a plugin has it (sample 2027-01-01, `079BBF`); no plugin of the game keeps the flag on such a navmesh.
+fn touched(set: &PluginSet, p: usize, mut i: NavmeshInfo) -> NavmeshInfo {
+    let id = set.to_global(p, FormId(i.navmesh));
+    if set.plugins[p].masters.iter().any(|m| set.record(*m, id).is_some()) {
+        i.flags &= !info_flags::NOT_EDITED;
+    }
+    i
 }
 
 /// The same NVMI with another island; the previous one stays if it still fits ([`merge`]).

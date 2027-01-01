@@ -317,6 +317,29 @@ fn vertices_move_together() {
     assert_eq!(g, before, "an error leaves everything in place");
 }
 
+/// No two deleted triangles at one vertex: the CK takes those for joined ones.
+#[test]
+fn deleted_lie_apart() {
+    let mut g = sheet();
+    let (live, at) = (g.triangles[7].vertices, g.vertices.clone());
+    for t in &mut g.triangles[..7] {
+        *t = Triangle { vertices: [0; 3], edges: [-1; 3], ..*t };
+    }
+    g.spread_deleted();
+    let places = |g: &Geometry| g.triangles.iter().filter(|t| g.degenerate(t)).map(|t| t.vertices[0]).collect::<std::collections::BTreeSet<_>>().len();
+    assert_eq!((places(&g), g.triangles[7].vertices, &g.vertices), (7, live, &at));
+    let done = g.clone();
+    g.spread_deleted();
+    assert_eq!(g, done, "nothing to do the second time");
+    // More of them than vertices: new ones at the same place.
+    g.vertices.truncate(3);
+    g.triangles.truncate(7);
+    g.triangles.iter_mut().for_each(|t| t.vertices = [1; 3]);
+    g.spread_deleted();
+    assert_eq!((places(&g), g.vertices.len()), (7, 7));
+    assert!(g.vertices[3..].iter().all(|v| *v == at[1]));
+}
+
 /// Depth first, the edges in turn; transitions are not followed.
 #[test]
 fn piece_order() {

@@ -967,6 +967,7 @@ impl<'a> Editor<'a> {
             if g.triangles.is_empty() {
                 return Err(Error::Empty(*id));
             }
+            g.spread_deleted();
             let unreached = g.mark_reachable();
             g.grid = grid::build(&g);
             let mut record = l.record.clone();
