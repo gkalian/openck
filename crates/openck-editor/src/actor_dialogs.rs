@@ -6,8 +6,9 @@ use eframe::egui::Align;
 use crate::actor::{ATTACKS, FACTIONS, PACKAGES, PERKS, SPELLS};
 use crate::items::KEYWORDS;
 use crate::layout::W::*;
-use crate::layout::{At, Page};
-use crate::{animation_pages as moves, follow, person};
+use crate::layout::{At, Page, What};
+use crate::race_dialogs::attack_flags;
+use crate::{animation_pages as moves, attacks, follow, person};
 
 
 #[rustfmt::skip]
@@ -159,8 +160,39 @@ static SOUNDS_AT: [At; 6] = [
 ];
 
 #[rustfmt::skip]
-static ATTACKS_AT: [At; 1] = [
-    At((7, 7, 244, 235), From(11, &Grid(&ATTACKS))),
+static ATTACKS_AT: [At; 32] = [
+    At((7, 10, 97, 8), Text("Override from Behavior Graph", Align::Min)),
+    At((107, 8, 74, 12), From(11, &Attack(&V(b"ATKR", "Override from Behavior Graph")))),
+    At((7, 19, 28, 8), Text("Attacks:", Align::Min)),
+    At((7, 28, 247, 100), From(11, &Own(attacks::table))),
+    At((7, 146, 20, 8), Text("Event", Align::Min)),
+    At((164, 146, 42, 8), Text("Attack Angle", Align::Min)),
+    At((7, 161, 42, 8), Text("Damage Mult", Align::Min)),
+    At((164, 161, 39, 8), Text("Strike Angle", Align::Min)),
+    At((164, 175, 41, 8), Text("Knockdown", Align::Min)),
+    At((7, 176, 48, 8), Text("Attack Chance", Align::Min)),
+    At((7, 191, 26, 8), Text("Stagger", Align::Min)),
+    At((7, 206, 50, 8), Text("Recovery Time", Align::Min)),
+    At((7, 221, 50, 8), Text("Stamina Mult", Align::Min)),
+    At((7, 235, 38, 8), Text("Attack Spell", Align::Min)),
+    At((7, 250, 40, 8), Text("Attack Type", Align::Min)),
+    At((57, 143, 95, 14), From(11, &Attack(&El(&ATTACKS, 0)))),
+    At((214, 143, 40, 14), From(11, &Attack(&El(&ATTACKS, 4)))),
+    At((57, 159, 40, 14), From(11, &Attack(&El(&ATTACKS, 1)))),
+    At((214, 159, 40, 14), From(11, &Attack(&El(&ATTACKS, 5)))),
+    At((57, 174, 40, 14), From(11, &Attack(&El(&ATTACKS, 2)))),
+    At((214, 174, 40, 14), From(11, &Attack(&El(&ATTACKS, 7)))),
+    At((57, 189, 40, 14), From(11, &Attack(&El(&ATTACKS, 6)))),
+    At((57, 203, 40, 14), From(11, &Attack(&El(&ATTACKS, 8)))),
+    At((57, 218, 40, 14), From(11, &Attack(&El(&ATTACKS, 9)))),
+    At((57, 233, 95, 12), From(11, &Attack(&El(&ATTACKS, 3)))),
+    At((57, 247, 95, 12), From(11, &Attack(&El(&ATTACKS, 10)))),
+    At((163, 190, 59, 10), From(11, &Attack(&In(attack_flags, "Power Attack", What::Bit(2))))),
+    At((163, 202, 66, 10), From(11, &Attack(&In(attack_flags, "Ignore Weapon", What::Bit(0))))),
+    At((163, 214, 54, 10), From(11, &Attack(&In(attack_flags, "Bash Attack", What::Bit(1))))),
+    At((163, 226, 51, 10), From(11, &Attack(&In(attack_flags, "Left Attack", What::Bit(3))))),
+    At((163, 238, 66, 10), From(11, &Attack(&In(attack_flags, "Rotating Attack", What::Bit(4))))),
+    At((91, 267, 61, 13), From(11, &Own(attacks::own))),
 ];
 
 #[rustfmt::skip]

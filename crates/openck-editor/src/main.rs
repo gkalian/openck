@@ -43,6 +43,7 @@ mod microphone;
 mod model_window;
 mod actor;
 mod animation_pages;
+mod attacks;
 mod actor_dialogs;
 mod outdoor_dialogs;
 mod outdoor_knobs;

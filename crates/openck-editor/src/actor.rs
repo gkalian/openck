@@ -87,7 +87,7 @@ fn attack_number(form: &Form, at: &[u16], i: usize, col: usize) -> String {
 
 fn attack_flag(form: &Form, at: &[u16], i: usize, bit: u32) -> String {
     let on = number(form, at, i, ATTACKS.cols[11]).is_some_and(|x| x >> bit & 1 == 1);
-    if on { crate::i18n::tl("Yes").into() } else { String::new() }
+    if on { "*".into() } else { String::new() }
 }
 
 const ATTACK_TABLE: Table = &[

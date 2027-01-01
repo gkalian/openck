@@ -3261,6 +3261,8 @@ static PAIRS: &[(&str, &str)] = &[
     ("Attack Spell", "Заклинание атаки"),
     ("Attack on Sight", "Нападать сразу"),
     ("Attacks:", "Атаки:"),
+    ("Override Data", "Свои данные"),
+    ("Override from Behavior Graph", "Из графа поведения"),
     ("Available Hair Colors", "Доступные цвета волос"),
     ("Available Morphs", "Доступные формы"),
     ("Avoids Roads", "Избегает дорог"),

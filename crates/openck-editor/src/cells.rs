@@ -147,7 +147,7 @@ fn cell_text(c: &CellRow, col: CellCol) -> String {
         CellCol::Coords => match c.kind {
             CellKind::Interior => "Interior".into(),
             CellKind::Exterior { x, y, .. } => format!("{x}, {y}"),
-            // Not a word of the CK's: how it shows this cell is unknown.
+            // Not a word of the CK's: its list does not have this cell.
             CellKind::Persistent { .. } => "Persistent".into(),
         },
         CellCol::Location => c.location.clone(),

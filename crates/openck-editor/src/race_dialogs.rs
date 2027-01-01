@@ -17,7 +17,7 @@ fn attacks(form: &Form, _: &FormView) -> Option<(Path, &'static str)> {
     Some((form.list(ATTACKS.name)?, ""))
 }
 
-fn attack_flags(form: &Form, view: &FormView) -> Option<(Path, &'static str)> {
+pub fn attack_flags(form: &Form, view: &FormView) -> Option<(Path, &'static str)> {
     Some((of_chosen(form, view, &ATTACKS, &form.list(ATTACKS.name)?, 0)?, "Attack Flags"))
 }
 

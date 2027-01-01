@@ -134,6 +134,8 @@ pub struct FormView {
     /// Whose data a part of an actor is, by its template and the number of the part; those actors.
     givers: HashMap<(GlobalId, u32), Option<GlobalId>>,
     pub others: HashMap<GlobalId, Form>,
+    /// The attacks of an actor with those of its race.
+    pub attacks: Option<crate::attacks::Merged>,
     /// The template of the package, and all of them.
     template: Option<(u32, Option<Package>)>,
     pub templates: Option<Choices>,
@@ -325,6 +327,7 @@ impl FormView {
         self.templates = None;
         self.givers.clear();
         self.others.clear();
+        self.attacks = None;
         self.conds.stale();
         self.refs.stale();
         self.reference.stale();

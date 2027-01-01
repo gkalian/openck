@@ -114,6 +114,8 @@ pub enum W {
     Lit(u8, &'static W),
     /// The same control with another text when nothing is chosen in it: the CK says `DEFAULT` for some forms.
     Blank(&'static str, &'static W),
+    /// A control of the chosen attack of an actor: its own or, grey, that of its race.
+    Attack(&'static W),
     /// Drawn by code of its own.
     Own(fn(&mut Ui, &mut Session, &mut Form, &mut FormView)),
 }
@@ -366,7 +368,7 @@ fn label_of(w: &W) -> &'static str {
         W::Pick(..) => "Select Color",
         W::One(.., l) => l,
         W::In(_, l, _) => l,
-        W::When(_, w) | W::From(_, w) | W::Lit(_, w) | W::Blank(_, w) => label_of(w),
+        W::When(_, w) | W::From(_, w) | W::Lit(_, w) | W::Blank(_, w) | W::Attack(w) => label_of(w),
         W::Own(_) | W::Conds | W::CondsOf(_) | W::Place(_) | W::Tabs(_) | W::Browse(_) => "",
         W::Text(l, _) | W::Box(l) | W::Radio(_, _, l) | W::Unless(_, _, _, l) | W::Sound(_, l) | W::Edit(_, _, l) => l,
         W::El(l, k) => l.cols[*k].2,
@@ -758,7 +760,7 @@ pub fn models(ws: &'static [W], out: &mut Vec<(S4, S4, &'static str)>) {
             }
             W::Place(at) => at.iter().for_each(|a| one(&a.1, out)),
             W::Tabs(pages) => pages.iter().flat_map(|p| p.cols).for_each(|c| models(c, out)),
-            W::When(_, w) | W::From(_, w) | W::Lit(_, w) | W::Blank(_, w) => one(w, out),
+            W::When(_, w) | W::From(_, w) | W::Lit(_, w) | W::Blank(_, w) | W::Attack(w) => one(w, out),
             _ => {}
         }
     }
@@ -808,7 +810,7 @@ pub fn placed(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView
     widget(ui, s, form, view, w);
 }
 
-fn widget(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, w: &'static W) {
+pub fn widget(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, w: &'static W) {
     match *w {
         W::Id => {
             if let Some(p) = form.path(b"EDID").filter(|_| view.exact) {
@@ -911,6 +913,7 @@ fn widget(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, w:
             }
             None => widget(ui, s, form, view, w),
         },
+        W::Attack(w) => crate::attacks::field(ui, s, form, view, w),
         W::Blank(text, w) => {
             view.blank = Some(text);
             widget(ui, s, form, view, w);
@@ -1852,7 +1855,7 @@ fn types_of(form: &Form, list: &[u16], col: (u16, &'static str, &'static str)) -
 }
 
 /// The text of a column of element `i`.
-fn text_in(s: &Session, form: &Form, view: &FormView, at: &[u16], i: usize, c: (u16, &'static str, &'static str)) -> String {
+pub fn text_in(s: &Session, form: &Form, view: &FormView, at: &[u16], i: usize, c: (u16, &'static str, &'static str)) -> String {
     let text = place(form, at, i, c).and_then(|(p, def, f)| {
         let v = form.value.get_path(&p)?;
         match (f, v) {
@@ -2436,7 +2439,7 @@ mod tests {
         for w in ws {
             f(w);
             match w {
-                W::When(_, x) | W::From(_, x) | W::Lit(_, x) | W::Blank(_, x) => walk(std::slice::from_ref(*x), f),
+                W::When(_, x) | W::From(_, x) | W::Lit(_, x) | W::Blank(_, x) | W::Attack(x) => walk(std::slice::from_ref(*x), f),
                 W::Place(x) => x.iter().for_each(|a| walk(std::slice::from_ref(&a.1), f)),
                 W::Tabs(x) => x.iter().flat_map(|p| p.cols).for_each(|c| walk(c, f)),
                 _ => {}
@@ -2879,9 +2882,11 @@ mod tests {
                 assert!(!f.is_changed(), "{}: drawing changed the form", s.describe(g));
                 for (i, w) in all(l).into_iter().enumerate() {
                     if let W::In(at, name, what) = *w {
-                        let there = at(&f, &view);
+                        // The attacks of an actor are drawn from a copy that has those of the race too.
+                        let f = view.attacks.as_ref().map_or(&f, |m| m.form());
+                        let there = at(f, &view);
                         *seen.entry((l.sig, i, name)).or_insert(false) |= there.is_some();
-                        assert!(there.is_none_or(|(p, x)| suits(&f, &p, x, what)), "{} {i} {name}", s.describe(g));
+                        assert!(there.is_none_or(|(p, x)| suits(f, &p, x, what)), "{} {i} {name}", s.describe(g));
                     }
                 }
                 // Writing back what was read gives the same bytes.
