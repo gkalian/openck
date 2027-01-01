@@ -223,10 +223,11 @@ static ACTOR_PAGES: [Page; 13] = [
 
 /// Those the record of a placed projectile or hazard can have.
 #[rustfmt::skip]
-static SHOT_PAGES: [Page; 11] = [
+static SHOT_PAGES: [Page; 12] = [
     // Those the CK gives to every base it says nothing special of.
     page!("3D Data", &[At(ALL, Own(knobs::three_d))]),
     page!("Ownership", &OWNER_AT),
+    page!("Extra", &[At(ALL, Own(knobs::extra))]),
     page!("Reflected by", &REFLECTED_AT),
     page!("Linked Ref", &LINKED_AT),
     page!("Linked From", &FROM_AT),

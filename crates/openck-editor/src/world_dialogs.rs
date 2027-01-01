@@ -4,7 +4,7 @@
 use eframe::egui::Align;
 use openck_session::Form;
 
-use crate::columns::{INDEX, TYPE, left};
+use crate::columns::{INDEX, LETTERS, TYPE, left};
 use crate::dialogs::NAV;
 use crate::follow;
 use crate::forms::FormView;
@@ -21,7 +21,7 @@ static TELEPORTS: List = List {
 };
 
 static FORMS: List = List {
-    table: &[(left("Index", 0.1), INDEX), (left("Type", 0.25), TYPE), (left("Editor ID", 0.65), Show::Form(0))],
+    table: &[(left("Index", 0.1), INDEX), (left("Type", 0.25), LETTERS), (left("Editor ID", 0.65), Show::Form(0))],
     ..List::new("FormIDs", "Forms", &[(0, "", "Form")])
 };
 
@@ -42,11 +42,11 @@ static STATIC_AT: [At; 31] = [
     At((195, 36, 60, 11), Head(1 << 2, "Never Fades")),
     At((116, 52, 142, 14), When(has_lod, &Under("Distant LOD", "Specify distant LOD meshes..."))),
     At((12, 54, 82, 11), Head(1 << 15, "Has Distant LOD")),
-    At((12, 70, 104, 16), When(has_lod, &Head(1 << 17, "Uses High-Detail LOD Texture"))),
-    At((116, 71, 112, 11), When(has_lod, &Head(1 << 7, "Add-On LOD Object"))),
-    At((12, 86, 104, 19), When(has_lod, &Head(1 << 28, "Show in world map (ref must be in sky cell)"))),
+    At((12, 70, 104, 16), Head(1 << 17, "Uses High-Detail LOD Texture")),
+    At((116, 71, 112, 11), Head(1 << 7, "Add-On LOD Object")),
+    At((12, 86, 104, 19), Head(1 << 28, "Show in world map (ref must be in sky cell)")),
     At((116, 90, 58, 11), Head(1 << 19, "Has Currents")),
-    At((12, 109, 73, 10), F(b"DNAM", "Considered Snow", "Considered Snow")),
+    At((12, 109, 73, 10), B(b"DNAM", "Considered Snow", 0, "Considered Snow")),
     At((230, 127, 27, 14), Edit(b"MODL", b"MODT", "Model")),
     At((38, 128, 186, 12), Model(b"MODL", b"MODT", "Model")),
     At((10, 130, 22, 8), Text("Model", Align::Max)),
@@ -120,12 +120,12 @@ static ACTIVATOR_AT: [At; 53] = [
     At((296, 61, 75, 11), Head(1 << 29, "Child Can Use")),
     At((415, 67, 30, 15), F(b"PNAM", "Blue", "B")),
     At((13, 68, 27, 13), Text("Activate", Align::Max)),
-    At((43, 68, 141, 13), Sound(b"SNAM", "Looping")),
+    At((43, 68, 141, 13), Sound(b"VNAM", "Activate")),
     At((404, 70, 8, 10), Text("B", Align::Max)),
     At((201, 75, 60, 11), Head(1 << 6, "Has Tree LOD")),
     At((296, 75, 75, 11), Head(1 << 8, "Must Update Anims")),
     At((13, 84, 27, 13), Text("Looping", Align::Max)),
-    At((43, 84, 141, 13), Sound(b"VNAM", "Activate")),
+    At((43, 84, 141, 13), Sound(b"SNAM", "Looping")),
     At((415, 86, 30, 23), Color(b"PNAM", "", "")),
     At((201, 89, 92, 11), Head(1 << 20, "Ignore Object Interaction")),
     At((296, 89, 92, 11), B(b"FNAM", "", 1, "Ignored by Sandbox")),
@@ -244,7 +244,7 @@ static LIGHT_AT: [At; 70] = [
     At((186, 112, 102, 13), Icon(b"MICO", "Message Icon")),
     At((293, 112, 27, 13), Browse(b"MICO")),
     At((33, 126, 48, 12), F(b"DATA", "Radius", "Radius")),
-    At((122, 126, 48, 12), When(things::is_spot, &F(b"DATA", "Near Clip", "Near Clip"))),
+    At((122, 126, 48, 12), F(b"DATA", "Near Clip", "Near Clip")),
     At((86, 127, 32, 10), Text("Near Clip", Align::Max)),
     At((7, 128, 22, 8), Text("Radius", Align::Max)),
     At((211, 134, 56, 12), When(follow::carried, &F(b"DATA", "Weight", "Weight"))),
@@ -300,16 +300,16 @@ static FLORA_AT: [At; 32] = [
     At((190, 36, 25, 18), Text("Harvest Sound", Align::Max)),
     At((37, 39, 103, 12), Model(b"MODL", b"MODT", "Model")),
     At((146, 39, 24, 13), Edit(b"MODL", b"MODT", "Model")),
-    At((219, 39, 105, 12), V(b"SNAM", "Harvest Sound")),
+    At((219, 39, 105, 12), When(things::has_fruit, &V(b"SNAM", "Harvest Sound"))),
     At((7, 40, 25, 10), Text("Model", Align::Max)),
-    At((219, 57, 35, 12), F(b"PFPC", "Spring", "Spring")),
-    At((289, 57, 35, 12), F(b"PFPC", "Fall", "Fall")),
+    At((219, 57, 35, 12), When(things::has_fruit, &F(b"PFPC", "Spring", "Spring"))),
+    At((289, 57, 35, 12), When(things::has_fruit, &F(b"PFPC", "Fall", "Fall"))),
     At((17, 58, 37, 10), Text("Keywords", Align::Min)),
     At((181, 58, 34, 10), Text("Spring", Align::Max)),
     At((257, 58, 25, 10), Text("Fall", Align::Max)),
     At((17, 69, 152, 101), KEYWORDS),
-    At((219, 72, 35, 12), F(b"PFPC", "Summer ", "Summer ")),
-    At((289, 72, 35, 12), F(b"PFPC", "Winter", "Winter")),
+    At((219, 72, 35, 12), When(things::has_fruit, &F(b"PFPC", "Summer ", "Summer "))),
+    At((289, 72, 35, 12), When(things::has_fruit, &F(b"PFPC", "Winter", "Winter"))),
     At((181, 73, 34, 10), Text("Summer", Align::Max)),
     At((257, 73, 25, 10), Text("Winter", Align::Max)),
     At((177, 100, 154, 18), Destruct),
@@ -342,13 +342,13 @@ static TREE_AT: [At; 32] = [
     At((51, 159, 122, 12), V(b"PFIG", "Ingredient")),
     At((13, 161, 34, 10), Text("Ingredient", Align::Max)),
     At((22, 175, 25, 18), Text("Harvest Sound", Align::Max)),
-    At((51, 177, 122, 12), V(b"SNAM", "Harvest Sound")),
-    At((51, 195, 43, 12), F(b"PFPC", "Spring", "Spring")),
-    At((130, 195, 43, 12), F(b"PFPC", "Fall", "Fall")),
+    At((51, 177, 122, 12), When(things::has_fruit, &V(b"SNAM", "Harvest Sound"))),
+    At((51, 195, 43, 12), When(things::has_fruit, &F(b"PFPC", "Spring", "Spring"))),
+    At((130, 195, 43, 12), When(things::has_fruit, &F(b"PFPC", "Fall", "Fall"))),
     At((13, 196, 34, 10), Text("Spring", Align::Max)),
     At((98, 196, 25, 10), Text("Fall", Align::Max)),
-    At((51, 210, 43, 12), F(b"PFPC", "Summer", "Summer")),
-    At((130, 210, 43, 12), F(b"PFPC", "Winter", "Winter")),
+    At((51, 210, 43, 12), When(things::has_fruit, &F(b"PFPC", "Summer", "Summer"))),
+    At((130, 210, 43, 12), When(things::has_fruit, &F(b"PFPC", "Winter", "Winter"))),
     At((13, 211, 34, 10), Text("Summer", Align::Max)),
     At((98, 211, 25, 10), Text("Winter", Align::Max)),
     At((39, 232, 50, 14), Press(Push::Ok)),
@@ -405,7 +405,7 @@ static FURNITURE_AT: [At; 43] = [
 ];
 
 #[rustfmt::skip]
-static KEY_AT: [At; 33] = [
+static KEY_AT: [At; 27] = [
     At((166, 7, 159, 98), Box("Scripts")),
     At((38, 7, 118, 12), Id),
     At((7, 8, 25, 10), Text("ID", Align::Max)),
@@ -426,12 +426,6 @@ static KEY_AT: [At; 33] = [
     At((94, 129, 52, 8), Text("Putdown Sound", Align::Center)),
     At((7, 141, 72, 14), Sound(b"YNAM", "Pickup Sound")),
     At((84, 141, 72, 14), Sound(b"ZNAM", "Putdown Sound")),
-    At((243, 154, 12, 13), Icon(b"ICON", "Inventory image")),
-    At((256, 154, 8, 13), Browse(b"ICON")),
-    At((265, 158, 7, 9), Picture(b"ICON")),
-    At((246, 169, 9, 13), Icon(b"MICO", "Message Icon")),
-    At((258, 169, 6, 13), Browse(b"MICO")),
-    At((267, 173, 8, 8), Picture(b"MICO")),
     At((7, 178, 111, 8), Text("Model", Align::Center)),
     At((125, 188, 27, 13), Edit(b"MODL", b"MODT", "Model")),
     At((8, 189, 111, 12), Model(b"MODL", b"MODT", "Model")),
@@ -637,25 +631,6 @@ static FORM_LIST_AT: [At; 9] = [
 ];
 
 #[rustfmt::skip]
-static KEYWORD_AT: [At; 15] = [
-    At((11, 25, 149, 65), Box("Marker Color")),
-    At((29, 7, 132, 12), Id),
-    At((7, 9, 12, 10), Text("ID", Align::Max)),
-    At((29, 36, 30, 15), F(b"CNAM", "Red", "R")),
-    At((93, 36, 32, 23), Color(b"CNAM", "", "")),
-    At((19, 39, 8, 10), Text("R", Align::Max)),
-    At((29, 52, 30, 15), F(b"CNAM", "Green", "G")),
-    At((19, 55, 8, 10), Text("G", Align::Max)),
-    At((65, 66, 84, 16), Pick(b"CNAM", "")),
-    At((29, 69, 30, 15), F(b"CNAM", "Blue", "B")),
-    At((19, 73, 8, 10), Text("B", Align::Max)),
-    At((30, 101, 50, 14), Press(Push::Ok)),
-    At((96, 101, 50, 14), Press(Push::Cancel)),
-    At((7, 123, 60, 11), Press(Push::All)),
-    At((116, 121, 50, 14), Press(Push::Apply)),
-];
-
-#[rustfmt::skip]
 static GLOBAL_AT: [At; 13] = [
     At((8, 33, 135, 36), Box("Variable Type")),
     At((34, 10, 94, 12), Id),
@@ -663,7 +638,7 @@ static GLOBAL_AT: [At; 13] = [
     At((15, 49, 32, 8), One(b"FNAM", "", -1, 115, "Short")),
     At((61, 49, 33, 8), One(b"FNAM", "", -1, 108, "Long")),
     At((104, 49, 32, 8), One(b"FNAM", "", -1, 102, "Float")),
-    At((34, 84, 105, 12), V(b"FLTV", "Value")),
+    At((34, 84, 105, 12), Own(things::global_value)),
     At((10, 86, 20, 10), Text("Value", Align::Max)),
     At((13, 106, 44, 10), Head(1 << 6, "Constant")),
     At((15, 136, 50, 14), Press(Push::Ok)),
@@ -767,6 +742,6 @@ pub static LEVELED_SPELL: Layout = Layout { sig: b"LVSP", size: [387.0, 242.0], 
 pub static RECIPE: Layout = Layout { sig: b"COBJ", size: [499.0, 311.0], top: &[&[Place(&RECIPE_AT)]], pages: &[] };
 pub static OUTFIT: Layout = Layout { sig: b"OTFT", size: [233.0, 236.0], top: &[&[Place(&OUTFIT_AT)]], pages: &[] };
 pub static FORM_LIST: Layout = Layout { sig: b"FLST", size: [203.0, 235.0], top: &[&[Place(&FORM_LIST_AT)]], pages: &[] };
-pub static KEYWORD: Layout = Layout { sig: b"KYWD", size: [173.0, 140.0], top: &[&[Place(&KEYWORD_AT)]], pages: &[] };
+pub static KEYWORD: Layout = Layout { sig: b"KYWD", size: [206.0, 126.0], top: &[&[Place(&crate::rule_dialogs::ACTION_AT)]], pages: &[] };
 pub static GLOBAL: Layout = Layout { sig: b"GLOB", size: [150.0, 187.0], top: &[&[Place(&GLOBAL_AT)]], pages: &[] };
 pub static PROJECTILE: Layout = Layout { sig: b"PROJ", size: [321.0, 373.0], top: &[&[Place(&PROJECTILE_AT)]], pages: &[] };

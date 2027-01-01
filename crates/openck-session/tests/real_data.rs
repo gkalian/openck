@@ -1261,3 +1261,27 @@ fn animations() {
         assert!(far(&[(x, 1.0)]) > 0.1, "{x}");
     }
 }
+
+/// The cells and the actors of locations against the lists of the CK's window.
+#[test]
+fn locations_of_the_ck() {
+    let (Some(data), Some(dir)) = (openck_testdata::data_dir(), openck_testdata::ck_sample("2027-01-01-windows")) else { return };
+    let game = data.parent().unwrap().to_path_buf();
+    let mut s = Session::open(&OpenOptions { game, plugins: vec!["Skyrim.esm".into()], active: Active::New("OpenCK-locations-test.esp".into()) }).unwrap();
+    s.build_world().unwrap();
+    let ids: std::collections::HashMap<String, GlobalId> = s.forms_of(Sig(*b"LCTN")).into_iter().map(|g| (s.editor_id(g), g)).collect();
+    let text = std::fs::read_to_string(dir.join("locations.txt")).unwrap();
+    let mut bad = 0;
+    for line in text.lines() {
+        let mut w = line.split_whitespace();
+        let (name, kind) = (w.next().unwrap(), w.next().unwrap());
+        let want: BTreeSet<GlobalId> = w.map(|x| GlobalId(u32::from_str_radix(x, 16).unwrap())).collect();
+        let cells = s.cells_of_location(ids[name]);
+        let got: BTreeSet<GlobalId> = if kind == "Cells" { cells.iter().map(|c| c.0).collect() } else { s.actors_of_location(ids[name]).iter().map(|a| a.0).collect() };
+        let hex = |v: &BTreeSet<GlobalId>, w: &BTreeSet<GlobalId>| v.difference(w).map(|g| format!("{:08X}", g.0)).collect::<Vec<_>>();
+        let (more, less) = (hex(&got, &want), hex(&want, &got));
+        eprintln!("{name} {kind}: {} лишние {more:?} нет {less:?}", want.len());
+        bad += more.len() + less.len();
+    }
+    assert_eq!(bad, 0);
+}

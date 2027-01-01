@@ -44,6 +44,8 @@ pub enum Slot {
     SceneEnd,
     /// A scene phase: `on_completion` means on completion, otherwise on start.
     Phase { phase: u32, on_completion: bool },
+    /// A timer of a scene by the number of its action (`INAM`): it runs when the time is over.
+    Timer { action: u32 },
     /// A quest stage and the journal entry index in it.
     Stage { stage: u32, log_entry: u32 },
     /// A perk entry point by index.
@@ -55,7 +57,7 @@ impl Slot {
         match self {
             Slot::InfoBegin | Slot::InfoEnd => Kind::Info,
             Slot::PackageBegin | Slot::PackageEnd | Slot::PackageChange => Kind::Package,
-            Slot::SceneBegin | Slot::SceneEnd | Slot::Phase { .. } => Kind::Scene,
+            Slot::SceneBegin | Slot::SceneEnd | Slot::Phase { .. } | Slot::Timer { .. } => Kind::Scene,
             Slot::Stage { .. } => Kind::Quest,
             Slot::PerkEntry { .. } => Kind::Perk,
         }
@@ -171,8 +173,8 @@ pub fn bind(vmad: &mut Vmad, slot: Slot, file: &str, function: &str) -> Result<O
     let fname = || function.as_bytes().to_vec();
     let old = match (fr, slot) {
         (Fragments::Info(e) | Fragments::Pack(e), s) => set_event(e, s.event_bit().unwrap(), fb, function),
-        (Fragments::Scene(sc), Slot::Phase { phase, on_completion }) => {
-            let flags = if on_completion { 2 } else { 1 };
+        (Fragments::Scene(sc), Slot::Phase { .. } | Slot::Timer { .. }) => {
+            let (phase, flags) = phase_key(slot);
             let new = PhaseFragment {
                 flags,
                 phase,
@@ -183,10 +185,13 @@ pub fn bind(vmad: &mut Vmad, slot: Slot, file: &str, function: &str) -> Result<O
             match sc.phases.iter_mut().find(|p| p.phase == phase && p.flags == flags) {
                 Some(p) => Some(String::from_utf8_lossy(&std::mem::replace(p, new).function).into_owned()),
                 None => {
-                    let keys: Vec<u32> = sc.phases.iter().map(|p| p.phase).collect();
+                    // Timers stand before phases, each with numbers of their own.
+                    let timers = sc.phases.iter().filter(|p| p.flags == 0).count();
+                    let (from, of) = if flags == 0 { (0, &sc.phases[..timers]) } else { (timers, &sc.phases[timers..]) };
+                    let keys: Vec<u32> = of.iter().map(|p| p.phase).collect();
                     // Within one phase, OnStart comes before OnCompletion.
-                    let at = group_place(&keys, phase, |pos| if on_completion { pos[pos.len() - 1] + 1 } else { pos[0] });
-                    sc.phases.insert(at, new);
+                    let at = group_place(&keys, phase, |pos| if flags == 2 { pos[pos.len() - 1] + 1 } else { pos[0] });
+                    sc.phases.insert(from + at, new);
                     None
                 }
             }
@@ -247,6 +252,15 @@ pub fn bind(vmad: &mut Vmad, slot: Slot, file: &str, function: &str) -> Result<O
     Ok(old)
 }
 
+/// The number and the flags of a fragment in the list of phases of a scene.
+fn phase_key(slot: Slot) -> (u32, u8) {
+    match slot {
+        Slot::Phase { phase, on_completion } => (phase, if on_completion { 2 } else { 1 }),
+        Slot::Timer { action } => (action, 0),
+        _ => unreachable!("not of the list"),
+    }
+}
+
 /// Unbind a fragment from a slot; return the function name. The script and the function in the PSC are not touched: the
 /// caller removes them ([`crate::fragments::Source::remove_fragment`]) if the function is no longer needed anywhere.
 pub fn unbind(vmad: &mut Vmad, slot: Slot) -> Option<String> {
@@ -257,8 +271,8 @@ pub fn unbind(vmad: &mut Vmad, slot: Slot) -> Option<String> {
     }
     match (fr, slot) {
         (Fragments::Info(e) | Fragments::Pack(e), s) => clear_event(e, s.event_bit()?),
-        (Fragments::Scene(sc), Slot::Phase { phase, on_completion }) => {
-            let flags = if on_completion { 2 } else { 1 };
+        (Fragments::Scene(sc), Slot::Phase { .. } | Slot::Timer { .. }) => {
+            let (phase, flags) = phase_key(slot);
             let i = sc.phases.iter().position(|p| p.phase == phase && p.flags == flags)?;
             Some(name(&sc.phases.remove(i).function))
         }

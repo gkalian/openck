@@ -30,8 +30,13 @@ fn slope(h: &[f32], r: usize, c: usize) -> Vec3 {
     Vec3::new(-dx / steps(c), -dy / steps(r), 1.0)
 }
 
+/// The opacity of a layer at a point; the base has none.
+fn share(layer: &LandLayer, i: usize) -> f32 {
+    layer.opacity.as_ref().and_then(|o| o.get(i)).map_or(0.0, |v| v.clamp(0.0, 1.0))
+}
+
 /// The landscape of the cell `grid`, its south-west corner at the origin. The base layer of a quadrant is a mesh, every
-/// layer above it is another one with its opacity in the vertex alpha.
+/// layer above it is another one with its part in the vertex alpha.
 /// ⚠ The CK's arrays start the texture anew in every quadrant; here it runs through, so that there are no seams.
 pub fn land(l: &SceneLand, grid: (i32, i32)) -> ModelData {
     let mut out = ModelData::default();
@@ -41,7 +46,13 @@ pub fn land(l: &SceneLand, grid: (i32, i32)) -> ModelData {
     let start = [grid.0, grid.1].map(|g| (g * 32).rem_euclid(TILING) as f32);
     for (q, layers) in l.quadrants.iter().enumerate() {
         let (c0, r0) = ((q & 1) * (QUAD - 1), (q >> 1) * (QUAD - 1));
+        // The opacities are shares of the whole, and the base is what is left of it. Drawn one over another, a layer has to
+        // hide as much as is its share of what there is up to it.
+        let mut under: Vec<f32> = (0..QUAD * QUAD).map(|i| (1.0 - layers.iter().map(|l| share(l, i)).sum::<f32>()).max(0.0)).collect();
         for (n, layer) in layers.iter().enumerate() {
+            if layer.opacity.is_some() {
+                under.iter_mut().enumerate().for_each(|(i, u)| *u += share(layer, i));
+            }
             let vertices = (0..QUAD * QUAD)
                 .map(|i| {
                     let (r, c) = (r0 + i / QUAD, c0 + i % QUAD);
@@ -51,7 +62,7 @@ pub fn land(l: &SceneLand, grid: (i32, i32)) -> ModelData {
                         None => slope(&l.heights, r, c),
                     };
                     let [red, green, blue] = l.colors.as_ref().and_then(|c| c.get(p)).copied().unwrap_or([255; 3]);
-                    let opacity = layer.opacity.as_ref().map_or(1.0, |o| o.get(i).copied().unwrap_or(0.0));
+                    let opacity = if layer.opacity.is_none() { 1.0 } else { share(layer, i) / under[i].max(1e-6) };
                     Vertex {
                         position: [c as f32 * STEP, r as f32 * STEP, l.heights[p]],
                         uv: [(start[0] + c as f32) / TILING as f32, (start[1] + r as f32) / TILING as f32],
@@ -187,23 +198,31 @@ mod tests {
         let mut opacity = vec![0.0; QUAD * QUAD];
         opacity[0] = 1.0;
         let top = LandLayer { texture: None, textures: Default::default(), opacity: Some(opacity) };
+        let mut half = vec![0.0; QUAD * QUAD];
+        half[40] = 0.5;
+        let low = LandLayer { opacity: Some(half.clone()), ..base.clone() };
+        half[40] = 0.25;
+        let high = LandLayer { opacity: Some(half), ..base.clone() };
         let l = SceneLand {
             form: openck_plugins::GlobalId(1),
             heights: (0..SIDE * SIDE).map(|i| (i % SIDE) as f32 * STEP).collect(),
             normals: None,
             colors: None,
-            quadrants: [vec![base.clone()], vec![base.clone()], vec![base.clone()], vec![base, top]],
+            quadrants: [vec![base.clone()], vec![base.clone()], vec![base.clone(), low, high], vec![base, top]],
         };
         let m = land(&l, (-1, 2));
-        assert_eq!(m.meshes.len(), 5);
-        assert_eq!(m.triangles, 4 * 512 + 2, "only the triangles round the point");
+        assert_eq!(m.meshes.len(), 7);
+        // A quarter, a half and a quarter: the half hides two thirds of the base, the last one a quarter of it all.
+        assert_eq!([3, 4].map(|i| m.meshes[i].vertices[40].color[3]), [170, 64]);
+        let around = m.meshes[3].indices.len();
+        assert_eq!(m.triangles, 4 * 512 + 2 + 2 * around, "only the triangles round the point");
         assert_eq!(m.bounds, Some((Vec3::ZERO, Vec3::splat(CELL))));
         // The slope goes up to the east at 45°, the normal leans back.
         assert_eq!((m.meshes[0].vertices[20].normal, m.meshes[0].vertices[0].normal), ([-90, 0, 90, 0], [-90, 0, 90, 0]));
         // −32 squares are one more than −11 repeats.
         assert!((m.meshes[0].vertices[0].uv[0] - 1.0 / 3.0).abs() < 1e-6);
-        assert_eq!(m.meshes[3].vertices[0].position, [2048.0, 2048.0, 2048.0]);
-        assert_eq!((m.meshes[4].vertices[0].color[3], m.meshes[4].vertices[1].color[3]), (255, 0));
-        assert!(m.meshes[3].look.alpha_flags == 0 && m.meshes[4].look.blend());
+        assert_eq!(m.meshes[5].vertices[0].position, [2048.0, 2048.0, 2048.0]);
+        assert_eq!((m.meshes[6].vertices[0].color[3], m.meshes[6].vertices[1].color[3]), (255, 0));
+        assert!(m.meshes[5].look.alpha_flags == 0 && m.meshes[6].look.blend());
     }
 }

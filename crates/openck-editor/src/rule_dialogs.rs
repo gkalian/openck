@@ -142,7 +142,7 @@ static REF_TYPE_AT: [At; 15] = [
 ];
 
 #[rustfmt::skip]
-static ACTION_AT: [At; 14] = [
+pub static ACTION_AT: [At; 14] = [
     At((29, 7, 166, 12), Id),
     At((7, 9, 12, 10), Text("ID", Align::Max)),
     At((66, 27, 30, 15), F(b"CNAM", "Red", "R")),
@@ -225,7 +225,7 @@ static EQUIP_SLOT_AT: [At; 9] = [
     At((6, 11, 17, 10), Text("ID", Align::Max)),
     At((15, 28, 39, 10), Text("Slot Parents", Align::Max)),
     At((12, 39, 172, 70), Ids(b"PNAM", "Slot Parents")),
-    At((67, 117, 63, 11), V(b"DATA", "Use All Parents")),
+    At((67, 117, 63, 11), B(b"DATA", "", 0, "Use All Parents")),
     At((38, 136, 50, 14), Press(Push::Ok)),
     At((108, 136, 50, 14), Press(Push::Cancel)),
     At((7, 157, 60, 11), Press(Push::All)),
@@ -309,7 +309,7 @@ static MOVEMENT_AT: [At; 36] = [
     At((67, 157, 34, 12), Own(|ui, _, f, v| rules::degrees(ui, f, v, b"SPED", "Rotate In Place Walk"))),
     At((115, 157, 34, 12), Own(|ui, _, f, v| rules::degrees(ui, f, v, b"SPED", "Rotate In Place Run"))),
     At((189, 161, 82, 12), Own(|ui, _, f, v| rules::threshold(ui, f, v, "Rotation Speed", true))),
-    At((115, 176, 34, 12), Own(|ui, _, f, v| rules::degrees(ui, f, v, b"SPED", "Rotate while Moving Run"))),
+    At((115, 176, 34, 12), Own(rules::moving_turn)),
     At((92, 206, 50, 14), Press(Push::Ok)),
     At((158, 206, 50, 14), Press(Push::Cancel)),
     At((67, 66, 34, 11), Text("Walk", Align::Min)),
@@ -326,7 +326,7 @@ static MOVEMENT_AT: [At; 36] = [
 ];
 
 #[rustfmt::skip]
-static COLLISION_AT: [At; 29] = [
+static COLLISION_AT: [At; 28] = [
     At((12, 75, 268, 29), Box("Debug Color")),
     At((16, 17, 97, 12), Id),
     At((129, 18, 125, 12), T(b"MNAM", "Name", 1)),
@@ -348,7 +348,6 @@ static COLLISION_AT: [At; 29] = [
     At((16, 263, 75, 10), B(b"GNAM", "", 2, "Navmesh Obstacle")),
     At((173, 272, 50, 14), Press(Push::Ok)),
     At((237, 272, 50, 14), Press(Push::Cancel)),
-    At((7, 274, 21, 12), V(b"BNAM", "Index")),
     At((17, 9, 60, 8), Text("ID", Align::Min)),
     At((127, 9, 60, 8), Text("Name", Align::Min)),
     At((14, 34, 80, 8), Text("Description", Align::Min)),
@@ -471,7 +470,7 @@ static CAMERA_AT: [At; 38] = [
     At((76, 73, 84, 12), F(b"DATA", "Action", "Camera Action")),
     At((9, 93, 94, 10), B(b"DATA", "Flags", 0, "Position Follows Location")),
     At((108, 93, 88, 10), B(b"DATA", "Flags", 1, "Rotation Follows Target")),
-    At((9, 102, 94, 10), Not(b"DATA", "Flags", 2, "Don't Follow Bone")),
+    At((9, 102, 94, 10), B(b"DATA", "Flags", 2, "Don't Follow Bone")),
     At((108, 102, 94, 10), B(b"DATA", "Flags", 3, "First Person Camera")),
     At((9, 112, 94, 10), B(b"DATA", "Flags", 5, "Start At Time Zero")),
     At((108, 112, 94, 10), B(b"DATA", "Flags", 4, "No Tracer")),

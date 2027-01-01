@@ -1768,6 +1768,7 @@ static PAIRS: &[(&str, &str)] = &[
     ("Escape", "Побег"),
     ("Essential", "Важный"),
     ("Event", "Событие"),
+    ("Event Name", "Имя события"),
     ("Exclude from dialogue export", "Не экспортировать диалог"),
     ("Exterior Jail Marker", "Маркер у тюрьмы"),
     ("Face morph", "Форма лица"),

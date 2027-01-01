@@ -7,6 +7,7 @@ use openck_esp::Sig;
 use openck_model::Value;
 use openck_plugins::GlobalId;
 use openck_session::{Form, Session};
+use openck_world::CellKind;
 
 use crate::columns::{left, mid};
 use crate::forms::{FormView, choose};
@@ -375,7 +376,7 @@ pub fn effect_sound(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut Fo
 /// Radians of the record in degrees.
 fn angle(ui: &mut Ui, x: &mut f32, digits: usize) -> bool {
     let mut t = x.to_degrees();
-    let changed = ui.add(DragValue::new(&mut t).range(0.0..=f32::MAX).max_decimals(digits)).changed();
+    let changed = ui.add(DragValue::new(&mut t).range(0.0..=f32::MAX).min_decimals(digits).max_decimals(digits)).changed();
     if changed {
         *x = t.to_radians();
     }
@@ -384,6 +385,19 @@ fn angle(ui: &mut Ui, x: &mut f32, digits: usize) -> bool {
 
 pub fn degrees(ui: &mut Ui, form: &mut Form, view: &mut FormView, sig: S4, field: &str) {
     change(form, view, sig, field, |v| if let Value::Float(x) = v { angle(ui, x, 2) } else { false });
+}
+
+/// An old record has no speed of turning in motion: the CK takes that of turning in place when running.
+pub fn moving_turn(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    let mut there = false;
+    change(form, view, b"SPED", "Rotate while Moving Run", |v| {
+        there = matches!(v, Value::Float(_));
+        if let Value::Float(x) = v { angle(ui, x, 2) } else { false }
+    });
+    if !there {
+        ui.disable();
+        degrees(ui, form, view, b"SPED", "Rotate In Place Run");
+    }
 }
 
 /// A threshold that is off is the largest number there is.
@@ -406,10 +420,10 @@ pub fn threshold(ui: &mut Ui, form: &mut Form, view: &mut FormView, field: &str,
         let Value::Float(x) = v else { return false };
         if *x == OFF {
             ui.disable();
-            ui.add(DragValue::new(&mut 0.0));
+            ui.add(DragValue::new(&mut 0.0).min_decimals(4));
             return false;
         }
-        if turns { angle(ui, x, 4) } else { ui.add(DragValue::new(x).range(0.0..=f32::MAX).max_decimals(4)).changed() }
+        if turns { angle(ui, x, 4) } else { ui.add(DragValue::new(x).range(0.0..=f32::MAX).min_decimals(4).max_decimals(4)).changed() }
     });
 }
 
@@ -577,7 +591,7 @@ pub fn shot(s: &Session, form: &Form, at: &[u16], i: usize, field: &str) -> Stri
 }
 
 /// A cell of a location; an exterior one with its world and place.
-pub type LocationCell = (Option<GlobalId>, Option<(GlobalId, i32, i32)>);
+pub type LocationCell = (GlobalId, CellKind);
 
 /// What a location holds, counted by the CK from the references of the plugins; it is only shown.
 fn rows_of(form: &Form, sigs: [S4; 2]) -> Vec<&Vec<Value>> {
@@ -645,43 +659,36 @@ fn cells_of(s: &mut Session, form: &Form, view: &mut FormView) -> Vec<LocationCe
         return v.clone();
     }
     let _ = s.build_world();
-    let mut v: Vec<LocationCell> = s.interiors_of(form.form).into_iter().map(|g| (Some(g), None)).collect();
-    for list in ["Master Worldspace Cells", "Added Worldspace Cells"] {
-        let Some(at) = form.list(list) else { continue };
-        for i in 0..form.value.element_count(&at) {
-            let Some(Value::Struct(f)) = form.value.get_path(&element(form, &at, i)) else { continue };
-            let (w, Some(Value::Array(cells))) = (GlobalId(id(&f[0]) as u32), f.get(1)) else { continue };
-            for c in cells {
-                if let Value::Struct(c) = c {
-                    // The Y goes first in the record.
-                    let (x, y) = (id(&c[1]) as i32, id(&c[0]) as i32);
-                    v.push((s.world().and_then(|m| m.cell_at(w, x, y)), Some((w, x, y))));
-                }
-            }
-        }
-    }
+    let v = s.cells_of_location(form.form);
     view.location_cells = Some(v.clone());
     v
 }
 
 pub fn location_cells(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
     let v = cells_of(s, form, view);
-    let rows: Vec<i64> = v.iter().map(|x| x.0.or(x.1.map(|w| w.0)).map_or(0, |g| i64::from(g.0))).collect();
+    let rows: Vec<i64> = v.iter().map(|x| i64::from(x.0.0)).collect();
     // The CK has only the first column, where all cells without a name are the same.
     shown(ui, view, "Cells", &[left("Editor ID", 0.65), left("World Space", 0.35)], &rows, &mut |i, k| {
-        let edid = v[i].0.map_or(String::new(), |g| s.editor_id(g));
-        match (k, v[i].1) {
-            (0, None) => edid,
-            (0, Some((_, x, y))) => format!("{} ({x:02}, {y:02})", if edid.is_empty() { crate::cells::DEFAULT_CELL_NAME } else { &edid }),
-            (_, w) => w.map_or(String::new(), |w| s.editor_id(w.0)),
+        let (g, kind) = v[i];
+        if k == 1 {
+            return kind.world().map_or(String::new(), |w| s.editor_id(w));
+        }
+        let edid = s.editor_id(g);
+        match kind {
+            CellKind::Exterior { x, y, .. } => format!("{} ({x:02}, {y:02})", if edid.is_empty() { crate::cells::DEFAULT_CELL_NAME } else { &edid }),
+            _ => edid,
         }
     });
 }
 
-/// The actors that stand in the cells of the location: the CK does not take them from the record either.
+/// The actors of the location: the CK does not take them from the record either.
 pub fn location_actors(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
-    let cells = cells_of(s, form, view);
-    let rows: Vec<i64> = cells.iter().filter_map(|c| c.0).flat_map(|c| s.actors_in(c)).map(|g| i64::from(g.0)).collect();
+    if view.location_actors.is_none() {
+        let _ = s.build_world();
+        view.location_actors = Some(s.actors_of_location(form.form));
+    }
+    let v = view.location_actors.clone().unwrap_or_default();
+    let rows: Vec<i64> = v.iter().map(|x| i64::from(x.0.0)).collect();
     let cols = [left("Editor ID", 0.25), mid("ID", 0.25), mid("Location ref type", 0.25), mid("In location", 0.25), mid("Persists in location", 0.25)];
     let of = |g: Option<GlobalId>| g.map_or(String::new(), |g| s.editor_id(g));
     shown(ui, view, "Actors", &cols, &rows, &mut |i, c| {
@@ -690,7 +697,7 @@ pub fn location_actors(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut
             0 => ref_name(s, rows[i]),
             1 => hex(rows[i]),
             2 => of(s.ref_type(g)),
-            3 => of(Some(form.form)),
+            3 => of(v[i].1),
             _ => of(s.persists_in(g)),
         }
     });
@@ -770,8 +777,8 @@ pub mod tests {
         let Some(mut s) = open("OpenCK-location-test.esp") else { return };
         let f = s.open_form(GlobalId(0x1706E)).unwrap();
         let cells = cells_of(&mut s, &f, &mut FormView::default());
-        assert_eq!(cells, [(Some(GlobalId(0x37CC6)), None)]);
-        let mut actors: Vec<u32> = s.actors_in(GlobalId(0x37CC6)).iter().map(|g| g.0).collect();
+        assert_eq!(cells, [(GlobalId(0x37CC6), CellKind::Interior)]);
+        let mut actors: Vec<u32> = s.actors_of_location(GlobalId(0x1706E)).iter().map(|x| x.0.0).collect();
         actors.sort();
         assert_eq!(actors, [0x27EDE, 0x27EE9, 0x54E57]);
         assert_eq!((ref_name(&s, 0x54E57), ref_name(&s, 0x37CD9)), ("LvlBanditWizard".into(), "XMarker".into()));

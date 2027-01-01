@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use openck_edit::forms::Names;
 use openck_esp::{Field, FormId, Sig};
 use openck_lang::{pick, tr};
+use openck_mesh::nif::Nif;
 use openck_plugins::GlobalId;
 use openck_world::edit::StringLookup;
 use openck_world::region::objects::{self, Avoid, NO_PARENT, Object};
@@ -564,10 +565,11 @@ impl Session {
         let w = self.world.as_ref().unwrap();
         let mut taken = Vec::new();
         let mut placed = Vec::new();
+        let shape = |g: GlobalId| openck_world::region::rock::Shape::of(&Nif::parse(&self.fs.read(&self.model_of(g)?.path).ok()??).ok()?);
         for (i, o) in all.iter().enumerate() {
-            let within = objects::Within { cells: Some(&cells), taken: &taken };
+            let within = objects::Within { cells: Some(&cells), taken: &taken, shapes: Some(&shape) };
             let v = objects::scatter_within(&self.set, w, p, &o.region, &o.local, seed.wrapping_add(i as u32), Avoid::default(), objects::Tuning::default(), within).map_err(text)?;
-            taken.extend(objects::stood(&o.local, &v));
+            taken.extend(objects::stood(&self.set, p, &o.local, &v));
             placed.push(v);
         }
         let jobs: Vec<cover::Job> = all.iter().map(|o| cover::Job { region: &o.region, rows: &o.rows, lands: &o.lands, overrides: o.overrides }).collect();

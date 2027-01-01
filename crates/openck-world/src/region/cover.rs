@@ -6,15 +6,11 @@ use std::collections::BTreeSet;
 use openck_plugins::{GlobalId, PluginSet};
 
 use crate::CELL_SIZE;
-use crate::land::format::{AlphaPoint, Layer, LayerHeader, QUAD_SIDE, SPACING};
+use crate::land::format::{QUAD_SIDE, SPACING};
+use crate::land::quad::{QUAD, Quad};
 use crate::land::terrain::{Op, Stroke, Terrain};
 use crate::region::objects::{Ground, NO_PARENT, Object, Placed, edge, flag};
 use crate::region::{Region, Result};
-
-/// Points of a quadrant.
-const QUAD: usize = QUAD_SIDE * QUAD_SIDE;
-/// The most layers over the base of a quadrant that the CK keeps here.
-const LAYERS: usize = 5;
 
 /// A region with objects. The FormIDs of the rows are global.
 #[derive(Clone, Copy, Debug)]
@@ -25,89 +21,6 @@ pub struct Job<'a> {
     pub lands: &'a [bool],
     /// Override in the data of the objects.
     pub overrides: bool,
-}
-
-/// The base texture of a quadrant and the layers over it, in the opacities of the CK: 0…255.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Quad {
-    pub base: u32,
-    pub layers: Vec<(u32, Vec<u8>)>,
-}
-
-impl Quad {
-    fn read(layers: &[Layer], q: u8) -> Quad {
-        let mut out = Quad { base: 0, layers: Vec::new() };
-        let mut alpha: Vec<(&LayerHeader, &Option<Vec<AlphaPoint>>)> = Vec::new();
-        for l in layers.iter().filter(|l| l.header().quadrant == q) {
-            match l {
-                Layer::Base(h) => out.base = h.texture,
-                Layer::Alpha(h, a) => alpha.push((h, a)),
-            }
-        }
-        alpha.sort_by_key(|x| x.0.layer);
-        for (h, a) in alpha {
-            let mut v = vec![0; QUAD];
-            for p in a.iter().flatten() {
-                if let Some(x) = v.get_mut(usize::from(p.position)) {
-                    *x = (p.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
-                }
-            }
-            out.layers.push((h.texture, v));
-        }
-        out
-    }
-
-    fn write(&self, q: u8, out: &mut Vec<Layer>) {
-        let header = |texture, layer| LayerHeader { texture, quadrant: q, pad: 0, layer };
-        if self.base != 0 {
-            out.push(Layer::Base(header(self.base, -1)));
-        }
-        for (n, (texture, v)) in self.layers.iter().filter(|l| l.1.iter().any(|a| *a > 0)).enumerate() {
-            let points = v.iter().enumerate().filter(|(_, a)| **a > 0).map(|(i, a)| AlphaPoint { position: i as u16, pad: 0, opacity: f32::from(*a) / 255.0 });
-            out.push(Layer::Alpha(header(*texture, n as i16), Some(points.collect())));
-        }
-    }
-
-    /// Add `by` of a texture at a point. The base has no opacity of its own: the layers over it give way.
-    pub fn add(&mut self, texture: u32, at: usize, by: f32) {
-        if by <= 0.0 {
-            return;
-        }
-        let by = by.min(1.0);
-        if texture == self.base {
-            self.layers.iter_mut().for_each(|l| l.1[at] = ((f32::from(l.1[at]) / 255.0 - by).max(0.0) * 255.0) as u8);
-            return;
-        }
-        let i = match self.layers.iter().position(|l| l.0 == texture) {
-            Some(i) => i,
-            None => {
-                if self.layers.len() >= LAYERS {
-                    self.layers.retain(|l| l.1.iter().any(|a| *a > 0));
-                }
-                if self.layers.len() >= LAYERS {
-                    return;
-                }
-                self.layers.push((texture, vec![0; QUAD]));
-                self.layers.len() - 1
-            }
-        };
-        let a = &mut self.layers[i].1[at];
-        *a = ((f32::from(*a) / 255.0 + by).min(1.0) * 255.0) as u8;
-        let sum: u32 = self.layers.iter().map(|l| u32::from(l.1[at])).sum();
-        if sum > 255 {
-            self.layers.iter_mut().for_each(|l| l.1[at] = (u32::from(l.1[at]) * 255 / sum) as u8);
-        }
-    }
-
-    /// Over the default texture the first one of a region becomes the base: it covers the whole quadrant, beyond the area too.
-    pub fn settle(&mut self, texture: u32) {
-        if self.base == 0
-            && let Some(i) = self.layers.iter().position(|l| l.0 == texture)
-        {
-            self.base = texture;
-            self.layers.remove(i);
-        }
-    }
 }
 
 /// How much of a row there is at a point: nothing outside the limits of slope and height, less near the border.
@@ -177,17 +90,19 @@ pub fn textures(t: &mut Terrain, ground: &mut Ground, cells: &BTreeSet<(i32, i32
                 let noise = Noise::new(o.object);
                 let scale = if o.clustering >= 1 { f32::from(o.clustering) / 5.0 } else { 1.0 };
                 let most = 0.25 + o.density / 100.0 * 0.5;
-                let mut done = BTreeSet::new();
+                // A point on the sides of the quadrants comes once from each of them, and the CK paints it as many times.
+                let mut points = Vec::new();
                 for g in (0..4u8).flat_map(|q| (0..QUAD).map(move |i| corner(x, y, q, i))) {
                     let p = g.map(|v| v as f32 * SPACING);
-                    if !done.insert(g) || (noise.at(p.map(|v| v / CELL_SIZE * scale)) + 1.0) / 2.0 >= most {
+                    if (noise.at(p.map(|v| v / CELL_SIZE * scale)) + 1.0) / 2.0 >= most {
                         continue;
                     }
                     let s = share(ground, j.region, o, p);
                     if s > 0.5 {
-                        t.apply(&[(g[0], g[1], 1.0)], Op::Paint { texture: GlobalId(o.object), strength: s })?;
+                        points.push((g[0], g[1], (s * 100.0).trunc() / 100.0));
                     }
                 }
+                t.apply(&points, Op::Add { texture: GlobalId(o.object) })?;
             }
         }
     }
@@ -206,14 +121,21 @@ pub fn under(t: &mut Terrain, set: &PluginSet, rows: &[Object], lands: &[bool], 
         let size = bounds(set, GlobalId(o.object));
         let center = [x.transform.pos[0], x.transform.pos[1]];
         // In steps between the points of the landscape, at least one.
-        let mut put = |steps: f32, op: Op| t.stroke(&Stroke { center, radius: (steps as u16).max(1) as f32 * SPACING, hardness: 0.0, op });
+        let mut put = |steps: f32, op: Op| {
+            let steps = (steps as u16).max(1);
+            let mut points = Terrain::points(&Stroke { center, radius: f32::from(steps) * SPACING, hardness: 0.0, op });
+            // The CK goes from the nearest point of the landscape, without the last column and row.
+            let far = center.map(|c| (c / SPACING).round() as i32 + i32::from(steps));
+            points.retain(|p| p.0 < far[0] && p.1 < far[1]);
+            t.apply(&points, op)
+        };
         if o.flags & flag::PAINT != 0 {
             let steps = f32::from(o.spread()) / 100.0 * (size[0].max(size[1]) / SPACING * x.transform.scale + 0.5);
             put(steps, Op::Color { rgb: o.color(), strength: 1.0 })?;
         }
         for k in kids {
             let steps = (size[0] * x.transform.scale * f32::from(k.spread()) / 100.0 / SPACING).ceil();
-            put(steps, Op::Paint { texture: GlobalId(k.object), strength: 1.0 })?;
+            put(steps, Op::Add { texture: GlobalId(k.object) })?;
         }
     }
     Ok(())
@@ -244,7 +166,8 @@ impl Noise {
         };
         let mut n = Noise { order: std::array::from_fn(|i| i as u8), slopes: [[0.0; 2]; 256] };
         for s in &mut n.slopes {
-            let v = [rand(), rand()].map(|r| (r % 512) as f32 / 256.0 - 1.0);
+            // The CK takes what is below zero for a huge number: most slopes lie along an axis or the diagonal.
+            let v = [rand(), rand()].map(|r| (r % 512).wrapping_sub(256) as f32 / 256.0);
             let l = v[0].hypot(v[1]);
             *s = if l > 0.0 { v.map(|x| x / l) } else { [0.0; 2] };
         }
@@ -274,34 +197,6 @@ impl Noise {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn layers_of_a_quadrant() {
-        let mut q = Quad { base: 0, layers: Vec::new() };
-        q.add(5, 3, 0.4);
-        assert_eq!(q.layers, [(5, { let mut v = vec![0; QUAD]; v[3] = 102; v })]);
-        // The first texture becomes the base: there is nothing of the default one left.
-        q.settle(5);
-        assert_eq!((q.base, q.layers.len()), (5, 0));
-        q.add(6, 3, 0.8);
-        q.settle(6);
-        assert_eq!((q.base, q.layers[0].1[3]), (5, 204));
-        // More than the whole is brought to the whole.
-        q.add(7, 3, 0.8);
-        assert_eq!((q.layers[0].1[3], q.layers[1].1[3]), (127, 127));
-        // The base pushes the others away.
-        q.add(5, 3, 0.25);
-        assert_eq!((q.layers[0].1[3], q.layers[1].1[3]), (63, 63));
-        let mut out = Vec::new();
-        q.write(2, &mut out);
-        assert_eq!(out.len(), 3);
-        assert_eq!(Quad::read(&out, 2), q);
-        assert_eq!(Quad::read(&out, 1), Quad { base: 0, layers: Vec::new() });
-        for t in 10..20 {
-            q.add(t, 0, 0.1);
-        }
-        assert_eq!(q.layers.len(), LAYERS);
-    }
 
     #[test]
     fn noise() {

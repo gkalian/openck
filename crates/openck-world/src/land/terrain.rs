@@ -26,10 +26,10 @@ use crate::edit::{
 use crate::{CellKind, World};
 
 use crate::land::format::{
-    AlphaPoint, HEIGHT_STEP, Heights, Land, Layer, LayerHeader, POINTS, QUAD_SIDE, SIDE, SPACING,
-    ck_step, flags,
+    HEIGHT_STEP, Heights, Land, Layer, POINTS, QUAD_SIDE, SIDE, SPACING, ck_step, flags,
 };
 use crate::land::normals::{self, Kernel};
+use crate::land::quad::Quad;
 use crate::land::{Error, Result};
 
 /// Points per cell side without the shared one: the step of the global numbering.
@@ -67,6 +67,8 @@ pub enum Op {
     Color { rgb: [u8; 3], strength: f32 },
     /// Paint with an LTEX texture (`GlobalId(0)` is the default texture) with strength 0..1.
     Paint { texture: GlobalId, strength: f32 },
+    /// Add a texture to what is there, as a region does: where there is more than the whole, all give way.
+    Add { texture: GlobalId },
 }
 
 /// A brush stroke.
@@ -124,6 +126,8 @@ struct Loaded {
     /// The plugin of the version; `None` if the LAND was created here.
     source: Option<usize>,
     dirty: bool,
+    /// The quadrants whose textures were painted: they are written the way the CK does it ([`Quad::tidy`]).
+    painted: [bool; 4],
 }
 
 /// The cells a [`Terrain`] has loaded, with their edits: it outlives the borrowed set.
@@ -268,6 +272,7 @@ impl<'a> Terrain<'a> {
                 land,
                 source: Some(q),
                 dirty: false,
+                painted: [false; 4],
             }))
         })()?;
         self.state.cells.insert((x, y), loaded);
@@ -479,6 +484,7 @@ impl<'a> Terrain<'a> {
                 land,
                 source: None,
                 dirty: true,
+                painted: [false; 4],
             }),
         );
         let kernel = self.kernel;
@@ -544,7 +550,7 @@ impl<'a> Terrain<'a> {
         self.apply(&Self::points(s), s.op)
     }
 
-    /// The same on given world points: (gx, gy, weight), each once.
+    /// The same on given world points: (gx, gy, weight), each once; [`Op::Add`] takes a point again every time it comes.
     pub fn apply(&mut self, pts: &[(i32, i32, f32)], op: Op) -> Result<()> {
         let near: BTreeSet<(i32, i32)> = pts
             .iter()
@@ -599,8 +605,8 @@ impl<'a> Terrain<'a> {
                         let old = colors[r * SIDE + c];
                         let mut out = old;
                         for i in 0..3 {
-                            out[i] =
-                                (old[i] as f32 + (rgb[i] as f32 - old[i] as f32) * k).round() as u8;
+                            // The fraction is dropped, as in the CK; the hair is for what is whole but for the rounding.
+                            out[i] = ((k * (f32::from(rgb[i]) / 255.0) + (1.0 - k) * (f32::from(old[i]) / 255.0)) * 255.0 + 0.001) as u8;
                         }
                         colors[r * SIDE + c] = out;
                         let f = l.flags.get_or_insert(0);
@@ -609,26 +615,38 @@ impl<'a> Terrain<'a> {
                     })?;
                 }
             }
-            Op::Paint { texture, strength } => {
+            Op::Paint { texture, .. } | Op::Add { texture } => {
                 if texture.0 != 0 && !self.ahead {
                     self.local(texture)?;
                 }
+                let strength = if let Op::Paint { strength, .. } = op { strength } else { 1.0 };
+                // The quadrants are taken apart once for all the points.
+                let mut open: HashMap<((i32, i32), u8), (Quad, bool)> = HashMap::new();
                 for &(gx, gy, w) in pts {
                     let k = strength.clamp(0.0, 1.0) * w;
                     if k <= 0.0 {
                         continue;
                     }
-                    self.each_place(gx, gy, |l, r, c| {
-                        let mut changed = false;
+                    for (at, r, c) in places(gx, gy) {
+                        let Some(Some(l)) = self.state.cells.get(&at) else { continue };
                         for (q, pos) in quads(r, c) {
-                            changed |= paint(l, q, pos, texture.0, k)?;
+                            let (quad, changed) = open.entry((at, q)).or_insert_with(|| (Quad::read(&l.land.layers, q), false));
+                            let at = usize::from(pos);
+                            *changed |= if matches!(op, Op::Add { .. }) { quad.add(texture.0, at, k) } else { quad.cover(texture.0, at, k) };
                         }
-                        if changed {
-                            let f = l.flags.get_or_insert(0);
-                            *f |= flags::LAYERS;
-                        }
-                        Ok(changed)
-                    })?;
+                    }
+                }
+                let mut cells: HashMap<(i32, i32), Vec<(u8, Quad)>> = HashMap::new();
+                for ((at, q), (quad, _)) in open.into_iter().filter(|x| x.1.1) {
+                    cells.entry(at).or_default().push((q, quad));
+                }
+                for (at, quads) in cells {
+                    if let Some(Some(l)) = self.state.cells.get_mut(&at) {
+                        put_quads(&mut l.land, &quads);
+                        *l.land.flags.get_or_insert(0) |= flags::LAYERS;
+                        l.dirty = true;
+                        quads.iter().for_each(|x| l.painted[usize::from(x.0)] = true);
+                    }
                 }
             }
         }
@@ -661,6 +679,7 @@ impl<'a> Terrain<'a> {
             }
             l.land.layers = layers;
             l.dirty = true;
+            l.painted = [true; 4];
         }
     }
 
@@ -767,6 +786,11 @@ impl<'a> Terrain<'a> {
             if let Some(h) = land.heights.as_mut() {
                 h.normalize();
             }
+            let painted: Vec<(u8, Quad)> = (0..4).filter(|q| l.painted[usize::from(*q)]).map(|q| (q, Quad::read(&land.layers, q))).collect();
+            if !painted.is_empty() {
+                let tidy: Vec<_> = painted.into_iter().map(|(q, mut quad)| { quad.tidy(); (q, quad) }).collect();
+                put_quads(&mut land, &tidy);
+            }
             for x in &mut land.layers {
                 let h = x.header_mut();
                 if h.texture != 0 {
@@ -799,96 +823,16 @@ impl<'a> Terrain<'a> {
     }
 }
 
-/// Paint a quadrant point with texture `tex` (0 means default) with strength `k`.
-///
-/// If it is the quadrant base (BTXT), all alpha layers at the point fade. Otherwise the texture's layer (a new one goes
-/// on top of the others) gains opacity, and the layers above it fade.
-fn paint(l: &mut Land, q: u8, pos: u16, tex: u32, k: f32) -> Result<bool> {
-    let base = l
-        .layers
-        .iter()
-        .find_map(|x| match x {
-            Layer::Base(h) if h.quadrant == q => Some(h.texture),
-            _ => None,
-        })
-        .unwrap_or(0);
-    let mut changed = false;
-    let fade = |a: &mut Vec<AlphaPoint>, by: f32| -> bool {
-        let mut ch = false;
-        for p in a.iter_mut().filter(|p| p.position == pos) {
-            let o = quantize(p.opacity * (1.0 - by));
-            ch |= o != p.opacity;
-            p.opacity = o;
-        }
-        a.retain(|p| p.opacity >= 1.0 / 255.0 || p.position != pos);
-        ch
-    };
-    let mine = if tex == base {
-        None
-    } else {
-        let at = l
-            .layers
-            .iter()
-            .position(|x| matches!(x, Layer::Alpha(h, _) if h.quadrant == q && h.texture == tex));
-        Some(match at {
-            Some(i) => l.layers[i].header().layer,
-            None => {
-                let used: Vec<i16> = l
-                    .layers
-                    .iter()
-                    .filter(|x| matches!(x, Layer::Alpha(h, _) if h.quadrant == q))
-                    .map(|x| x.header().layer)
-                    .collect();
-                if used.len() >= MAX_ALPHA_LAYERS {
-                    return Ok(false);
-                }
-                let n = used.iter().copied().max().map_or(0, |m| m + 1);
-                l.layers.push(Layer::Alpha(
-                    LayerHeader {
-                        texture: tex,
-                        quadrant: q,
-                        pad: 0,
-                        layer: n,
-                    },
-                    Some(Vec::new()),
-                ));
-                changed = true;
-                n
-            }
-        })
-    };
-    for x in l.layers.iter_mut() {
-        let Layer::Alpha(h, a) = x else { continue };
-        if h.quadrant != q {
-            continue;
-        }
-        let a = a.get_or_insert_with(Vec::new);
-        match mine {
-            Some(m) if h.layer == m => match a.iter_mut().find(|p| p.position == pos) {
-                Some(p) => {
-                    let o = quantize(p.opacity + (1.0 - p.opacity) * k);
-                    changed |= o != p.opacity;
-                    p.opacity = o;
-                }
-                None => {
-                    let at = a.partition_point(|p| p.position < pos);
-                    a.insert(
-                        at,
-                        AlphaPoint {
-                            position: pos,
-                            pad: 0,
-                            opacity: quantize(k),
-                        },
-                    );
-                    changed = true;
-                }
-            },
-            Some(m) if h.layer > m => changed |= fade(a, k),
-            Some(_) => {}
-            None => changed |= fade(a, k),
+/// Put whole quadrants in place of those the landscape has.
+fn put_quads(l: &mut Land, new: &[(u8, Quad)]) {
+    let old = std::mem::take(&mut l.layers);
+    for q in 0..4 {
+        match new.iter().find(|x| x.0 == q) {
+            Some((_, quad)) => quad.write(q, &mut l.layers),
+            None => l.layers.extend(old.iter().filter(|x| x.header().quadrant == q).cloned()),
         }
     }
-    Ok(changed)
+    l.layers.extend(old.into_iter().filter(|x| x.header().quadrant > 3));
 }
 
 /// Put the edits into the plugin in one history step (or inside an already open step).
@@ -942,14 +886,4 @@ pub(crate) fn test_places(gx: i32, gy: i32) -> Vec<((i32, i32), usize, usize)> {
 #[cfg(test)]
 pub(crate) fn test_quads(r: usize, c: usize) -> Vec<(u8, u16)> {
     quads(r, c)
-}
-
-#[cfg(test)]
-pub(crate) fn test_paint(l: &mut Land, q: u8, pos: u16, tex: u32, k: f32) -> bool {
-    paint(l, q, pos, tex, k).unwrap()
-}
-
-/// The CK stores opacity in steps of 1/255 (docs/formats/land.md).
-fn quantize(v: f32) -> f32 {
-    (v * 255.0).round() / 255.0
 }

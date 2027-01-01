@@ -1,7 +1,7 @@
 //! Cell View data (docs/ck/cell-view.md): the cells of a world or the interiors, and the objects of a cell with the
 //! CK's columns.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use openck_esp::{Entry, Field, FormId, GroupType, Record, RecordFlags, Sig};
@@ -83,6 +83,13 @@ fn sub<'a>(fields: &'a [Field], sig: &[u8; 4]) -> Option<&'a [u8]> {
     fields.iter().find(|f| f.sig.0 == *sig).map(|f| f.data.as_ref())
 }
 
+/// Locations of zones and worlds already looked up: cells share them.
+#[derive(Default)]
+struct Inherited {
+    zones: HashMap<GlobalId, Option<GlobalId>>,
+    worlds: HashMap<GlobalId, Option<GlobalId>>,
+}
+
 impl Session {
     /// The world index for Cell View, built if there is none or an edit made it stale (0.8 s on the game masters).
     pub fn build_world(&mut self) -> Result<&World> {
@@ -145,20 +152,47 @@ impl Session {
         rows
     }
 
-    /// The interiors of a location, as the CK finds them: the location of the encounter zone goes before that of the
-    /// cell. Empty until [`Session::build_world`].
-    pub fn interiors_of(&self, location: GlobalId) -> Vec<GlobalId> {
+    /// The cells of a location, as the CK finds them: the location of the encounter zone goes before that of the cell, and
+    /// a cell with neither has that of its world. Interiors go first. Empty until [`Session::build_world`].
+    pub fn cells_of_location(&self, location: GlobalId) -> Vec<(GlobalId, CellKind)> {
         let Some(w) = &self.world else { return Vec::new() };
-        let of = |g: GlobalId| {
-            let (p, rec) = self.shown(g)?;
-            if rec.header.flags.has(RecordFlags::DELETED) {
-                return None;
-            }
-            let fields = rec.fields().ok()?;
-            let zone = self.link(p, sub(&fields, b"XEZN"), 0);
-            self.zone(zone).0.or_else(|| self.link(p, sub(&fields, b"XLCN"), 0))
-        };
-        w.interiors().iter().map(|c| c.id).filter(|g| of(*g) == Some(location)).collect()
+        let mut seen = Inherited::default();
+        let mut v: Vec<(GlobalId, CellKind)> =
+            w.cells.values().filter(|c| self.location_of(c, &mut seen) == Some(location)).map(|c| (c.id, c.kind)).collect();
+        v.sort_by_key(|(g, k)| (k.world(), *g));
+        v
+    }
+
+    /// The location of a cell that is not deleted.
+    fn location_of(&self, c: &CellInfo, seen: &mut Inherited) -> Option<GlobalId> {
+        let (p, rec) = self.shown(c.id)?;
+        if rec.header.flags.has(RecordFlags::DELETED) {
+            return None;
+        }
+        let fields = rec.fields().ok()?;
+        let zone = self.link(p, sub(&fields, b"XEZN"), 0).and_then(|z| *seen.zones.entry(z).or_insert_with(|| self.zone(Some(z)).0));
+        zone.or_else(|| self.link(p, sub(&fields, b"XLCN"), 0)).or_else(|| {
+            let g = c.kind.world()?;
+            *seen.worlds.entry(g).or_insert_with(|| self.shown(g).and_then(|(p, rec)| self.link(p, sub(&rec.fields().ok()?, b"XLCN"), 0)))
+        })
+    }
+
+    /// The actors of a location, each with the location of the cell it stands in: those that persist in the location
+    /// (its XLCN) and stand elsewhere, then all who stand in its cells. Empty until [`Session::build_world`].
+    pub fn actors_of_location(&self, location: GlobalId) -> Vec<(GlobalId, Option<GlobalId>)> {
+        let Some(w) = &self.world else { return Vec::new() };
+        let here: Vec<GlobalId> = self.cells_of_location(location).into_iter().flat_map(|c| self.actors_in(c.0)).collect();
+        let inside: HashSet<GlobalId> = here.iter().copied().collect();
+        let mut seen = Inherited::default();
+        let mut v: Vec<(GlobalId, Option<GlobalId>)> = w
+            .refs
+            .iter()
+            .filter(|(g, r)| r.sig == Sig(*b"ACHR") && !r.deleted && !inside.contains(g) && self.persists_in(**g) == Some(location))
+            .map(|(g, r)| (*g, w.shown_cell(r).and_then(|c| w.cells.get(&c)).and_then(|c| self.location_of(c, &mut seen))))
+            .collect();
+        v.sort_by_key(|x| x.0);
+        v.extend(here.into_iter().map(|g| (g, Some(location))));
+        v
     }
 
     /// The actors that stand in a cell. Empty until [`Session::build_world`].

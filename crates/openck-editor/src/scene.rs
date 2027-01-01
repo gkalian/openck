@@ -7,6 +7,7 @@ use openck_plugins::GlobalId;
 use openck_session::compile::vmad::Fragments;
 use openck_session::{Form, Session, SessionNames, Slot};
 
+use crate::columns::{left, mid};
 use crate::forms::FormView;
 use crate::fragments;
 use crate::i18n::tl;
@@ -133,7 +134,7 @@ fn phases_moved(form: &mut Form, view: &mut FormView, at: i64, came: bool) {
         let a = rows(form, "Actions")[i].clone();
         let (Some(from), Some(to)) = (num(form, &a, "Start Phase"), num(form, &a, "End Phase")) else { continue };
         if !came && from == at && to == at {
-            drop_action(form, i);
+            drop_action(form, view, i);
             continue;
         }
         let start = if came && from >= at || !came && from > at { from + d } else { from };
@@ -158,6 +159,10 @@ fn phases_moved(form: &mut Form, view: &mut FormView, at: i64, came: bool) {
     let Some(Fragments::Scene(x)) = &mut v.fragments else { return };
     let was = x.phases.clone();
     x.phases.retain_mut(|f| {
+        // The fragment of a timer has the number of its action.
+        if f.flags == 0 {
+            return true;
+        }
         let to = move_to(f.phase);
         f.phase = to.unwrap_or(f.phase);
         to.is_some()
@@ -188,10 +193,32 @@ fn drop_phase(form: &mut Form, view: &mut FormView, at: usize) {
     }
 }
 
-fn drop_action(form: &mut Form, i: usize) {
+/// An action goes with the fragment of its timer.
+fn drop_action(form: &mut Form, view: &mut FormView, i: usize) {
+    if let Some(slot @ Slot::Timer { action }) = timer_at(form, i) {
+        view.drafts.retain(|d| d.slot != slot);
+        if let Ok(mut v) = form.vmad()
+            && let Some(Fragments::Scene(x)) = &mut v.fragments
+        {
+            let n = x.phases.len();
+            x.phases.retain(|f| f.flags != 0 || f.phase != action);
+            if x.phases.len() != n {
+                view.note(form.set_vmad(&v));
+            }
+        }
+    }
     if let Some(list) = form.list("Actions") {
         let _ = form.value.remove_member(&[&list[..], &[i as u16]].concat());
     }
+}
+
+fn timer_at(form: &Form, i: usize) -> Option<Slot> {
+    num(form, rows(form, "Actions").get(i)?, "Index").map(|x| Slot::Timer { action: x as u32 })
+}
+
+pub fn timer_code(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    let Some(slot) = timer_at(form, view.row_of(ACTION)) else { return };
+    free(ui, view, |ui, view| fragments::show(ui, s, form, view, slot, "Papyrus Fragment"));
 }
 
 fn action_of(form: &Form, id: i64) -> Option<usize> {
@@ -200,9 +227,9 @@ fn action_of(form: &Form, id: i64) -> Option<usize> {
 
 /// "Yes" to the question about an actor: its first action goes; whether to ask again. The CK asks about every action,
 /// "No" keeps the rest with the actor, and the actor goes after the last one.
-fn drop_of_actor(form: &mut Form, id: i64) -> bool {
+fn drop_of_actor(form: &mut Form, view: &mut FormView, id: i64) -> bool {
     if let Some(i) = action_of(form, id) {
-        drop_action(form, i);
+        drop_action(form, view, i);
     }
     let more = action_of(form, id).is_some();
     if !more {
@@ -482,9 +509,9 @@ fn ask(ui: &mut Ui, form: &mut Form, view: &mut FormView) {
     });
     if end == Some(true) {
         match x % 3 {
-            0 => drop_action(form, x / 3),
+            0 => drop_action(form, view, x / 3),
             1 => drop_phase(form, view, x / 3),
-            _ if drop_of_actor(form, (x / 3) as i64) => return,
+            _ if drop_of_actor(form, view, (x / 3) as i64) => return,
             _ => {}
         }
     }
@@ -947,17 +974,23 @@ pub fn said(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) 
         view.said = topic.map(|t| (t, s.infos_of(t).into_iter().map(|g| (g, s.talk_info(g))).collect()));
     }
     let list = view.said.as_ref().map(|x| x.1.clone()).unwrap_or_default();
-    const COLS: [Col; 3] =
-        [Col { title: "Info Text", share: 0.5, center: false }, Col { title: "Conditions", share: 0.35, center: false }, Col { title: "FormID", share: 0.15, center: false }];
+    const COLS: [Col; 8] = [
+        left("Info", 0.31), mid("Flags", 0.08), mid("# Resp", 0.06), left("Speaker NPC", 0.1), left("Target NPC", 0.1), left("Is Voice Type", 0.1), left("In Faction", 0.1), left("Conditions", 0.15),
+    ];
     let row = view.row_of(INFO);
     let can = Can { new: &["New"], open: true, ..Can::default() };
     let size = ui.available_size();
     let out = list_box::show(ui, ui.id().with("said"), size, &COLS, list.len(), row, can, &mut |i, c| {
-        let (g, x) = &list[i];
+        let x = &list[i].1;
         match c {
             0 => x.text.replace('\n', " "),
-            1 => x.conditions.clone(),
-            _ => format!("{:08X}", g.0),
+            1 => x.letters.clone(),
+            2 => x.responses.to_string(),
+            3 => x.speaker.clone(),
+            4 => x.target.clone(),
+            5 => x.voice.clone(),
+            6 => x.faction.clone(),
+            _ => x.conditions.replace('\n', " "),
         }
         .into()
     });
@@ -974,6 +1007,35 @@ pub fn said(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) 
             Err(e) => view.fail(e),
         }
     }
+}
+
+/// The buttons << and >> of the responses: the chosen one goes up or down in its topic.
+fn said_shift(ui: &mut Ui, s: &mut Session, form: &Form, view: &mut FormView, up: bool) {
+    let list: Vec<GlobalId> = view.said.as_ref().map(|x| x.1.iter().map(|i| i.0).collect()).unwrap_or_default();
+    let topic = view.said.as_ref().map(|x| x.0);
+    let row = view.row_of(INFO);
+    let to = if up { row.checked_sub(1) } else { Some(row + 1).filter(|x| *x < list.len()) };
+    ui.add_enabled_ui(form.editable, |ui| {
+        if button(ui, if up { "<<" } else { ">>" }).clicked()
+            && let (Some(to), Some(topic), Some(info)) = (to, topic, list.get(row))
+        {
+            let after = if up { to.checked_sub(1) } else { Some(to) }.map(|i| list[i]);
+            match s.talk_put_info(*info, topic, after) {
+                Ok(()) => _ = view.rows.insert(INFO, to),
+                Err(e) => view.fail(e.to_string()),
+            }
+            view.said = None;
+            view.lines = None;
+        }
+    });
+}
+
+pub fn said_up(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    said_shift(ui, s, form, view, true);
+}
+
+pub fn said_down(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView) {
+    said_shift(ui, s, form, view, false);
 }
 
 fn new_info(s: &mut Session, form: &mut Form, at: &[u16], topic: Option<GlobalId>, after: Option<GlobalId>) -> Result<GlobalId, String> {
@@ -1222,7 +1284,7 @@ mod tests {
         assert!(rows(&again, "Actors").iter().all(|a| num(&again, a, "Behaviour Flags").unwrap() & 0xC == 4));
         for left in (0..4).rev() {
             assert!(actors(&f).contains(&77));
-            assert_eq!(drop_of_actor(&mut f, 77), left > 0);
+            assert_eq!(drop_of_actor(&mut f, &mut view, 77), left > 0);
             assert_eq!(rows(&f, "Actions").len(), before + left);
         }
         assert!(!actors(&f).contains(&77));

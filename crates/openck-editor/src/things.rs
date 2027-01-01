@@ -41,6 +41,22 @@ pub fn is_spot(form: &Form, _: &FormView) -> bool {
     light_bits(form) & 1 << 10 != 0
 }
 
+/// Without an ingredient the CK closes the sound and the chances of the harvest.
+pub fn has_fruit(form: &Form, _: &FormView) -> bool {
+    form.link(b"PFIG").is_some_and(|g| g.0 != 0)
+}
+
+/// The value of a global variable: whole for Short and Long.
+pub fn global_value(ui: &mut Ui, _: &mut Session, form: &mut Form, view: &mut FormView) {
+    let whole = form.bytes(b"FNAM").is_none_or(|b| b.first() != Some(&b'f'));
+    layout::change(form, view, b"FLTV", "", |v| {
+        let Value::Float(x) = v else { return false };
+        // A fraction in a whole variable is shown as it is.
+        let n = if whole && x.fract() == 0.0 { 0 } else { 4 };
+        ui.add(DragValue::new(x).speed(if whole { 1.0 } else { 0.05 }).min_decimals(n).max_decimals(n)).changed()
+    });
+}
+
 /// None of Flicker and Pulse: the CK closes the numbers of the effect.
 pub fn flickers(form: &Form, _: &FormView) -> bool {
     light_bits(form) & (1 << 3 | 1 << 7) != 0

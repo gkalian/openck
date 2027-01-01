@@ -1,6 +1,6 @@
 use crate::land::format::*;
 use crate::land::normals::{Kernel, normal_at, normal_for};
-use crate::land::terrain::{test_paint, test_places, test_quads};
+use crate::land::terrain::{test_places, test_quads};
 use openck_esp::{Field, Sig};
 
 fn heights_bytes(offset: f32, deltas: &[i8]) -> Vec<u8> {
@@ -131,35 +131,6 @@ fn normals_like_ck() {
         assert_eq!(normal_for(Kernel::Ck, gx, gy, |_, _| Some(7.0)), [0, 0, 127]);
         assert_eq!(normal_for(Kernel::Ck, gx, gy, |_, _| None), [0, 0, 127]);
     }
-}
-
-#[test]
-fn paint_layers() {
-    let mut l = Land::default();
-    l.layers.push(Layer::Base(LayerHeader {
-        texture: 0x10,
-        quadrant: 0,
-        pad: 0,
-        layer: -1,
-    }));
-    // A new texture → new layer 0.
-    assert!(test_paint(&mut l, 0, 5, 0x20, 0.5));
-    assert!(test_paint(&mut l, 0, 5, 0x30, 1.0));
-    let alpha = |l: &Land, t: u32| {
-        l.layers.iter().find_map(|x| match x {
-            Layer::Alpha(h, a) if h.texture == t => Some((h.layer, a.clone().unwrap())),
-            _ => None,
-        })
-    };
-    assert_eq!(alpha(&l, 0x20).unwrap().0, 0);
-    assert_eq!(alpha(&l, 0x30).unwrap().0, 1);
-    // Painting 0x20 fully: layer 1 above it fades and the point leaves it.
-    assert!(test_paint(&mut l, 0, 5, 0x20, 1.0));
-    assert_eq!(alpha(&l, 0x20).unwrap().1[0].opacity, 1.0);
-    assert!(alpha(&l, 0x30).unwrap().1.is_empty());
-    // The base: all alpha layers at the point fade.
-    assert!(test_paint(&mut l, 0, 5, 0x10, 1.0));
-    assert!(alpha(&l, 0x20).unwrap().1.is_empty());
 }
 
 /// VHGT height step from the CK code: the fraction is dropped, then a 3-bit shift.

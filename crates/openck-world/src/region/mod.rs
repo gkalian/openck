@@ -9,6 +9,7 @@ pub mod check;
 pub mod edit;
 pub mod cover;
 pub mod objects;
+pub mod rock;
 
 pub use area::Area;
 

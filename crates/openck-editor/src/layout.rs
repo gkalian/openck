@@ -3,7 +3,7 @@
 
 use eframe::egui::emath::GuiRounding as _;
 use eframe::egui::{self, Align, DragValue, Rect, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
-use openck_defs::{EnumDef, IntDef, IntFormat, MemberDef, ValueDef};
+use openck_defs::{EnumDef, IntDef, IntFormat, MemberDef, SubRecordDef, ValueDef};
 use openck_esp::Sig;
 pub use openck_model::Path;
 use openck_model::{Value, member_at, sub_def, zero_value};
@@ -434,17 +434,22 @@ pub fn value_at(form: &Form, path: &[u16]) -> Option<Value> {
         Some(v) => {
             let mut v = v.clone();
             if let Some(d) = sub_def(form.value.def, path) {
+                let n = if let Value::Struct(f) = &v { f.len() } else { 0 };
                 fill_up(&d.value, &mut v, &form.value.ctx);
+                unset(form, d, &mut v, n);
             }
             Some(v)
         }
         // Bytes that do not parse are left alone.
         None if form.value.items.iter().any(|it| it.path().is_some_and(|p| p == path)) => None,
         None => {
-            let d = &sub_def(form.value.def, path)?.value;
+            let sub = sub_def(form.value.def, path)?;
+            let d = &sub.value;
             // 0 is an alias like the others.
             let none = matches!(d, ValueDef::Int(d) if d.name == FORCE_INTO);
-            Some(if none { Value::Int(-1) } else { zero_value(d, &form.value.ctx) })
+            let mut v = if none { Value::Int(-1) } else { zero_value(d, &form.value.ctx) };
+            unset(form, sub, &mut v, 0);
+            Some(v)
         }
     }
 }
@@ -460,9 +465,39 @@ fn fill_up(def: &'static ValueDef, v: &mut Value, ctx: &openck_model::Context) {
 /// The other way round: what [`fill_up`] added and nobody touched is not written.
 fn cut_down(form: &Form, path: &[u16], v: &mut Value) {
     let (Some(Value::Struct(was)), Value::Struct(f)) = (form.value.get_path(path), v) else { return };
-    let Some(ValueDef::Struct(d)) = sub_def(form.value.def, path).map(|d| &d.value) else { return };
-    if d.fields.iter().zip(&*f).skip(was.len()).all(|(d, x)| *x == zero_value(d, &form.value.ctx)) {
+    let Some(Value::Struct(full)) = value_at(form, path) else { return };
+    if f.len() == full.len() && f[was.len()..] == full[was.len()..] {
         f.truncate(was.len());
+    }
+}
+
+/// What the CK shows in place of the fields a record does not have, where it is not zero: the record, the subrecord, the
+/// field and the value. Seen in the CK (docs/ck/form-windows.md).
+#[rustfmt::skip]
+const UNSET: &[(S4, S4, &str, f32)] = &[
+    (b"SPGD", b"DATA", "Box Size", 4096.0), (b"SPGD", b"DATA", "Particle Density", 1.0),
+    (b"MOVT", b"INAM", "Directional", f32::MAX), (b"MOVT", b"INAM", "Movement Speed", f32::MAX), (b"MOVT", b"INAM", "Rotation Speed", f32::MAX),
+];
+const DECAL: &[(&str, f32)] = &[
+    ("Min Width", 8.0), ("Max Width", 32.0), ("Min Height", 8.0), ("Max Height", 32.0), ("Depth", 32.0), ("Shininess", 4.0),
+    ("Parallax>Scale", 1.0), ("Parallax>Passes", 4.0), ("Color>Red", 255.0), ("Color>Green", 255.0), ("Color>Blue", 255.0),
+];
+
+/// Put these values into the fields from `n` on: those before it are of the record.
+fn unset(form: &Form, sub: &'static SubRecordDef, v: &mut Value, n: usize) {
+    let ValueDef::Struct(d) = &sub.value else { return };
+    let own = UNSET.iter().filter(|u| form.sig.0 == *u.0 && sub.sig == *u.1).map(|u| (u.2, u.3));
+    let decal = DECAL.iter().copied().filter(|_| sub.sig == *b"DODT");
+    for (field, to) in own.chain(decal) {
+        let top = field.split('>').next().unwrap_or(field);
+        if d.fields.iter().position(|f| f.name() == top).is_none_or(|i| i < n) {
+            continue;
+        }
+        match dig(&sub.value, v, field) {
+            Some((_, Value::Float(x))) => *x = to,
+            Some((_, Value::Int(x))) => *x = to as i64,
+            _ => {}
+        }
     }
 }
 
@@ -618,7 +653,12 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
         }
         IntFormat::FormId(types) => {
             // The schema has no types for it; every one in Skyrim.esm is a static.
-            let types: &[[u8; 4]] = if d.name == "Menu Display Object" { &[*b"STAT"] } else { types };
+            let types: &[[u8; 4]] = match d.name {
+                "Menu Display Object" => &[*b"STAT"],
+                // The CK offers what a reference may stand for.
+                "Placed Object" => PLACEABLE,
+                _ => types,
+            };
             let sigs: Vec<Sig> = types.iter().filter(|t| *t != b"NULL").map(|t| Sig(*t)).collect();
             let cur = Some(GlobalId(*x as u32)).filter(|g| g.0 != 0);
             if let Some(g) = choose(ui, s, view, id, &sigs, cur) {
@@ -628,6 +668,13 @@ fn int(ui: &mut Ui, s: &mut Session, view: &mut FormView, id: &'static str, d: &
     }
     *x != was
 }
+
+/// What a reference may be of.
+#[rustfmt::skip]
+const PLACEABLE: &[[u8; 4]] = &[
+    *b"ACTI", *b"ALCH", *b"AMMO", *b"APPA", *b"ARMO", *b"ARTO", *b"BOOK", *b"CONT", *b"DOOR", *b"FLOR", *b"FURN", *b"HAZD", *b"IDLM", *b"INGR",
+    *b"KEYM", *b"LIGH", *b"MISC", *b"MSTT", *b"SCRL", *b"SLGM", *b"SOUN", *b"STAT", *b"TACT", *b"TREE", *b"WEAP",
+];
 
 /// The list of forms for a field is kept by the types in it: they are the same in many fields.
 fn list_id(def: &'static ValueDef, own: &'static str) -> &'static str {
@@ -1689,11 +1736,13 @@ fn ids_columns(sigs: &[Sig]) -> &'static [(Col, bool)] {
     const TRACKS: &[(Col, bool)] = &[(left("Editor ID", 0.4), true), (left("Type", 0.6), false)];
     const STEPS: &[(Col, bool)] = &[(left("Type", 0.4), false), (left("Editor ID", 0.6), true)];
     const PARENTS: &[(Col, bool)] = &[(left("Parent", 1.0), true)];
+    const IDLES: &[(Col, bool)] = &[(left("Idle", 0.5), true), (left("Event Name", 0.5), false)];
     const NAMES: &[(Col, bool)] = &[(left("Editor ID", 1.0), true)];
     match sigs {
         [x] if x.0 == *b"MUST" => TRACKS,
         [x] if x.0 == *b"FSTP" => STEPS,
         [x] if x.0 == *b"EQUP" => PARENTS,
+        [x] if x.0 == *b"IDLE" => IDLES,
         _ => NAMES,
     }
 }
@@ -1996,7 +2045,7 @@ fn table_of(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormView, 
     let cols: Vec<Col> = table.iter().map(|t| Col { share: t.0.share / whole, ..t.0 }).collect();
     let kinds: &'static [&'static str] = if l.kinds.is_empty() { &["New"] } else { l.kinds };
     let key = l.cols.iter().copied().find(|c| !types_of(form, at, *c).is_empty());
-    let can = Can { new: kinds, delete: true, open: dialog || key.is_some(), sort: l.sort, shift: l.seat == Seat::Here, ..Can::default() };
+    let can = Can { new: kinds, delete: true, open: dialog || key.is_some(), sort: l.sort.map(|c| if form.sig == Sig(*b"COBJ") { 0 } else { c }), shift: l.seat == Seat::Here, ..Can::default() };
     let id = ui.id().with(("table", l.name));
     let out = {
         let (s, form, view) = (&*s, &*form, &*view);
@@ -2544,6 +2593,52 @@ mod tests {
         assert_eq!(form.bytes(b"DATA").unwrap().len(), 24);
         assert_eq!(int_at(&form, &form.path(b"DATA").unwrap(), "Impact Result"), Some(3));
         std::fs::remove_dir_all(folder("short")).ok();
+    }
+
+    /// What a record lacks is shown as in the CK, and is not written until it is changed.
+    #[test]
+    fn missing_fields_are_shown_as_in_the_ck() {
+        use crate::made_game::{folder, game, rec};
+        let s = game("unset", vec![rec(b"SPGD", 0x801, "P", vec![(b"DATA", vec![0; 40])]), rec(b"IPCT", 0x802, "I", vec![(b"DATA", vec![0; 24])])]);
+        let mut view = FormView::default();
+        let mut form = s.open_form(GlobalId(0x801)).unwrap();
+        let at = form.path(b"DATA").unwrap();
+        assert_eq!((int_at(&form, &at, "Box Size"), float_at(&form, &at, "Particle Density"), float_at(&form, &at, "Gravity Velocity")), (Some(4096), Some(1.0), Some(0.0)));
+        let set = |form: &mut Form, view: &mut FormView, name, to| {
+            change(form, view, b"DATA", name, |v| {
+                *v = to;
+                true
+            });
+        };
+        set(&mut form, &mut view, "Gravity Velocity", Value::Float(2.0));
+        assert_eq!(form.bytes(b"DATA").unwrap().len(), 40);
+        set(&mut form, &mut view, "Box Size", Value::Int(0));
+        assert_eq!(form.bytes(b"DATA").unwrap()[40..], [&[0; 4][..], &1.0f32.to_le_bytes()].concat());
+        let form = s.open_form(GlobalId(0x802)).unwrap();
+        let at = form.path(b"DODT").unwrap();
+        assert_eq!((float_at(&form, &at, "Max Width"), int_at(&form, &at, "Color>Red"), int_at(&form, &at, "Flags")), (Some(32.0), Some(255), Some(0)));
+        std::fs::remove_dir_all(folder("unset")).ok();
+    }
+
+    /// [`W::V`] is for a subrecord of one value: of a structure it shows nothing to edit.
+    #[test]
+    fn single_values_are_not_structures() {
+        for l in LAYOUTS {
+            // What lies in a cell or a topic cannot be made alone.
+            if crate::categories::place(Sig(*l.sig)).is_none() {
+                continue;
+            }
+            let s = crate::made_game::game("single", vec![crate::made_game::rec(l.sig, 0x801, "X", vec![])]);
+            let form = s.open_form(GlobalId(0x801)).unwrap();
+            for w in all(l) {
+                if let W::V(sig, label) = w
+                    && let Some(d) = form.path(sig).and_then(|p| sub_def(form.value.def, &p))
+                {
+                    assert!(!matches!(d.value, ValueDef::Struct(_)), "{} {label}", Sig(*l.sig));
+                }
+            }
+        }
+        std::fs::remove_dir_all(crate::made_game::folder("single")).ok();
     }
 
     #[test]

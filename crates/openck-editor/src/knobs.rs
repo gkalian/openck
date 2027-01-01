@@ -302,7 +302,7 @@ pub fn impacts(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormVie
     let size = ui.available_size();
     let out = list_box::show(ui, id, size, &cols, all.len(), row, can, &mut |i, c| match c {
         0 => Cell::from(all[i].1.clone()),
-        _ => Cell::from(of[i].map_or(String::new(), |g| s.editor_id(g))),
+        _ => Cell::from(of[i].map_or("-".into(), |g| s.editor_id(g))),
     });
     view.rows.insert(MATERIALS, out.row);
     if let Some(g) = out.open.and_then(|i| of[i]) {
@@ -359,7 +359,10 @@ pub fn footsteps(ui: &mut Ui, s: &mut Session, form: &mut Form, view: &mut FormV
         false
     });
     let was = v.clone();
+    // The CK shows them from the last to the first.
+    v.reverse();
     layout::ids_of(ui, s, view, ("FSTP", "Footsteps"), &[Sig(*b"FSTP")], &mut v, None);
+    v.reverse();
     if v == was || !form.editable {
         return;
     }

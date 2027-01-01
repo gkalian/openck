@@ -869,8 +869,8 @@ fn number_box(ui: &mut Ui, b: Board, place: (i16, i16, i16, i16), on: bool, form
 const INTERRUPT: [(u8, &str); 5] = [
     (1, "Spectator: Threat Ref"),
     (2, "ObserveDead: Dead Ref"),
-    (3, "GuardWarn: Guarded Ref"),
-    (3, "GuardWarn: Trespasser Ref"),
+    (3, "Guard Warn: Guarded Ref"),
+    (3, "Guard Warn: Trespasser Ref"),
     (4, "Combat: Target Ref"),
 ];
 

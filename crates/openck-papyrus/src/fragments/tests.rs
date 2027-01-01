@@ -220,4 +220,14 @@ fn bind_like_ck() {
     let got: Vec<_> = s.phases.iter().map(|p| (p.phase, p.flags)).collect();
     let want: Vec<_> = ck_order(&[3, 11]).into_iter().flat_map(|p| if p == 3 { vec![(3, 1), (3, 2)] } else { vec![(11, 2)] }).collect();
     assert_eq!(got, want);
+
+    // A timer has a number of its own kind and stands before the phases.
+    bind(&mut v, Slot::Timer { action: 3 }, "SF_S", "T").unwrap();
+    let list = |v: &Vmad| match &v.fragments {
+        Some(crate::vmad::Fragments::Scene(s)) => s.phases.iter().map(|p| (p.phase, p.flags)).collect::<Vec<_>>(),
+        _ => panic!(),
+    };
+    assert_eq!(list(&v), [vec![(3, 0)], want.clone()].concat());
+    assert_eq!(unbind(&mut v, Slot::Timer { action: 3 }).as_deref(), Some("T"));
+    assert_eq!(list(&v), want);
 }

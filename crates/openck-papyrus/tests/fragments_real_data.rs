@@ -151,7 +151,8 @@ fn slots(fr: &openck_papyrus::vmad::Fragments) -> Vec<(Slot, String)> {
         F::Scene(sc) => {
             ev(sc.events.flags, [Slot::SceneBegin, Slot::SceneEnd, Slot::SceneEnd], &sc.events, &mut out);
             for p in &sc.phases {
-                out.push((Slot::Phase { phase: p.phase, on_completion: p.flags == 2 }, name(&p.function)));
+                let slot = if p.flags == 0 { Slot::Timer { action: p.phase } } else { Slot::Phase { phase: p.phase, on_completion: p.flags == 2 } };
+                out.push((slot, name(&p.function)));
             }
         }
         F::Quest(q) => {
@@ -275,9 +276,8 @@ fn names_and_vmad() {
             eprintln!("  {s}");
         }
     }
-    // 10 exceptions in the set: the fragment script is not in the script list (3), phases with flag 0 (6),
-    // perk points out of order (1).
-    assert!(total - rebuilt <= 10, "bind не воспроизвёл {}", total - rebuilt);
+    // 4 exceptions in the set: the fragment script is not in the script list (3), perk points out of order (1).
+    assert!(total - rebuilt <= 4, "bind не воспроизвёл {}", total - rebuilt);
 }
 
 /// Fragments made in the CK 1.7.99 in a quest and an info of our plugin: the same steps here give the same bytes.

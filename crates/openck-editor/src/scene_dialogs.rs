@@ -56,7 +56,9 @@ static DATA_AT: [At; 8] = [
 ];
 
 #[rustfmt::skip]
-static DIALOGUE_AT: [At; 27] = [
+static DIALOGUE_AT: [At; 29] = [
+    At((7, 253, 15, 15), Own(scene::said_up)),
+    At((25, 253, 15, 15), Own(scene::said_down)),
     At((16, 23, 135, 45), Box("")),
     At((156, 23, 150, 45), Box("Headtracking")),
     At((33, 7, 255, 12), In(scene::action_name, "Name", What::Text(1))),
@@ -87,7 +89,8 @@ static DIALOGUE_AT: [At; 27] = [
 ];
 
 #[rustfmt::skip]
-static TIMER_AT: [At; 12] = [
+static TIMER_AT: [At; 13] = [
+    At((7, 54, 328, 91), Own(scene::timer_code)),
     At((43, 7, 245, 12), In(scene::action_name, "Name", What::Text(1))),
     At((7, 8, 20, 10), Text("Name", Align::Min)),
     At((380, 21, 88, 12), Own(scene::actor)),

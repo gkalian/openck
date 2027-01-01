@@ -41,6 +41,8 @@ pub enum BaseKind {
 pub struct Light {
     pub radius: f32,
     pub color: [u8; 3],
+    /// How many times the colour is as bright (`FNAM`).
+    pub fade: f32,
     /// It burns unevenly.
     pub swing: Option<Swing>,
 }
@@ -102,6 +104,8 @@ pub struct SceneRef {
     pub primitive: Option<Primitive>,
     /// Added to the radius of the lamp.
     pub radius: f32,
+    /// Added to the brightness of the lamp.
+    pub fade: f32,
 }
 
 /// A texture layer of a landscape quadrant.
@@ -250,6 +254,7 @@ impl Session {
             primitive: data(b"XPRM").and_then(primitive),
             // XRDS is not the radius but what is added to that of the lamp.
             radius: data(b"XRDS").and_then(|d| u32_at(d, 0)).map_or(0.0, f32::from_bits),
+            fade: data(b"XLIG").and_then(|d| u32_at(d, 4)).map_or(0.0, f32::from_bits),
         })
     }
 
@@ -293,7 +298,8 @@ impl Session {
                 let flags = u32_at(d, 12).unwrap_or(0);
                 let f = |at| u32_at(d, at).map_or(0.0, f32::from_bits);
                 let swing = (flags & 0x1C8 != 0).then(|| Swing { flicker: flags & 0x48 != 0, slow: flags & 0x140 != 0, period: f(28), amount: f(32) });
-                Some(Light { radius: u32_at(d, 4)? as f32, color: [c[0], c[1], c[2]], swing })
+                let fade = find(&fields, b"FNAM").and_then(|f| u32_at(&f.data, 0)).map_or(1.0, f32::from_bits);
+                Some(Light { radius: u32_at(d, 4)? as f32, color: [c[0], c[1], c[2]], fade, swing })
             }),
         })
     }

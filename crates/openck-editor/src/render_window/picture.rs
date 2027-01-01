@@ -16,9 +16,9 @@ const SELECTED: [u8; 4] = [120, 170, 255, 255];
 const LAST: [u8; 4] = [255, 230, 90, 255];
 const BOX: [u8; 4] = [230, 120, 200, 255];
 const BORDER: [u8; 4] = [255, 210, 40, 255];
-/// Behind a scene without a sky, as in the CK.
+/// Behind a scene without a sky, as in the CK: an interior never shows the colour of its fog there.
 const SKY: [f32; 3] = [0.5; 3];
-/// The CK clears the picture with the far colour of the fog, a little darker.
+/// The CK clears the picture with the far colour of the fog, or that grey, a little darker.
 const BEHIND: f32 = 0.83333;
 /// The CK's is white.
 const GRID: [u8; 4] = [255; 4];
@@ -369,7 +369,7 @@ impl RenderWindow {
             let at = it.world.w_axis.truncate();
             if let Some(l) = it.light.filter(|_| inside.is_some() && !self.show.bright) {
                 let own = l.swing.filter(|_| self.show.animate).map_or(1.0, |w| w.at(self.clock, it.form.0));
-                let color = Vec3::from(l.color.map(f32::from)) / 255.0 * own;
+                let color = Vec3::from(l.color.map(f32::from)) / 255.0 * l.fade * own;
                 lamps.push(Lamp { at, radius: l.radius, color });
             }
             if alone || !self.visible(it) {
@@ -443,8 +443,7 @@ impl RenderWindow {
         let sky = moment.as_ref().map(|m| m.sky(seen.glow));
         let mut background = match (inside, &moment) {
             (_, Some(m)) => m.color(sky_color::FOG_FAR).map(|x| x * BEHIND),
-            (Some(l), _) => (rgb(l.fog_far_color) * BEHIND).to_array(),
-            (None, None) => SKY,
+            _ => SKY.map(|x| x * BEHIND),
         };
         l.light *= seen.sunlight;
         if inside.is_none() {

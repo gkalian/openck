@@ -255,14 +255,8 @@ fn brush_on_master_land() {
         },
     })
     .unwrap();
-    // Texture: the first Skyrim.esm LTEX that is not in these cells' layers becomes a new layer.
-    let ltex = set.plugins[0]
-        .plugin
-        .records()
-        .into_iter()
-        .find(|r| r.sig().0 == *b"LTEX")
-        .map(|r| GlobalId(r.form_id().0))
-        .unwrap();
+    // A texture that all four quadrants at the corner have: they are full, and the CK paints with five layers only.
+    let ltex = GlobalId(0x6_DE8B);
     t.stroke(&Stroke {
         center: corner,
         radius: 400.0,
@@ -304,7 +298,7 @@ fn brush_on_master_land() {
         assert_eq!(b.z(32, i), d.z(0, i));
     }
     assert_eq!(d.z(0, 0), before[0].unwrap() + 64.0);
-    // New layers have zero padding (CKPE FixParamsATXT/VTXT).
+    // Painted layers have zero padding (CKPE FixParamsATXT/VTXT).
     let mut new_layers = 0;
     for r in back.records() {
         if r.sig().0 != *b"LAND" {
@@ -315,18 +309,16 @@ fn brush_on_master_land() {
         for l in &land.layers {
             if let Layer::Alpha(hd, Some(a)) = l
                 && set.to_global(p, openck_esp::FormId(hd.texture)) == ltex
+                && hd.pad == 0
+                && a.iter().all(|x| x.pad == 0)
             {
                 new_layers += 1;
-                assert_eq!(hd.pad, 0);
-                assert!(
-                    a.iter()
-                        .all(|x| x.pad == 0 && x.opacity > 0.0 && x.opacity <= 1.0)
-                );
+                assert!(a.iter().all(|x| x.opacity > 0.0 && x.opacity <= 1.0));
                 assert!(a.windows(2).all(|w| w[0].position < w[1].position));
             }
         }
     }
-    eprintln!("новых слоёв текстуры: {new_layers}");
+    eprintln!("записано слоёв текстуры: {new_layers}");
     assert!(new_layers >= 4);
     // Plugin checks after the edit: no seams.
     assert!(

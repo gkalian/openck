@@ -3,8 +3,14 @@
 use openck_esp::{FormId, Plugin};
 use openck_history::History;
 use openck_plugins::{GlobalId, LoadOrder, PluginSet, parse_ccc};
-use openck_world::region::objects::{Avoid, Ground, NO_PARENT, Object, ROW, apply, flag, plan, scatter};
-use openck_world::region::{Area, Data, Region};
+use openck_world::region::objects::{Avoid, Ground, NO_PARENT, Object, Placed, ROW, Tuning, Within, apply, flag, plan, scatter, scatter_within};
+use openck_world::region::rock::{Shape, top};
+use openck_world::transform::Transform;
+use openck_world::land::format::Land;
+use openck_world::land::quad::Quad;
+use openck_world::land::terrain::Terrain;
+use openck_world::region::objects::lands as lands_of;
+use openck_world::region::{Area, Data, Region, cover};
 use openck_world::{CellKind, World};
 
 fn row() -> Object {
@@ -123,6 +129,36 @@ fn scatter_on_land() {
     assert!(tilt > 20, "проверка наклона не пустая");
 
     // Density: twice as high gives noticeably more objects; zero gives none.
+    // On a huge rock: a box 300 high. What is not well within it has no place there.
+    let rock = Object { object: 0x0005_AD9E, flags: flag::HUGE, density: 100.0, radius: 800, slope: [0, 90], sink: [0.0, 0.0], ..row() };
+    let small = Object { density: 100.0, radius: 64, slope: [0, 90], sink: [7.0, 0.0], ..row() };
+    let shape = |g: GlobalId| {
+        assert_eq!(g.0, rock.object);
+        let (a, z) = (800.0, 300.0);
+        let c = [[-a, -a, z], [a, -a, z], [a, a, z], [-a, a, z]];
+        Some(Shape { faces: vec![[c[0], c[1], c[2]], [c[0], c[2], c[3]]] })
+    };
+    let within = Within { shapes: Some(&shape), ..Within::default() };
+    let all = scatter_within(&set, &world, p, &region, &[rock, small], 3, Avoid::default(), Tuning::default(), within).unwrap();
+    let bare = scatter_within(&set, &world, p, &region, &[rock, small], 3, Avoid::default(), Tuning::default(), Within::default()).unwrap();
+    let (rocks, things): (Vec<&Placed>, Vec<&Placed>) = all.iter().partition(|x| x.row == 0);
+    let mut up = 0;
+    for t in &things {
+        let [x, y, z] = t.transform.pos;
+        let under = rocks.iter().find(|r| (r.transform.pos[0] - x).hypot(r.transform.pos[1] - y) < 864.0);
+        let want = match under {
+            Some(r) => {
+                up += 1;
+                assert!((r.transform.pos[0] - x).hypot(r.transform.pos[1] - y) < 800.0 - 128.0);
+                r.transform.pos[2] + 300.0 - 7.0
+            }
+            None => ground.at([x, y]).unwrap().0 - 7.0,
+        };
+        assert!((z - want).abs() < 0.1, "{z} {want}");
+    }
+    eprintln!("камней {}, на них {up}, рядом {}", rocks.len(), things.len() - up);
+    assert!(rocks.len() > 3 && up > 20 && things.len() > up);
+    assert_eq!(bare.iter().filter(|x| x.row == 1).count(), things.len() - up, "без моделей место занято");
     let n = |d: f32| scatter(&set, &world, p, &region, &[Object { density: d, radius: 64, slope: [0, 90], ..row() }], 5, Avoid::default()).unwrap().len();
     let (a, b) = (n(20.0), n(40.0));
     eprintln!("плотность 0,2: {a}; 0,4: {b}");
@@ -256,4 +292,106 @@ fn free_places_of_the_ck() {
     let inside = |s: &std::collections::BTreeSet<(i32, i32)>| s.iter().copied().filter(|p| p.0 < 64 && p.1 < 32).collect::<Vec<_>>();
     assert!(inside(&theirs).len() > 500);
     assert_eq!(inside(&ours), inside(&theirs));
+}
+
+/// The textures and colours that "Generate Now" of the CK left in two cells of Tamriel. The rocks are taken from where the CK
+/// put them: the rest does not depend on chance.
+#[test]
+fn ground_of_the_ck() {
+    let (Some(data), Some(dir)) = (openck_testdata::data_dir(), std::env::var_os("OPENCK_CK_SAMPLES")) else { return };
+    let Ok(bytes) = std::fs::read(std::path::Path::new(&dir).join("2026-12-31-region/land-ck.esp")) else { return };
+    let order = LoadOrder::build(&data, &[], &[]).unwrap().with_masters_of("Skyrim.esm").unwrap();
+    let set = PluginSet::load(&data, &order).unwrap();
+    let world = World::build(&set).unwrap();
+    let ck = Plugin::parse(bytes.into()).unwrap();
+    let (mut region, mut rows, mut placed, mut lands) = (None, Vec::new(), Vec::new(), std::collections::BTreeMap::new());
+    let f32_at = |d: &[u8], k: usize| f32::from_le_bytes(d[k..k + 4].try_into().unwrap());
+    for r in ck.records() {
+        let f = r.fields().unwrap();
+        match &r.sig().0 {
+            b"REGN" => {
+                let x = Region::decode(&f);
+                rows = x.data.iter().find_map(|d| d.objects()).unwrap();
+                region = Some(x);
+            }
+            b"REFR" => {
+                let d = &f.iter().find(|f| f.sig.0 == *b"DATA").unwrap().data;
+                let transform = openck_world::Transform { pos: [0, 4, 8].map(|k| f32_at(d, k)), rot: [12, 16, 20].map(|k| f32_at(d, k)), scale: 1.0 };
+                placed.push(openck_world::region::objects::Placed { row: 3, cell: GlobalId(0), transform, parent: None });
+            }
+            b"LAND" => {
+                lands.insert(r.form_id().0, Land::decode(&f));
+            }
+            _ => {}
+        }
+    }
+    let region = region.unwrap();
+    let is_land = lands_of(&set, 0, &rows);
+    let mut t = Terrain::new(&world, &set, 0, GlobalId(0x3C), None);
+    let cells = [(41, 14), (42, 14)].into();
+    let jobs = [cover::Job { region: &region, rows: &rows, lands: &is_land, overrides: true }];
+    cover::textures(&mut t, &mut Ground::new(&set, &world, GlobalId(0x3C)), &cells, &jobs).unwrap();
+    cover::under(&mut t, &set, &rows, &is_land, &placed).unwrap();
+    let edits = t.edits().unwrap();
+    for (x, y) in cells {
+        let id = world.land_of(world.cell_at(GlobalId(0x3C), x, y).unwrap()).unwrap();
+        let ours = Land::decode(&edits.iter().find(|e| e.land.0 == id.0).unwrap().record.fields().unwrap());
+        let theirs = &lands[&id.0];
+        for q in 0..4 {
+            let (a, b) = (Quad::read(&ours.layers, q), Quad::read(&theirs.layers, q));
+            assert!(!b.layers.is_empty());
+            assert_eq!(a, b, "({x}, {y}) {q}");
+        }
+        let (a, b) = (ours.colors.unwrap(), theirs.colors.as_ref().unwrap());
+        let differ: Vec<_> = a.iter().zip(b).enumerate().filter(|(_, (x, y))| x != y).collect();
+        assert!(differ.is_empty(), "{differ:?}");
+    }
+}
+
+/// The stones that "Generate Now" of the CK put on rocks marked huge: our rule gives the heights of all of them.
+#[test]
+fn stones_on_rocks_of_the_ck() {
+    let (Some(data), Some(dir)) = (openck_testdata::data_dir(), std::env::var_os("OPENCK_CK_SAMPLES")) else { return };
+    let Ok(bytes) = std::fs::read(std::path::Path::new(&dir).join("2027-01-01-huge/huge-ck.esp")) else { return };
+    let order = LoadOrder::build(&data, &[], &[]).unwrap().with_masters_of("Skyrim.esm").unwrap();
+    let set = PluginSet::load(&data, &order).unwrap();
+    let world = World::build(&set).unwrap();
+    let (fs, _) = openck_data::DataFs::for_game(data.parent().unwrap(), &order).unwrap();
+    let shape = |id: u32| {
+        let rec = set.winner(GlobalId(id)).unwrap().1;
+        let model = rec.fields().unwrap().iter().find(|f| f.sig.0 == *b"MODL").map(|f| String::from_utf8_lossy(&f.data).trim_end_matches('\0').to_string()).unwrap();
+        Shape::of(&openck_mesh::nif::Nif::parse(&fs.read(&format!("meshes\\{model}")).unwrap().unwrap()).unwrap()).unwrap()
+    };
+    let rock = shape(0x0001_8199);
+    let (mut rocks, mut stones) = (Vec::new(), Vec::new());
+    let ck = Plugin::parse(bytes.into()).unwrap();
+    for r in ck.records().iter().filter(|r| r.sig().0 == *b"REFR") {
+        let f = r.fields().unwrap();
+        let get = |s: &[u8; 4]| f.iter().find(|f| f.sig.0 == *s).map(|f| f.data.as_ref());
+        let t = Transform::from_fields(get(b"DATA"), get(b"XSCL"));
+        match u32::from_le_bytes(get(b"NAME").unwrap()[..4].try_into().unwrap()) {
+            0x0001_8199 => rocks.push(t),
+            _ => stones.push(t),
+        }
+    }
+    let mut ground = Ground::new(&set, &world, GlobalId(0x3C));
+    let (mut near, mut on, mut far) = (0, 0, Vec::new());
+    for t in &stones {
+        let [x, y, z] = t.pos;
+        let land = ground.at([x, y]).unwrap().0 - 5.0;
+        let under = rocks.iter().find(|r| (r.pos[0] - x).hypot(r.pos[1] - y) + 120.0 < 1000.0);
+        let want = under.map_or(land, |r| {
+            near += 1;
+            top(&rock, r, 1000.0, [x, y, land]).map_or(land, |z| z - 5.0)
+        });
+        on += usize::from(want != land);
+        if (z - want).abs() > 0.1 {
+            far.push((t.pos, want, land, under.is_some()));
+        }
+    }
+    eprintln!("камешков {}, у камней {near}, на них {on}, высота другая у {}", stones.len(), far.len());
+    for f in far.iter().take(12) {
+        eprintln!("  {f:?}");
+    }
+    assert!(near > 300 && on > 30 && far.is_empty());
 }

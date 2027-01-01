@@ -592,7 +592,7 @@ impl RenderWindow {
                 world: moves::matrix(&i.transform, origin),
                 model: i.base.and_then(|b| models[&b]),
                 bounds: base.and_then(|b| b.bounds).map_or_else(|| default_box(sig), |(lo, hi)| (lo.into(), hi.into())),
-                light: base.and_then(|b| b.light).map(|l| Light { radius: (l.radius + i.radius).max(0.0), ..l }),
+                light: base.and_then(|b| b.light).map(|l| Light { radius: (l.radius + i.radius).max(0.0), fade: (l.fade + i.fade).max(0.0), ..l }),
                 water: base.and_then(|b| b.water.clone()),
                 primitive: i.primitive,
                 sig,

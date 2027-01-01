@@ -4,6 +4,7 @@
 //! code of the CK and its own "Generate Now". A row may be a landscape texture: those are for [`crate::region::cover`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use openck_esp::{Field, FormId, Plugin, Record, RecordHeader, RefGroup, Sig};
 use openck_history::History;
@@ -14,6 +15,7 @@ use crate::edit::{CellCopies, StringLookup, apply_cell, plan_cell, visible_versi
 use crate::transform::Transform;
 use crate::{CELL_SIZE, CellKind, World};
 
+use crate::region::rock::{Shape, top};
 use crate::region::{Data, Error, Region, Result};
 
 const RDOT: Sig = Sig(*b"RDOT");
@@ -461,6 +463,8 @@ struct Live {
     placed: Placed,
     radius: f32,
     scale: f32,
+    /// How deep it is in the ground or in the rock.
+    sink: f32,
 }
 
 struct Generator<'a> {
@@ -477,7 +481,27 @@ struct Generator<'a> {
     lands: Vec<bool>,
     /// Width and depth of each row's object.
     sizes: Vec<[f32; 2]>,
+    /// The object of each row.
+    bases: Vec<GlobalId>,
+    shapes: HashMap<GlobalId, Option<Rc<Shape>>>,
     out: Vec<Live>,
+}
+
+/// A huge rock: other objects stand on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rock {
+    pub base: GlobalId,
+    pub transform: Transform,
+}
+
+/// Where an object may be put.
+struct Spot {
+    chance: f32,
+    z: f32,
+    normal: [f32; 3],
+    cell: GlobalId,
+    /// The rock it stands on, with its radius.
+    rock: Option<(Rock, f32)>,
 }
 
 /// An object that stands there already.
@@ -487,26 +511,33 @@ pub struct Stood {
     /// With the scale.
     pub radius: f32,
     pub tree: bool,
+    pub rock: Option<Rock>,
 }
 
 /// What other regions leave to this one.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Within<'a> {
     /// Only these cells.
     pub cells: Option<&'a BTreeSet<(i32, i32)>>,
     pub taken: &'a [Stood],
+    /// The models of rocks; without them nothing stands on huge rocks.
+    pub shapes: Option<&'a dyn Fn(GlobalId) -> Option<Shape>>,
 }
 
 /// The places taken by the objects of a region.
-pub fn stood(rows: &[Object], placed: &[Placed]) -> Vec<Stood> {
-    let one = |x: &Placed| Stood { at: [x.transform.pos[0], x.transform.pos[1]], radius: f32::from(rows[x.row].radius) * x.transform.scale, tree: rows[x.row].flags & flag::TREE != 0 };
+pub fn stood(set: &PluginSet, p: usize, rows: &[Object], placed: &[Placed]) -> Vec<Stood> {
+    let one = |x: &Placed| {
+        let o = &rows[x.row];
+        let rock = (o.flags & flag::HUGE != 0).then(|| Rock { base: set.to_global(p, FormId(o.object)), transform: x.transform });
+        Stood { at: [x.transform.pos[0], x.transform.pos[1]], radius: f32::from(o.radius) * x.transform.scale, tree: o.flags & flag::TREE != 0, rock }
+    };
     placed.iter().map(one).collect()
 }
 
 impl Generator<'_> {
     /// The chance of appearing at a point (0 means not allowed). `size` is this object's size variation; the distance to
-    /// `parent` is not looked at.
-    fn chance(&mut self, row: usize, p: [f32; 2], size: f32, parent: Option<usize>) -> Option<(f32, f32, [f32; 3], GlobalId)> {
+    /// `parent` is not looked at. With `climb` a huge rock the object is well within does not take its place.
+    fn chance(&mut self, row: usize, p: [f32; 2], size: f32, parent: Option<usize>, climb: bool) -> Option<Spot> {
         let o = &self.rows[row];
         let cell = self.world.cell_at(self.space, (p[0] / CELL_SIZE).floor() as i32, (p[1] / CELL_SIZE).floor() as i32)?;
         let (z, n) = self.ground.at(p)?;
@@ -520,11 +551,22 @@ impl Generator<'_> {
         let mine = f32::from(o.radius) * (1.0 + size);
         let tree = o.flags & flag::TREE != 0;
         let k = if self.tuning.trunk_to_foliage < 1.0 { 10.0 } else { self.tuning.trunk_to_foliage };
-        let near = |at: [f32; 2], radius: f32, other: bool| {
-            let far = if tree && other { mine * k + radius * k } else { radius } + mine;
-            (at[0] - p[0]).hypot(at[1] - p[1]) < far
+        let climb = climb && o.flags & flag::HUGE == 0 && self.within.shapes.is_some();
+        let mut rock = None;
+        let mut near = |at: [f32; 2], radius: f32, other: bool, huge: Option<Rock>| {
+            let away = (at[0] - p[0]).hypot(at[1] - p[1]);
+            if let Some(r) = huge.filter(|_| climb && !(tree && other) && mine < radius && away + 2.0 * mine < radius) {
+                rock = Some((r, radius));
+                return false;
+            }
+            away < if tree && other { mine * k + radius * k } else { radius } + mine
         };
-        if self.out.iter().enumerate().any(|(i, e)| parent != Some(i) && near([e.placed.transform.pos[0], e.placed.transform.pos[1]], e.radius * e.scale, self.rows[e.placed.row].flags & flag::TREE != 0)) || self.within.taken.iter().any(|e| near(e.at, e.radius, e.tree)) {
+        let taken = self.within.taken.iter().any(|e| near(e.at, e.radius, e.tree, e.rock));
+        if taken || self.out.iter().enumerate().any(|(i, e)| {
+            let (t, flags) = (&e.placed.transform, self.rows[e.placed.row].flags);
+            let huge = (flags & flag::HUGE != 0).then(|| Rock { base: self.bases[e.placed.row], transform: *t });
+            parent != Some(i) && near([t.pos[0], t.pos[1]], e.radius * e.scale, flags & flag::TREE != 0, huge)
+        }) {
             return None;
         }
         let half = self.sizes[row].map(|v| v * (1.0 + size) / 2.0);
@@ -534,7 +576,25 @@ impl Generator<'_> {
         if self.tuning.density_power > 0.0 && self.tuning.density_power <= 100.0 {
             chance = chance.powf(self.tuning.density_power);
         }
-        Some((chance.clamp(0.0, 1.0), z, n, cell))
+        Some(Spot { chance: chance.clamp(0.0, 1.0), z, normal: n, cell, rock })
+    }
+
+    fn shape(&mut self, g: GlobalId) -> Option<Rc<Shape>> {
+        let read = self.within.shapes?;
+        self.shapes.entry(g).or_insert_with(|| read(g).map(Rc::new)).clone()
+    }
+
+    /// Sinking: variation downwards; with it a tree on a slope sinks deeper.
+    fn sink(&mut self, o: &Object, n: [f32; 3]) -> f32 {
+        let mut sink = o.sink[0];
+        if o.sink[1].abs() > 0.01 {
+            sink -= o.sink[1] * self.random.float();
+            let slope = n[2].clamp(-1.0, 1.0).acos();
+            if o.flags & flag::TREE != 0 && slope > 0.01 {
+                sink *= (1.0 + slope).powf(self.tuning.tree_sink_power);
+            }
+        }
+        sink
     }
 
     /// The ground's normal for "Conform to slope": under an object of 256 units and more, the average over its square.
@@ -569,19 +629,11 @@ impl Generator<'_> {
 
     fn place(&mut self, row: usize, p: [f32; 2], size: f32, parent: Option<usize>) -> Result<Option<usize>> {
         let o = self.rows[row];
-        let Some((chance, z, n, cell)) = self.chance(row, p, size, parent) else { return Ok(None) };
+        let Some(Spot { chance, z, normal: n, cell, rock }) = self.chance(row, p, size, parent, parent.is_none()) else { return Ok(None) };
         if self.random.float() >= chance {
             return Ok(None);
         }
-        // Sinking: variation downwards; a tree on a slope sinks deeper.
-        let mut sink = o.sink[0];
-        if o.sink[1].abs() > 0.01 {
-            sink -= o.sink[1] * self.random.float();
-        }
-        let slope = n[2].clamp(-1.0, 1.0).acos();
-        if o.flags & flag::TREE != 0 && slope > 0.01 {
-            sink *= (1.0 + slope).powf(self.tuning.tree_sink_power);
-        }
+        let mut sink = self.sink(&o, n);
         // Angles: the sign before the numbers, the numbers along the X, Y, Z axes.
         let mut angle = o.angle.map(|a| a as i16);
         for (k, f) in [flag::X_BOTH, flag::Y_BOTH, flag::Z_BOTH].into_iter().enumerate() {
@@ -606,8 +658,16 @@ impl Generator<'_> {
         let turn = std::f32::consts::TAU;
         // The CK keeps the scale of a reference in hundredths.
         let scale = ((1.0 + size) * 100.0 + 0.5).floor().clamp(1.0, 1000.0) / 100.0;
-        let transform = Transform { pos: [p[0], p[1], z - sink], rot: rot.map(|r| r.rem_euclid(turn)), scale };
-        self.out.push(Live { placed: Placed { row, cell, transform, parent }, radius: f32::from(o.radius), scale });
+        let mut transform = Transform { pos: [p[0], p[1], z - sink], rot: rot.map(|r| r.rem_euclid(turn)), scale };
+        if let Some((r, radius)) = rock
+            && let Some(stone) = self.shape(r.base)
+            && let Some(z) = top(&stone, &r.transform, radius, transform.pos)
+        {
+            // It sinks into the rock anew.
+            sink = self.sink(&o, n);
+            transform.pos[2] = z - sink;
+        }
+        self.out.push(Live { placed: Placed { row, cell, transform, parent }, radius: f32::from(o.radius), scale, sink });
         let me = self.out.len() - 1;
         for child in (0..self.rows.len()).filter(|c| usize::from(self.rows[*c].parent) == row && !self.lands[*c]).collect::<Vec<_>>() {
             self.children(child, me)?;
@@ -688,15 +748,14 @@ impl Generator<'_> {
                 for k in 0..self.tuning.cluster_attempts {
                     let t = 1.0 - k as f32 / attempts;
                     let q = [p[0] + pull[0] * t, p[1] + pull[1] * t];
-                    if let Some((_, z, _, cell)) = self.chance(row, q, me.scale - 1.0, None) {
+                    if let Some(Spot { z, cell, .. }) = self.chance(row, q, me.scale - 1.0, None, false) {
                         moved = Some((q, z, cell));
                         break;
                     }
                 }
                 let mut me = me;
                 if let Some((q, z, cell)) = moved {
-                    let drop = p[2] - self.ground.at([p[0], p[1]]).map_or(p[2], |g| g.0);
-                    me.placed.transform.pos = [q[0], q[1], z + drop];
+                    me.placed.transform.pos = [q[0], q[1], z - me.sink];
                     me.placed.cell = cell;
                 }
                 self.out.insert(i, me);
@@ -752,6 +811,8 @@ pub fn scatter_within(set: &PluginSet, world: &World, p: usize, region: &Region,
         within,
         lands,
         sizes: rows.iter().map(|o| bounds(set, set.to_global(p, FormId(o.object))).map_or([0.0; 2], |b| [b[3] - b[0], b[4] - b[1]])).collect(),
+        bases: rows.iter().map(|o| set.to_global(p, FormId(o.object))).collect(),
+        shapes: HashMap::new(),
         out: Vec::new(),
     };
     let _ = g.set;

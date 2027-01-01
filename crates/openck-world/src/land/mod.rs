@@ -1,6 +1,6 @@
 //! Landscape: LAND records and the related LTEX/GRAS.
 //!
-//! Modules: [`format`](mod@format) — LAND subrecords; [`normals`] — recomputing normals from heights; [`terrain`] —
+//! Modules: [`format`](mod@format) — LAND subrecords; [`normals`] — recomputing normals from heights; [`quad`] — the textures of a quadrant; [`terrain`] —
 //! world heights across cells and brushes; [`grass`] — where grass grows; [`map`] — the map of the Heightmap Editor; [`check`] — LAND, LTEX and GRAS checks. The rules are in
 //! docs/formats/land.md.
 
@@ -9,6 +9,7 @@ pub mod format;
 pub mod grass;
 pub mod map;
 pub mod normals;
+pub mod quad;
 pub mod terrain;
 
 use openck_lang::tr;

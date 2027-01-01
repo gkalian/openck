@@ -1,8 +1,8 @@
 //! Builds a plugin with a region for checking in the CK (docs/formats/regions.md): two cells of Tamriel, a row of the Objects
 //! tab with a different number in every field, a row under it, a row of its own, and grass.
-//! `cargo run --release -p openck-session --example region_probe -- <game folder> <out.esp> [land]`: the plugin is saved into
+//! `cargo run --release -p openck-session --example region_probe -- <game folder> <out.esp> [land|huge]`: the plugin is saved into
 //! the Data of that folder and copied to the file. With `land` the rows are landscape textures and rocks that paint the
-//! ground, and the plugin with what OpenCK generates is copied to `<out>-generated.esp`.
+//! ground, with `huge` stones on a huge rock. The plugin with what OpenCK generates is copied to `<out>-generated.esp`.
 
 use openck_esp::Sig;
 use openck_plugins::GlobalId;
@@ -16,6 +16,17 @@ type Any<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn by_name(s: &mut Session, sig: &[u8; 4], edid: &str) -> Any<GlobalId> {
     Ok(s.rows(Sig(*sig)).iter().find(|r| r.edid == edid).ok_or(edid)?.form)
+}
+
+/// Huge rocks with stones on them, nothing by chance but the places.
+fn huge_rows(s: &mut Session) -> Any<Vec<region::objects::Object>> {
+    let mut rock = region_object(by_name(s, b"STAT", "RockL01")?);
+    (rock.density, rock.radius, rock.flags) = (60.0, 1000, region::objects::flag::HUGE);
+    let mut stone = region_object(by_name(s, b"STAT", "RockS01")?);
+    (stone.density, stone.radius, stone.sink) = (100.0, 60, [5.0, 0.0]);
+    let mut rows = vec![rock, stone];
+    rows.iter_mut().for_each(|r| (r.height[0], r.slope) = (-30000.0, [0, 90]));
+    Ok(rows)
 }
 
 /// Two textures over each other, patches of a third in the first, and rocks that colour the ground and lay a fourth.
@@ -36,10 +47,10 @@ fn land_rows(s: &mut Session) -> Any<Vec<region::objects::Object>> {
 
 fn main() -> Any<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (game, out, land) = match &args[..] {
-        [g, o] => (g, o, false),
-        [g, o, l] if l == "land" => (g, o, true),
-        _ => return Err("region_probe <game folder> <out.esp> [land]".into()),
+    let (game, out, kind) = match &args[..] {
+        [g, o] => (g, o, ""),
+        [g, o, l] if l == "land" || l == "huge" => (g, o, l.as_str()),
+        _ => return Err("region_probe <game folder> <out.esp> [land|huge]".into()),
     };
     let _ = std::fs::remove_file(std::path::Path::new(game).join("Data").join(NAME));
     let mut s = Session::open(&OpenOptions { game: game.into(), plugins: vec!["Skyrim.esm".into()], active: Active::New(NAME.into()) })?;
@@ -59,8 +70,10 @@ fn main() -> Any<()> {
     (o.height, o.sink, o.size, o.angle) = ([-15000.0, 21000.0], [13.0, 5.0], 0.25, [11, 22, 180]);
     let o = &mut rows[1];
     (o.parent, o.parent_radius) = (0, 250);
-    if land {
-        rows = land_rows(&mut s)?;
+    match kind {
+        "land" => rows = land_rows(&mut s)?,
+        "huge" => rows = huge_rows(&mut s)?,
+        _ => {}
     }
     let mut d = RegionData::new(data_kind::OBJECTS);
     (d.priority, d.overrides) = (61, true);
@@ -78,7 +91,7 @@ fn main() -> Any<()> {
     }
     std::fs::copy(&saved.path, out)?;
     println!("texture {texture}; {} objects of ours", s.region_generate(done.form, 1)?.len());
-    if land {
+    if !kind.is_empty() {
         let ours = s.save(false)?;
         std::fs::copy(&ours.path, out.replace(".esp", "-generated.esp"))?;
         std::fs::copy(out, &ours.path)?;

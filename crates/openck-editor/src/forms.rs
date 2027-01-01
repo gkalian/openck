@@ -37,6 +37,8 @@ pub struct FormView {
     pub blank: Option<&'static str>,
     /// The cells of a location, once they are found.
     pub location_cells: Option<Vec<crate::rule_knobs::LocationCell>>,
+    /// Its actors, each with the location it stands in.
+    pub location_actors: Option<Vec<(GlobalId, Option<GlobalId>)>>,
     /// The control being drawn has a place of the CK's: it takes all of it.
     pub exact: bool,
     /// A button of the window was pressed.
@@ -316,6 +318,7 @@ impl FormView {
         self.idles.stale();
         self.defaults = None;
         self.location_cells = None;
+        self.location_actors = None;
         self.face = None;
         self.pictures.clear();
         self.template = None;

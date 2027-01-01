@@ -341,8 +341,9 @@ pub struct SceneFragments {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PhaseFragment {
-    /// Bit 0 is OnStart, bit 1 OnCompletion.
+    /// Bit 0 is OnStart, bit 1 OnCompletion; 0 is the fragment of a timer.
     pub flags: u8,
+    /// The phase, or the number of the action of a timer (`INAM`).
     pub phase: u32,
     pub unknown: u8,
     pub script: WStr,
