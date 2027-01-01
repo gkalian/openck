@@ -60,8 +60,8 @@ impl PaletteItem {
 /// The bytes of a palette after the name: the object, the switch and ten numbers.
 const TAIL: usize = 48;
 
-/// Read a palette file (`.opl`). ⚠ By the code of the CK alone: there is no such file to compare with. The objects are
-/// FormIDs of the load order the palette was saved in.
+/// Read a palette file (`.opl`). The objects are FormIDs of the load order the palette was saved in. The CK sorts the
+/// items by name when it loads them.
 pub fn read_palette(b: &[u8]) -> Result<Vec<PaletteItem>> {
     let u = |at: usize| b.get(at..at + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()));
     let (Some(0), Some(n)) = (u(0), u(4)) else { return other(pick("this is not an object palette file",
@@ -123,6 +123,31 @@ mod tests {
         assert_eq!(b.len(), 8 + 4 + 6 + 48 + 4 + 48);
         assert_eq!(read_palette(&b).unwrap(), all);
         assert!(read_palette(&b[..b.len() - 1]).is_err() && read_palette(b"TES4").is_err());
+    }
+
+    /// Saved by the CK 1.7.99 (2027-01-01): the numbers of Barrel were typed in its window, in degrees.
+    #[test]
+    fn file_of_the_ck() {
+        #[rustfmt::skip]
+        let b: &[u8] = &[
+            0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x42, 0x61, 0x72, 0x72,
+            0x65, 0x6C, 0x00, 0x56, 0x24, 0x0B, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE0, 0x40, 0x00,
+            0x00, 0x40, 0x40, 0x00, 0x00, 0xC0, 0x3F, 0x00, 0x00, 0x00, 0x3F, 0xC2, 0xB8, 0x32, 0x3E, 0xC2,
+            0xB8, 0xB2, 0x3E, 0x92, 0x0A, 0x06, 0x3F, 0xC2, 0xB8, 0x32, 0x3F, 0xF3, 0x66, 0x5F, 0x3F, 0x92,
+            0x0A, 0x86, 0x3F, 0x05, 0x00, 0x00, 0x00, 0x43, 0x68, 0x65, 0x73, 0x74, 0x00, 0xE6, 0xFD, 0x10,
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x40, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0xA0,
+            0x3F, 0x00, 0x00, 0x80, 0x3E, 0xA9, 0xD0, 0xCC, 0x3D, 0xA9, 0xD0, 0x4C, 0x3E, 0x7F, 0x9C, 0x99,
+            0x3E, 0xA9, 0xD0, 0xCC, 0x3E, 0x6A, 0x02, 0x00, 0x3F, 0x7F, 0x9C, 0x19, 0x3F,
+        ];
+        let all = read_palette(b).unwrap();
+        let (barrel, chest) = (&all[0], &all[1]);
+        assert_eq!((barrel.name.as_str(), barrel.object, barrel.conform), ("Barrel", Some(GlobalId(0x0B2456)), true));
+        assert_eq!((barrel.sink, barrel.scale), (Spread { value: 7.0, around: 3.0 }, Spread { value: 1.5, around: 0.5 }));
+        for (got, want) in barrel.turn.iter().zip([(10.0, 20.0), (30.0, 40.0), (50.0, 60.0)]) {
+            assert!((got.value.to_degrees() - want.0).abs() < 1e-3 && (got.around.to_degrees() - want.1).abs() < 1e-3, "{got:?}");
+        }
+        assert_eq!((chest.name.as_str(), chest.object, chest.conform), ("Chest", Some(GlobalId(0x10FDE6)), true));
+        assert_eq!(write_palette(&all), b);
     }
 
     #[test]

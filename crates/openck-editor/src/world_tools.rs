@@ -309,8 +309,15 @@ impl PaletteWin {
         self.items.get(self.cur).filter(|i| self.placing && self.open && i.object.is_some()).cloned()
     }
 
-    fn load(&mut self, merge: bool) -> Option<WorldAct> {
-        let path = rfd::FileDialog::new().set_title(tl("Object Palette")).add_filter("Object Palette", &["opl"]).pick_file()?;
+    /// The CK opens palettes only from `OPAL` in the game folder ("Invalid directory." for any other).
+    fn dialog(game: &std::path::Path) -> rfd::FileDialog {
+        let opal = game.join("OPAL");
+        let from = if opal.is_dir() { opal } else { game.to_path_buf() };
+        rfd::FileDialog::new().set_title(tl("Object Palette")).add_filter("Object Palette", &["opl"]).set_directory(from)
+    }
+
+    fn load(&mut self, game: &std::path::Path, merge: bool) -> Option<WorldAct> {
+        let path = Self::dialog(game).pick_file()?;
         match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| read_palette(&b).map_err(|e| e.to_string())) {
             Ok(new) if merge => self.items.extend(new),
             Ok(new) => (self.items, self.cur, self.path) = (new, 0, Some(path)),
@@ -319,10 +326,10 @@ impl PaletteWin {
         None
     }
 
-    fn save(&mut self, other: bool) -> Option<WorldAct> {
+    fn save(&mut self, game: &std::path::Path, other: bool) -> Option<WorldAct> {
         let path = match self.path.clone().filter(|_| !other) {
             Some(p) => p,
-            None => rfd::FileDialog::new().set_title(tl("Object Palette")).add_filter("Object Palette", &["opl"]).set_file_name("Palette.opl").save_file()?,
+            None => Self::dialog(game).set_file_name("Palette.opl").save_file()?,
         };
         if let Err(e) = std::fs::write(&path, write_palette(&self.items)) {
             return Some(WorldAct::Error(e.to_string()));
@@ -348,14 +355,14 @@ impl PaletteWin {
                 }
                 ui.separator();
                 if ui.button(tl("Load…")).clicked() {
-                    act = self.load(false);
+                    act = self.load(&s.game, false);
                 }
                 if ui.button(tl("Merge…")).clicked() {
-                    act = self.load(true);
+                    act = self.load(&s.game, true);
                 }
                 for (label, other) in [("Save", false), ("Save As…", true)] {
                     if ui.add_enabled(!self.items.is_empty(), egui::Button::new(tl(label))).clicked() {
-                        act = self.save(other);
+                        act = self.save(&s.game, other);
                     }
                 }
             });
