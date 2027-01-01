@@ -271,6 +271,33 @@ fn upgrade_old_records() {
     assert!(no * 1000 < ok, "отказов слишком много");
 }
 
+/// Records of versions 14–40 against the same ones resaved by the CK (`2027-01-01-edits/old-*.esp`): whatever we
+/// lengthen comes out as in the CK.
+#[test]
+fn upgrade_as_the_ck() {
+    let Some(dir) = openck_testdata::ck_sample("2027-01-01-edits") else { return };
+    let ck = Plugin::open(dir.join("old-after.esp")).unwrap();
+    let (mut same, mut no) = (BTreeMap::<String, usize>::new(), Vec::new());
+    for r in Plugin::open(dir.join("old-before.esp")).unwrap().records() {
+        let mut n = r.clone();
+        let u = match upgrade::upgrade(&mut n, false) {
+            Ok(u) => u.unwrap(),
+            Err(e) => {
+                no.push(e.to_string());
+                continue;
+            }
+        };
+        let theirs = ck.find_record(r.form_id()).unwrap().fields().unwrap();
+        for s in &u.changed {
+            let of = |f: &[Field]| f.iter().filter(|f| f.sig == *s).map(|f| f.data.to_vec()).collect::<Vec<_>>();
+            assert_eq!(of(&n.fields().unwrap()), of(&theirs), "{} {} {s}", r.sig(), r.form_id());
+            *same.entry(format!("{} {s}", r.sig())).or_default() += 1;
+        }
+    }
+    eprintln!("как у CK: {same:?}; отказов {}: {no:#?}", no.len());
+    assert!(same["FACT CRVA"] > 5 && same["STAT DNAM"] > 10);
+}
+
 /// A new CSTY takes Skyrim.esm's DefaultCombatstyle (0x3D): its 28-byte CSME and 20-byte CSFL get the class tails.
 #[test]
 fn new_csty_from_skyrim() {

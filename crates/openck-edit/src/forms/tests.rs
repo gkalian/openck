@@ -342,6 +342,8 @@ fn upgrade_tails() {
         (b"MATO", b"DATA", 48, vec![0; 4]),
         (b"MATO", b"DATA", 28, [&one[..], &[0; 20]].concat()),
         (b"LGTM", b"DATA", 72, [&[0; 4][..], &one, &[0; 12]].concat()),
+        (b"FACT", b"CRVA", 16, vec![0; 4]),
+        (b"IMGS", b"DNAM", 12, vec![0, 0, 0, 0x40]),
     ] {
         let mut r = rec(sig, 0x0100_0800, vec![f(sub, &vec![7; len])]);
         r.header.form_version = 30;
@@ -350,7 +352,7 @@ fn upgrade_tails() {
         assert!(d[..len].iter().all(|b| *b == 7));
         assert_eq!(d[len..], want, "{}", r.sig());
     }
-    let mut r = rec(b"FACT", 0x0100_0800, vec![f(b"CRVA", &[0; 16])]);
+    let mut r = rec(b"FACT", 0x0100_0800, vec![f(b"CRVA", &[0; 12])]);
     r.header.form_version = 30;
     let before = r.clone();
     assert!(upgrade::upgrade(&mut r, false).is_err());

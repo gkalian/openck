@@ -300,3 +300,81 @@ fn ck_output_angas_mill() {
         eprintln!("  остатки (X, Y) по 8, ×4: {:?}", &r[..5.min(r.len())]);
     }
 }
+
+/// Recast of the current CK with two agent radii (samples 2027-01-01): the same house, 32 and 16. A measure only.
+#[test]
+fn ck_output_radius() {
+    let Some(dir) = openck_testdata::ck_sample("2027-01-01-edits") else { return };
+    for radius in [32.0, 16.0] {
+        let Some(g) = Game::with(Some(&dir.join(format!("recast-{radius}.esp")))) else { return };
+        let c = g.world.interiors().into_iter().find(|c| c.edid == "DwaSpSaKeSeltriHouse").unwrap().id;
+        let geoms = geometries(&g, c);
+        let theirs: Vec<[f32; 3]> = geoms.iter().flat_map(|q| q.vertices.iter().copied()).collect();
+        let tris: usize = geoms.iter().map(|q| q.triangles.len()).sum();
+        let col = Collider::new(&g.set, &g.fs, &g.world);
+        let (soup, _) = col.cell(c).unwrap();
+        let version = openck_navgen::ck::Version::Current;
+        let m = build_ck(&soup, Area::All, &Settings { version, radius, ..Settings::default() }).unwrap();
+        eprintln!(
+            "радиус {radius}: CK {} навмешей, {} вершин, {tris} треугольников; мы {} и {}; их у нас {:.3}, наших у них {:.3}",
+            geoms.len(),
+            theirs.len(),
+            m.vertices.len(),
+            m.triangles.len(),
+            same(&theirs, &m.vertices),
+            same(&m.vertices, &theirs)
+        );
+        assert!(!theirs.is_empty());
+    }
+}
+
+fn geometries(g: &Game, cell: openck_plugins::GlobalId) -> Vec<openck_world::navmesh::Geometry> {
+    let live = g.world.navmeshes_in(cell).iter().filter(|n| !g.world.navmeshes[*n].deleted);
+    live.filter_map(|n| openck_world::navmesh::geometry_of(g.set.winner(*n)?.1).ok()?).collect()
+}
+
+/// Find Cover Edges of the current CK outdoors (samples: `ext-E.esp` before, `cover-E.esp` after), on its own mesh.
+#[test]
+fn ck_cover_exterior() {
+    let (Some(a), Some(b)) = (openck_testdata::ck_sample("2026-12-04-edits/ext-E.esp"), openck_testdata::ck_sample("2027-01-01-edits/cover-E.esp")) else {
+        return;
+    };
+    let Some(g) = Game::with(Some(&b)) else { return };
+    let c = g.world.cells.values().find(|c| c.edid == "AngasMillExterior02").unwrap().id;
+    let col = Collider::new(&g.set, &g.fs, &g.world);
+    let (soup, _, _) = openck_navgen::cell(&col, &g.world, &g.set, c).unwrap();
+    let walls = openck_navgen::cover::Walls::new(&soup);
+    let (mut edges, mut both) = (0, 0);
+    let (mut ck, mut ours, mut exact, mut near) = (0, 0, 0, 0);
+    let mut pairs = std::collections::BTreeMap::new();
+    for q in geometries(&g, c) {
+        let mesh = openck_navgen::Mesh { vertices: q.vertices.clone(), triangles: q.triangles.iter().map(|t| t.vertices).collect() };
+        for (i, t) in q.triangles.iter().enumerate() {
+            let p = mesh.corners(i);
+            for e in (0..2).filter(|e| !t.is_link(*e) && t.edges[*e] == -1) {
+                let v = t.cover >> (6 * e) & 15;
+                let o = openck_navgen::cover::edge(&walls, p[e], p[(e + 1) % 3]);
+                edges += 1;
+                ck += usize::from(v != 0);
+                ours += usize::from(o != 0);
+                both += usize::from(v != 0 && o != 0);
+                exact += usize::from(v != 0 && o == v);
+                near += usize::from(v != 0 && o.abs_diff(v) <= 1);
+                *pairs.entry((v, o)).or_insert(0) += 1;
+            }
+        }
+    }
+    eprintln!("укрытия: свободных рёбер 0–1 {edges}, у CK {ck}, у нас {ours}, у обоих {both}, точно {exact}, ±1 {near}");
+    eprintln!("  (CK, мы) → число: {pairs:?}");
+    // Cutting of edges with different cover along them.
+    let count = |v: &[openck_world::navmesh::Geometry]| v.iter().map(|q| q.triangles.len()).sum::<usize>();
+    let before = geometries(&Game::with(Some(&a)).unwrap(), c);
+    let mut cut = 0;
+    for q in &before {
+        let mut m = openck_navgen::Mesh { vertices: q.vertices.clone(), triangles: q.triangles.iter().map(|t| t.vertices).collect() };
+        openck_navgen::cover::split(&mut m, &soup);
+        cut += m.triangles.len() - q.triangles.len();
+    }
+    eprintln!("разрезано: у CK +{} треугольников, у нас +{cut}", count(&geometries(&g, c)) - count(&before));
+    assert!(ck > 0);
+}

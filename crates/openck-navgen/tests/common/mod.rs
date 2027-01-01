@@ -117,10 +117,19 @@ impl std::fmt::Display for Score {
 
 impl Game {
     pub fn load() -> Option<Game> {
+        Game::with(None)
+    }
+
+    /// The same set with Dwarfsphere.esp taken from another file: a CK sample made from its copy.
+    pub fn with(sample: Option<&std::path::Path>) -> Option<Game> {
         let data = openck_testdata::data_dir()?;
         let all = LoadOrder::build(&data, &[("Dwarfsphere.esp".into(), true)], &[]).unwrap();
         let order = all.with_masters_of("Dwarfsphere.esp").unwrap();
-        let set = PluginSet::load(&data, &order).unwrap();
+        let set = PluginSet::load_files(&order, |n| match sample {
+            Some(p) if n.eq_ignore_ascii_case("Dwarfsphere.esp") => p.to_path_buf(),
+            _ => data.join(n),
+        })
+        .unwrap();
         let (fs, _) = DataFs::for_game(data.parent().unwrap(), &order).unwrap();
         let world = World::build(&set).unwrap();
         Some(Game { set, fs, world })

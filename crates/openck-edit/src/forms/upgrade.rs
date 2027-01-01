@@ -29,6 +29,9 @@ fn tail(rec: &[u8; 4], sub: &[u8; 4], len: usize) -> Option<(usize, Vec<u8>)> {
         (b"STAT", b"DNAM") => (12, 8, vec![0; 4]),
         (b"MATO", b"DATA") => (52, 28, [&ONE[..], &[0; 20]].concat()),
         (b"WATR", b"DNAM") => (232, 228, ONE.to_vec()),
+        // These two are from a CK resave (sample 2027-01-01).
+        (b"FACT", b"CRVA") => (20, 16, vec![0; 4]),
+        (b"IMGS", b"DNAM") => (16, 12, vec![0, 0, 0, 0x40]),
         (b"WTHR" | b"LGTM", b"DALC") => (32, 24, ambient),
         (b"CELL", b"XCLL") | (b"LGTM", b"DATA") => (92, 64, [ambient, fog].concat()),
         _ => return None,
@@ -36,10 +39,10 @@ fn tail(rec: &[u8; 4], sub: &[u8; 4], len: usize) -> Option<(usize, Vec<u8>)> {
     (len >= start && len < full).then(|| (full, t[len - start..].to_vec()))
 }
 
-/// Subrecords that are longer in version 44 but with no sample of what the CK fills them with: the record is left
-/// alone.
+/// Subrecords shorter than this are left alone together with the record: there is no sample of what the CK fills them
+/// with (EXPL is laid out differently, not just longer).
 const UNKNOWN_TAILS: &[(&[u8; 4], &[u8; 4], usize)] =
-    &[(b"EXPL", b"DATA", 52), (b"FACT", b"CRVA", 20), (b"IMGS", b"DNAM", 16)];
+    &[(b"EXPL", b"DATA", 52), (b"FACT", b"CRVA", 16), (b"IMGS", b"DNAM", 12)];
 
 /// Old-style cloud textures (in version 44, `00TX`…`L0TX`).
 const OLD_CLOUDS: [&[u8; 4]; 4] = [b"DNAM", b"CNAM", b"ANAM", b"BNAM"];
