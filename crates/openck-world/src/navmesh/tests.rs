@@ -317,6 +317,16 @@ fn vertices_move_together() {
     assert_eq!(g, before, "an error leaves everything in place");
 }
 
+/// Depth first, the edges in turn; transitions are not followed.
+#[test]
+fn piece_order() {
+    let g = sheet();
+    let all = g.piece(0);
+    assert_eq!((all[0], all.iter().copied().collect::<std::collections::BTreeSet<_>>().len()), (0, g.triangles.len()));
+    let first = (0..3).find_map(|e| usize::try_from(g.triangles[0].edges[e]).ok()).unwrap();
+    assert_eq!(all[1], first);
+}
+
 #[test]
 fn vertices_merge() {
     use crate::navmesh::mesh::MeshError;

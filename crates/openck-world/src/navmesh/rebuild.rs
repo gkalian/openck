@@ -29,7 +29,10 @@ pub const NAVMESH_GEN_CELL: u32 = 0x8000_0000;
 /// rule
 /// ([`crate::navmesh::bounds::cell_islands`]).
 pub fn infos_of_plugin(set: &PluginSet, p: usize, rules: Rules) -> Result<Vec<NavmeshInfo>> {
-    let islands = islands_of_plugin(set, p)?;
+    infos_with(set, p, rules, &islands_of_plugin(set, p)?.into_iter().flatten().collect())
+}
+
+fn infos_with(set: &PluginSet, p: usize, rules: Rules, islands: &HashMap<GlobalId, Option<Island>>) -> Result<Vec<NavmeshInfo>> {
     let mut out = BTreeMap::new();
     for r in set.plugins[p].plugin.records() {
         if r.sig().0 != *b"NAVM"
@@ -41,15 +44,22 @@ pub fn infos_of_plugin(set: &PluginSet, p: usize, rules: Rules) -> Result<Vec<Na
         if let Some(g) = geometry_of(r)? {
             let mut i = info_of(r.form_id().0, &g, rules);
             if let Some(o) = islands.get(&set.to_global(p, r.form_id())) {
-                i.island = o.clone();
-                i.has_island = u8::from(o.is_some());
-                i.flags = i.flags & !info_flags::ISLAND | if o.is_some() { info_flags::ISLAND } else { 0 };
+                set_island(&mut i, o.clone());
             }
             out.insert(r.form_id().0, i);
         }
     }
     Ok(out.into_values().collect())
 }
+
+fn set_island(i: &mut NavmeshInfo, island: Option<Island>) {
+    i.has_island = u8::from(island.is_some());
+    i.flags = i.flags & !info_flags::ISLAND | if island.is_some() { info_flags::ISLAND } else { 0 };
+    i.island = island;
+}
+
+/// The navmeshes of one cell with their islands.
+type CellIslands = Vec<(GlobalId, Option<Island>)>;
 
 /// Vertices and triangles of a navmesh.
 type Sheet<'a> = (&'a [[f32; 3]], &'a [[u16; 3]]);
@@ -59,7 +69,7 @@ type Sheet<'a> = (&'a [[f32; 3]], &'a [[u16; 3]]);
 /// the plugin (the masters and the plugin itself): in the load order of the plugin where the navmesh appeared, within
 /// it
 /// in record order ⚠ (the CK's order differs in 7 cells out of 8618); the geometry is of the last visible version.
-fn islands_of_plugin(set: &PluginSet, p: usize) -> Result<HashMap<GlobalId, Option<Island>>> {
+fn islands_of_plugin(set: &PluginSet, p: usize) -> Result<Vec<CellIslands>> {
     let mut visible = set.plugins[p].masters.clone();
     visible.push(p);
     visible.sort();
@@ -102,16 +112,16 @@ fn islands_of_plugin(set: &PluginSet, p: usize) -> Result<HashMap<GlobalId, Opti
     let one = |list: &Vec<(GlobalId, Geometry)>| {
         let tris: Vec<Vec<[u16; 3]>> = list.iter().map(|(_, g)| g.triangles.iter().map(|t| t.vertices).collect()).collect();
         let refs: Vec<Sheet> = list.iter().zip(&tris).map(|((_, g), t)| (&g.vertices[..], &t[..])).collect();
-        list.iter().map(|(id, _)| *id).zip(crate::navmesh::bounds::cell_islands(&refs)).collect::<Vec<_>>()
+        list.iter().map(|(id, _)| *id).zip(crate::navmesh::bounds::cell_islands(&refs)).collect::<CellIslands>()
     };
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let parts: Vec<Vec<(GlobalId, Option<Island>)>> = std::thread::scope(|s| {
+    let parts: Vec<Vec<CellIslands>> = std::thread::scope(|s| {
         let jobs: Vec<_> = (0..threads).map(|_| s.spawn(|| {
             let mut got = Vec::new();
             loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(list) = cells.get(i) else { break got };
-                got.extend(one(list));
+                got.push(one(list));
             }
         })).collect();
         jobs.into_iter().map(|j| j.join().unwrap_or_default()).collect()
@@ -126,8 +136,24 @@ pub fn navi_of(plugin: &Plugin) -> Option<&Record> {
 
 /// A new NAVI record of plugin `p`. If the plugin has no NAVI of its own, an override of the game's NAVI is created.
 pub fn rebuild_navi(set: &PluginSet, p: usize, rules: Rules) -> Result<Record> {
+    rebuild_navi_after(set, p, rules, |_| false)
+}
+
+/// [`rebuild_navi`] after some of the plugin's navmeshes were `edited`. As in the CK (sample 2027-01-01), the NAVI then
+/// has the NVMI of every navmesh of their cells, the masters' ones too: an edit may change the islands of the others.
+pub fn rebuild_navi_after(set: &PluginSet, p: usize, rules: Rules, edited: impl Fn(GlobalId) -> bool) -> Result<Record> {
     let plugin = &set.plugins[p].plugin;
-    let mine = infos_of_plugin(set, p, rules)?;
+    let cells = islands_of_plugin(set, p)?;
+    // Navmeshes that the plugin has no version of, beside the edited ones.
+    let mut beside: BTreeMap<u32, (GlobalId, Option<Island>)> = BTreeMap::new();
+    for c in cells.iter().filter(|c| c.iter().any(|(id, _)| edited(*id))) {
+        for (id, island) in c.iter().filter(|(id, _)| set.record(p, *id).is_none()) {
+            if let Some(local) = set.to_local(p, *id) {
+                beside.insert(local.0, (*id, island.clone()));
+            }
+        }
+    }
+    let mine = infos_with(set, p, rules, &cells.into_iter().flatten().collect())?;
     let navm: std::collections::HashSet<u32> = plugin
         .records()
         .into_iter()
@@ -160,8 +186,11 @@ pub fn rebuild_navi(set: &PluginSet, p: usize, rules: Rules) -> Result<Record> {
             continue;
         };
         if !navm.contains(&id) {
-            // Another plugin's navmesh: as it was.
-            infos.push(f.clone());
+            // Another plugin's navmesh: as it was, but for the island if its cell was edited.
+            match beside.remove(&id).zip(NavmeshInfo::decode(&f.data).ok()) {
+                Some(((_, island), old)) => infos.push(Field::new(NVMI, with_island(old, island).encode())),
+                None => infos.push(f.clone()),
+            }
             continue;
         }
         // The plugin's navmesh: deleted means the NVMI goes away; otherwise it is merged with the previous one.
@@ -181,6 +210,12 @@ pub fn rebuild_navi(set: &PluginSet, p: usize, rules: Rules) -> Result<Record> {
         let old = master_info(set, p, set.to_global(p, FormId(id)));
         infos.push(Field::new(NVMI, merge(old.as_ref(), new).encode()));
     }
+    // One without an NVMI in the masters (Navmesh Gen Cell) does not get it here either.
+    for (id, island) in beside.into_values() {
+        if let Some(old) = master_info(set, p, id) {
+            infos.push(Field::new(NVMI, with_island(old, island).encode()));
+        }
+    }
     // Order: NVER, NVMI…, the rest as it was.
     let mut out: Vec<Field> = fields
         .iter()
@@ -195,6 +230,13 @@ pub fn rebuild_navi(set: &PluginSet, p: usize, rules: Rules) -> Result<Record> {
             .cloned(),
     );
     Ok(Record::new(header, out))
+}
+
+/// The same NVMI with another island; the previous one stays if it still fits ([`merge`]).
+fn with_island(old: NavmeshInfo, island: Option<Island>) -> NavmeshInfo {
+    let mut new = old.clone();
+    set_island(&mut new, island);
+    merge(Some(&old), new)
 }
 
 /// The navmesh's NVMI from the last master visible to plugin `p`, in `p`'s numbering.

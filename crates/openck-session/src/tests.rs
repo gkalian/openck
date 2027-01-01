@@ -1227,21 +1227,39 @@ fn navmesh_edits() {
     assert!(!s.nav_ledge(b, a).unwrap().value);
     assert_eq!(s.scene_navmeshes(room)[0].triangles[0].edges[a.2], NavEdge::Free);
 
-    // Saving lists it in the NAVI, once.
+    // Saving moves the upper piece into a navmesh of its own and lists both in the NAVI, once.
     let local = s.local_id(s.active, nav).0;
-    assert!(s.save(true).unwrap().written);
-    assert_eq!(nvmi(&s), [local]);
+    let saved = s.save(true).unwrap();
+    assert!(saved.written && saved.navmeshes == 1);
+    assert_eq!((live(&s), s.scene_navmeshes(room).len(), nvmi(&s).len()), (2, 2, 2));
+    let piece = s.scene_navmeshes(room).into_iter().find(|m| m.form != nav).unwrap();
+    assert!(piece.triangles.len() == 1 && piece.vertices.iter().all(|v| v[2] == 100.0));
+    same_world(&mut s);
     let steps = s.history.labels().0.len();
-    s.save(true).unwrap();
+    assert_eq!(s.save(true).unwrap().navmeshes, 0);
     assert_eq!(s.history.labels().0.len(), steps, "nothing to rebuild");
+    // One undo puts it back; joined by nothing but a ledge, it is still a piece.
+    s.undo().unwrap();
+    s.build_world().unwrap();
+    assert_eq!((live(&s), s.scene_navmeshes(room).len()), (3, 1));
+    s.nav_ledge(a, b).unwrap();
+    assert_eq!(s.save(true).unwrap().navmeshes, 1);
+    let edge = |n: GlobalId, t: usize, e: usize| s.scene_navmeshes(room).into_iter().find(|m| m.form == n).unwrap().triangles[t].edges[e];
+    let other = s.scene_navmeshes(room).into_iter().find(|m| m.form != nav).unwrap().form;
+    assert_eq!((edge(nav, 0, a.2), edge(other, 0, b.2)), (NavEdge::Ledge { down: false }, NavEdge::Ledge { down: true }));
+    s.undo().unwrap();
+    s.undo().unwrap();
+    s.build_world().unwrap();
+    s.nav_delete(&[(nav, 2)], &[]).unwrap();
+    assert!(s.save(true).unwrap().navmeshes == 0 && nvmi(&s) == [local]);
     // The last triangle takes the record away, and the next save its NVMI.
     s.build_world().unwrap();
-    s.nav_delete(&[(nav, 0), (nav, 2)], &[(nav, w[2])]).unwrap();
+    s.nav_delete(&[(nav, 0)], &[(nav, w[2])]).unwrap();
     assert!(s.scene_navmeshes(room).is_empty() && s.set.record(s.active, nav).is_none());
     same_world(&mut s);
     s.undo().unwrap();
     s.build_world().unwrap();
-    assert_eq!(live(&s), 3);
+    assert_eq!(live(&s), 2);
     s.redo().unwrap();
     s.save(true).unwrap();
     assert!(nvmi(&s).is_empty());

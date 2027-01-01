@@ -4,11 +4,10 @@ use std::collections::{BTreeSet, HashMap};
 
 use openck_lang::{pick, tr};
 use openck_world::CellKind;
+use openck_world::navmesh::edit::AUTO_GEN;
 
 use super::*;
 
-/// The record flag AutoGen.
-const AUTO_GEN: u32 = 0x0400_0000;
 /// The bit of the cover field that Find Cover Edges sets ⚠.
 const COMPUTED: u16 = 0x4000;
 const HEIGHT: u16 = 0xF;

@@ -93,6 +93,27 @@ impl Geometry {
             .collect()
     }
 
+    /// The triangles reached from `t` through inner edges, `t` first: depth first, the edges of each in turn. In this
+    /// order the CK lists a piece that it moves into a navmesh of its own (samples 2027-01-01).
+    pub fn piece(&self, t: usize) -> Vec<usize> {
+        let mut seen = BTreeSet::from([t]);
+        let (mut out, mut stack) = (vec![t], vec![(t, 0)]);
+        while let Some((t, e)) = stack.pop() {
+            if e == 3 {
+                continue;
+            }
+            stack.push((t, e + 1));
+            let x = &self.triangles[t];
+            if let Some(n) = usize::try_from(x.edges[e]).ok().filter(|n| !x.is_link(e) && *n < self.triangles.len())
+                && seen.insert(n)
+            {
+                out.push(n);
+                stack.push((n, 0));
+            }
+        }
+        out
+    }
+
     /// The triangle, if it exists and is not deleted.
     pub fn live(&self, t: usize) -> Result<&Triangle> {
         self.triangles
@@ -311,23 +332,24 @@ impl Geometry {
         (0..self.vertices.len()).map(|v| v as u16).filter(|v| !used.contains(v)).collect()
     }
 
-    /// Take away vertices no live triangle has; the others are renumbered (nothing outside the navmesh refers to them).
-    pub fn drop_vertices(&mut self, gone: &BTreeSet<u16>) {
-        let loose = self.loose();
-        let mut map = Vec::with_capacity(self.vertices.len());
-        let mut kept = Vec::new();
-        for (v, p) in self.vertices.iter().enumerate() {
-            let go = gone.contains(&(v as u16)) && loose.contains(&(v as u16));
-            // A deleted triangle keeps some vertex: any will do.
-            map.push(if go { 0 } else { kept.len() as u16 });
-            if !go {
-                kept.push(*p);
-            }
+    /// Take away vertices no live triangle has, as the CK does (samples 2027-01-01): from the last one, each time the
+    /// last vertex of the navmesh comes to the free place. Nothing outside the navmesh refers to them. Returns the new
+    /// number of each vertex.
+    pub fn drop_vertices(&mut self, gone: &BTreeSet<u16>) -> Vec<Option<u16>> {
+        let mut map = vec![None; self.vertices.len()];
+        let mut old: Vec<usize> = (0..map.len()).collect();
+        for v in self.loose().into_iter().rev().filter(|v| gone.contains(v)) {
+            self.vertices.swap_remove(usize::from(v));
+            old.swap_remove(usize::from(v));
+        }
+        for (new, old) in old.into_iter().enumerate() {
+            map[old] = Some(new as u16);
         }
         for t in &mut self.triangles {
-            t.vertices = t.vertices.map(|v| map.get(usize::from(v)).copied().unwrap_or(v));
+            // A deleted triangle keeps some vertex: any will do.
+            t.vertices = t.vertices.map(|v| map.get(usize::from(v)).map_or(v, |n| n.unwrap_or(0)));
         }
-        self.vertices = kept;
+        map
     }
 
     /// A new triangle. Clockwise winding is flipped, edges are connected to neighbours.

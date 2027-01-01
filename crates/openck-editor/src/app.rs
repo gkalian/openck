@@ -1046,6 +1046,10 @@ impl App {
         match s.save(force) {
             Ok(saved) if saved.written => {
                 self.status = format!("{}: {}", tl("Saved"), saved.path.display());
+                if saved.navmeshes > 0 {
+                    self.status += &format!(". {}: {}", tl("Navmeshes made of cut-off pieces"), saved.navmeshes);
+                    self.render.navmeshes_split();
+                }
             }
             Ok(saved) => {
                 let lines = saved.report.issues.iter().map(|i| i.to_string()).collect();

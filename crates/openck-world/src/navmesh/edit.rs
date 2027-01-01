@@ -32,6 +32,9 @@ pub const PORTAL_HEIGHT: f32 = 64.0;
 /// found).
 const BORDER: f32 = 16.0;
 
+/// The record flag AutoGen.
+pub const AUTO_GEN: u32 = 0x0400_0000;
+
 /// An edge of a navmesh triangle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
 pub struct Edge {
@@ -67,9 +70,8 @@ pub struct NavmeshEdit {
     pub replace: bool,
     pub copies: CellCopies,
     pub created: bool,
-    /// Triangles that cannot be reached from triangle 0 ([`Geometry::mark_reachable`]): the CK would move them into
-    /// separate
-    /// navmeshes.
+    /// Triangles that cannot be reached from triangle 0 ([`Geometry::mark_reachable`]): [`Editor::split`] moves them into
+    /// navmeshes of their own.
     pub unreached: Vec<usize>,
 }
 
@@ -330,7 +332,7 @@ impl<'a> Editor<'a> {
     /// Set or clear the record flag AutoGen: the CK removes such navmeshes with its commands for generated ones.
     pub fn set_auto(&mut self, id: GlobalId, on: bool) -> Result<()> {
         let l = self.load(id)?;
-        l.record.header.flags.set(0x0400_0000, on);
+        l.record.header.flags.set(AUTO_GEN, on);
         l.dirty = true;
         Ok(())
     }
@@ -466,18 +468,106 @@ impl<'a> Editor<'a> {
     }
 
     /// Take away the vertices that only removed triangles had; `before` are those that were loose earlier (the CK's own
-    /// leftovers stay).
-    pub fn drop_loose(&mut self, id: GlobalId, before: &BTreeSet<u16>) -> Result<()> {
+    /// leftovers stay). Returns the new number of each vertex.
+    pub fn drop_loose(&mut self, id: GlobalId, before: &BTreeSet<u16>) -> Result<Vec<Option<u16>>> {
         let l = self.load(id)?;
         let gone: BTreeSet<u16> = l.geometry.loose().difference(before).copied().collect();
+        let map = l.geometry.drop_vertices(&gone);
         if !gone.is_empty() {
-            let old = std::mem::take(&mut l.moved);
-            let shift = |v: u16| v - gone.range(..v).count() as u16;
-            l.moved = old.into_iter().filter(|v| !gone.contains(v)).map(shift).collect();
-            l.geometry.drop_vertices(&gone);
+            l.moved = std::mem::take(&mut l.moved).into_iter().filter_map(|v| map[usize::from(v)]).collect();
             l.dirty = true;
         }
-        Ok(())
+        Ok(map)
+    }
+
+    /// Move the pieces of a navmesh that are not reached from its first triangle into navmeshes of their own, as the CK
+    /// does on saving (samples 2027-01-01: the pieces one by one, each from its first triangle, the old navmesh renumbered
+    /// after each). Transitions, doors, flags and cover go with the triangles; the neighbours are told. Returns the new
+    /// navmeshes. With no FormIDs left the rest stays as it is.
+    pub fn split(&mut self, id: GlobalId) -> Result<Vec<GlobalId>> {
+        let mut out = Vec::new();
+        loop {
+            let g = self.load(id)?.geometry.clone();
+            let cut: BTreeSet<usize> = g.clone().mark_reachable().into_iter().collect();
+            let Some(first) = cut.first().copied() else { break };
+            let (cell, auto) = {
+                let l = self.load(id)?;
+                (l.cell, l.record.header.flags.has(AUTO_GEN))
+            };
+            let new = match self.create(cell) {
+                Ok(n) => n,
+                Err(Error::NoObjectIds(_)) => break,
+                Err(e) => return Err(e),
+            };
+            // In a broken navmesh an edge may lead into the part that stays, and not back.
+            let mut piece = g.piece(first);
+            piece.retain(|t| cut.contains(t));
+            let place = |t: i32| piece.iter().position(|p| *p as i32 == t);
+            let mut made = Geometry { triangles: Vec::new(), ..self.load(new)?.geometry.clone() };
+            let mut at: BTreeMap<u16, u16> = BTreeMap::new();
+            for t in &piece {
+                let mut x = g.triangles[*t];
+                x.vertices = x.vertices.map(|v| {
+                    *at.entry(v).or_insert_with(|| {
+                        made.vertices.push(g.vertices[usize::from(v)]);
+                        (made.vertices.len() - 1) as u16
+                    })
+                });
+                for e in 0..3 {
+                    x.edges[e] = match g.link_of(*t, e) {
+                        Some(l) => {
+                            made.edge_links.push(l);
+                            (made.edge_links.len() - 1) as i16
+                        }
+                        None => place(x.edges[e].into()).map_or(-1, |n| n as i16),
+                    };
+                }
+                made.triangles.push(x);
+            }
+            let covered: BTreeSet<u16> = g.cover_triangles.iter().filter_map(|c| place((*c).into())).map(|n| n as u16).collect();
+            made.cover_triangles = covered.into_iter().collect();
+            made.doors = g.doors.iter().filter_map(|d| Some(Door { triangle: place(d.triangle.into())? as i16, ..*d })).collect();
+
+            // The other ends of the transitions: they lead to the new navmesh now.
+            let me = self.local(new)?.0;
+            for (n, t) in piece.iter().enumerate() {
+                for edge in 0..3 {
+                    let Some(o) = self.other_end(Edge { navmesh: id, triangle: *t, edge })? else { continue };
+                    let inside = (o.navmesh == id).then(|| place(o.triangle as i32)).flatten();
+                    let (g, t) = match inside {
+                        Some(t) => (&mut made, t),
+                        None => {
+                            let l = self.load(o.navmesh)?;
+                            l.dirty = true;
+                            (&mut l.geometry, o.triangle)
+                        }
+                    };
+                    let link = g.triangles[t].edges[o.edge] as usize;
+                    g.edge_links[link] = EdgeLink { navmesh: me, triangle: n as i16, ..g.edge_links[link] };
+                }
+            }
+            let (touched, moved) = {
+                let l = self.load(id)?;
+                let touched = piece.iter().enumerate().filter(|(_, t)| l.touched.contains(t)).map(|(n, _)| n).collect();
+                (touched, l.moved.iter().filter_map(|v| at.get(v).copied()).collect())
+            };
+            let l = self.load(new)?;
+            (l.geometry, l.touched, l.moved) = (made, touched, moved);
+            l.record.header.flags.set(AUTO_GEN, auto);
+
+            let loose = g.loose();
+            for t in &piece {
+                let l = self.load(id)?;
+                for e in 0..3 {
+                    l.geometry.clear_link(*t, e);
+                }
+                self.remove_triangle(id, *t)?;
+            }
+            self.compact()?;
+            self.drop_loose(id, &loose)?;
+            out.push(new);
+        }
+        Ok(out)
     }
 
     /// Turn the corners of a triangle ([`Geometry::rotate`]).

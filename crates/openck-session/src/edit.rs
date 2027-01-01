@@ -54,6 +54,8 @@ pub struct Saved {
     pub written: bool,
     pub path: PathBuf,
     pub backup: Option<PathBuf>,
+    /// Navmeshes made of the cut-off pieces of the edited ones.
+    pub navmeshes: usize,
     /// Written string tables (a localized active plugin).
     pub strings: Vec<PathBuf>,
     /// Written water flow maps and pictures of dialogue views.
@@ -474,7 +476,7 @@ impl Session {
     /// The previous file goes to `<game>\OpenCK_backup` (the last 20 copies are kept), as MFRCS does.
     pub fn save(&mut self, force: bool) -> Result<Saved> {
         let p = self.active;
-        self.refresh_navi()?;
+        let navmeshes = self.refresh_navi()?;
         let report = openck_ops::check::check(
             &self.set,
             p,
@@ -490,6 +492,7 @@ impl Session {
                 written: false,
                 path,
                 backup: None,
+                navmeshes,
                 strings: Vec::new(),
                 flows: Vec::new(),
             });
@@ -512,6 +515,7 @@ impl Session {
             written: true,
             path,
             backup,
+            navmeshes,
             strings,
             flows,
         })

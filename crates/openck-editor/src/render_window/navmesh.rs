@@ -641,12 +641,18 @@ impl RenderWindow {
         }
     }
 
+    /// Saving has moved pieces of navmeshes into new ones: the numbers of the selected are others now.
+    pub fn navmeshes_split(&mut self) {
+        self.nav.deselect();
+        self.nav.note = None;
+    }
+
     /// An error is told in the status line: a box over every triangle that would flip is too much.
     fn nav_done<T>(&mut self, s: &Session, r: Result<NavDone<T>, openck_session::Error>, out: &mut Outcome) -> Option<T> {
         match r {
             Ok(d) => {
                 out.changed = true;
-                let text = (d.unreached > 0).then(|| format!("{}: {}", tl("Triangles not reached from the first one"), d.unreached));
+                let text = (d.unreached > 0).then(|| format!("{}: {}", tl("Cut off from the first triangle, saving moves them into a new navmesh. Triangles"), d.unreached));
                 self.nav.note = text.map(|t| (t, false));
                 Some(d.value)
             }

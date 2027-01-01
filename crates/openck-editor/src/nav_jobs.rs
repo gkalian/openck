@@ -158,11 +158,11 @@ impl JobWin {
             (!some.is_empty()).then(|| some.join(", "))
         };
         let made = match self.step {
-            Step::Generate => s.nav_generate(cell, &self.how, true).map(|d| say(&[("Triangles made", d.value.triangles), ("Portals made", d.value.portals), ("doors joined", d.value.doors), ("Not reached in plugins after this one", d.unreached)])),
+            Step::Generate => s.nav_generate(cell, &self.how, true).map(|d| say(&[("Triangles made", d.value.triangles), ("Portals made", d.value.portals), ("doors joined", d.value.doors), ("Triangles cut off", d.unreached)])),
             Step::Check => s.nav_unfinished(cell).map(|(a, b)| say(&[("Portals to make", a), ("Portals to remove", b)])),
             Step::Finalize => s.nav_finalize(cell).map(|d| {
                 let f = d.value;
-                say(&[("Portals made", f.linked), ("removed", f.unlinked), ("doors without a triangle", f.lost_doors), ("Not reached in plugins after this one", d.unreached)])
+                say(&[("Portals made", f.linked), ("removed", f.unlinked), ("doors without a triangle", f.lost_doors), ("Triangles cut off", d.unreached)])
             }),
             Step::Islands => s.nav_islands(cell).map(|d| say(&[("Triangles of islands removed", d.value)])),
             Step::Heights => s.max_heights(cell).and_then(|(up, down)| {

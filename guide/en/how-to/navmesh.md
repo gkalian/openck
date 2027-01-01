@@ -35,6 +35,9 @@ If Recast does a poor job, try **NavMesh → Generation → Havok-Based Generati
 
 You can drag the selection with the mouse; hold ++z++ to move it up and down. After editing press ++ctrl+f1++ again.
 
+If a part of the mesh is cut off from the rest, saving moves it into a navmesh of its own, as in the Creation Kit. Until then you can join it
+back: the status line of the Render Window tells you about such triangles.
+
 ## Check
 
 - **NavMesh → Check NavMeshes** shows the errors of the cell.

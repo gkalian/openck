@@ -208,6 +208,11 @@ impl History {
         self.redo.last()
     }
 
+    /// Records that the steps that can be undone have touched.
+    pub fn edited(&self) -> BTreeSet<FormId> {
+        self.undo.iter().chain(&self.open).flat_map(Step::forms).collect()
+    }
+
     /// Undo the last step; return its label. An open step is closed first.
     pub fn undo(&mut self, plugin: &mut Plugin) -> Option<String> {
         self.commit();

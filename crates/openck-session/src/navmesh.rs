@@ -109,8 +109,8 @@ pub enum NavCorner {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NavDone<T> {
     pub value: T,
-    /// Triangles of the changed navmeshes that cannot be reached from their first one: the CK would move them into
-    /// navmeshes of their own.
+    /// Triangles of the changed navmeshes that cannot be reached from their first one: saving moves them into navmeshes
+    /// of their own, as in the CK.
     pub unreached: usize,
 }
 
@@ -366,10 +366,8 @@ impl Session {
             loose.retain(|v| !gone.contains(&usize::from(*v)));
             ed.merge(nav, keep, gone)?;
             // What is loose after it and was not before goes away.
-            let after = ed.geometry(nav)?.loose();
-            let below = after.iter().filter(|v| !loose.contains(v) && usize::from(**v) < keep).count();
-            ed.drop_loose(nav, &loose)?;
-            Ok(keep - below)
+            let at = ed.drop_loose(nav, &loose)?;
+            Ok(at[keep].map_or(keep, usize::from))
         })
     }
 
@@ -550,10 +548,11 @@ impl Session {
         })
     }
 
-    /// Bring the NAVI of the active plugin in line with its navmeshes, if they have changed since the last save.
-    pub(crate) fn refresh_navi(&mut self) -> Result<()> {
+    /// Move the cut-off pieces of the edited navmeshes into navmeshes of their own and bring the NAVI of the active plugin
+    /// in line, if its navmeshes have changed since the last save. Returns how many navmeshes that has made.
+    pub(crate) fn refresh_navi(&mut self) -> Result<usize> {
         let p = self.active;
-        let Some(&first) = self.set.chain(NAVI).first() else { return Ok(()) };
+        let Some(&first) = self.set.chain(NAVI).first() else { return Ok(0) };
         let plugin = &self.set.plugins[p].plugin;
         let known: BTreeSet<u32> = plugin.records().into_iter().filter(|r| r.sig().0 == *b"NAVM").map(|r| r.form_id().0).collect();
         let listed: BTreeSet<u32> = match rebuild::navi_of(plugin) {
@@ -566,27 +565,36 @@ impl Session {
         // Navmeshes of this plugin that are deleted.
         let gone: BTreeSet<u32> = listed.iter().copied().filter(|id| id >> 24 == own && !known.contains(id) && was(id)).collect();
         if gone.is_empty() && !known.iter().any(was) {
-            return Ok(());
+            return Ok(0);
         }
+        let touched = changed.clone().unwrap_or_else(|| self.history.edited());
+        let edited: BTreeSet<GlobalId> = known.iter().map(|id| FormId(*id)).filter(|id| touched.contains(id)).map(|id| self.set.to_global(p, id)).collect();
+        // What nobody has touched stays as its author left it.
+        let cut = |id: &GlobalId| self.set.record(p, *id).and_then(|r| geometry_of(r).ok()?).is_some_and(|mut g| !g.mark_reachable().is_empty());
+        let cut: Vec<GlobalId> = edited.iter().copied().filter(cut).collect();
         self.build_world()?;
         self.placing(pick("Rebuild NAVI", "Пересборка NAVI"), |s| {
+            let made = match cut[..] {
+                [] => 0,
+                _ => s.nav_edit("", &cut, |ed, _, _| cut.iter().try_fold(0, |n, id| Ok(n + ed.split(*id)?.len())))?.value,
+            };
             if first != p {
                 s.ensure_masters([first])?;
             }
-            let mut navi = rebuild::rebuild_navi(&s.set, p, Default::default())?;
+            let mut navi = rebuild::rebuild_navi_after(&s.set, p, Default::default(), |id| edited.contains(&id))?;
             let mut fields = navi.fields()?;
             fields.retain(|f| f.sig != NVMI || f.data.get(..4).is_none_or(|b| !gone.contains(&u32::from_le_bytes(b.try_into().unwrap()))));
             let old = rebuild::navi_of(&s.set.plugins[p].plugin).map(|r| r.fields()).transpose()?;
             let same = |a: &[openck_esp::Field], b: &[openck_esp::Field]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.sig == b.sig && a.data == b.data);
             if old.is_some_and(|o| same(&o, &fields)) {
-                return Ok(());
+                return Ok(made);
             }
             navi.set_fields(fields);
             s.edit_refs(|_, history, plugin| {
                 rebuild::apply(history, plugin, navi)?;
                 Ok(Vec::new())
             })?;
-            Ok(())
+            Ok(made)
         })
     }
 }

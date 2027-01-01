@@ -12,7 +12,7 @@ untouched records with exactly the same bytes. So a comparison of two versions o
 
 ## The order of steps
 
-1. If navmeshes have changed, their common index is rebuilt.
+1. If navmeshes have changed, cut-off pieces go into navmeshes of their own and the common index is rebuilt.
 2. The plugin is checked. With errors it is not written until you agree.
 3. The previous file is copied to `OpenCK_backup`.
 4. The new one is written to a temporary file and only then takes the place of the old one.
