@@ -1248,6 +1248,36 @@ fn navmesh_edits() {
     std::fs::remove_dir_all(&s.game).unwrap();
 }
 
+/// Deleting from the plugin's own navmesh takes the triangle out; the neighbour's transition follows the moved one.
+#[test]
+fn navmesh_triangle_taken_out() {
+    use crate::{NavCorner::{At, New}, NavEdge};
+    let mut s = navmesh_session("navmesh-out", &["A.esm"], Active::New("T.esp".into()));
+    let room = GlobalId(0x840);
+    let p = |x: f32, y: f32, z: f32| New([x, y, z]);
+    let (nav, v) = s.nav_add(room, &[p(0.0, 0.0, 0.0), p(100.0, 0.0, 0.0), p(100.0, 100.0, 0.0), p(0.0, 100.0, 0.0), p(200.0, 0.0, 0.0)], &[[0, 1, 2], [0, 2, 3], [1, 4, 2]]).unwrap().value;
+    // A second navmesh: a piece moved out of the first one, higher up.
+    s.nav_add(room, &[At(nav, v[4]), p(300.0, 0.0, 90.0), p(300.0, 100.0, 90.0)], &[[0, 1, 2]]).unwrap();
+    let other = s.nav_separate(&[(nav, 3)]).unwrap().value;
+    let free = |s: &Session, n: GlobalId, t: usize| {
+        let m = s.scene_navmeshes(room).into_iter().find(|m| m.form == n).unwrap();
+        (0..3).find(|e| m.triangles[t].edges[*e] == NavEdge::Free).unwrap()
+    };
+    let (a, b) = ((nav, 2, free(&s, nav, 2)), (other, 0, free(&s, other, 0)));
+    s.nav_ledge(a, b).unwrap();
+    let leads = |s: &Session| openck_world::navmesh::geometry_of(s.set.record(s.active, other).unwrap()).unwrap().unwrap().edge_links[0].triangle;
+    assert_eq!(leads(&s), 2);
+    s.nav_delete(&[(nav, 0)], &[]).unwrap();
+    let m = s.scene_navmeshes(room).into_iter().find(|m| m.form == nav).unwrap();
+    assert_eq!((m.triangles.len(), leads(&s)), (2, 0), "the last triangle has come to the place of the first");
+    assert!(m.triangles.iter().all(|t| t.live) && m.triangles[0].edges.iter().any(|e| matches!(e, NavEdge::Ledge { .. })));
+    same_world(&mut s);
+    s.undo().unwrap();
+    s.build_world().unwrap();
+    assert_eq!(leads(&s), 2);
+    std::fs::remove_dir_all(&s.game).unwrap();
+}
+
 #[test]
 fn navmesh_of_a_master() {
     use crate::NavCorner::New;

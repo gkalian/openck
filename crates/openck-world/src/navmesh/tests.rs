@@ -200,6 +200,33 @@ fn mesh_edit() {
     assert_eq!(g.triangles[0].flags, 0);
 }
 
+/// The CK takes the last triangle into the place of the deleted one.
+#[test]
+fn triangle_taken_out() {
+    let mut g = sheet();
+    g.cover_triangles = vec![2, 5, 7];
+    g.doors = vec![crate::navmesh::nvnm::Door { triangle: 7, crc: 0, door: 1 }];
+    let moved = g.triangles[7];
+    assert_eq!(g.take_triangle(2), None, "a live one stays");
+    g.remove_triangle(2).unwrap();
+    assert_eq!(g.take_triangle(2), Some(7));
+    assert_eq!((g.triangles.len(), g.triangles[2].vertices), (7, moved.vertices));
+    assert_eq!((&g.cover_triangles[..], g.doors[0].triangle), (&[2, 5][..], 2));
+    sound(&g);
+    g.remove_triangle(6).unwrap();
+    assert_eq!(g.take_triangle(6), None, "the last one: nothing to move");
+    sound(&g);
+}
+
+/// With triangle 0 deleted the flag goes round from the first live one.
+#[test]
+fn reachable_without_the_first() {
+    let mut g = sheet();
+    g.remove_triangle(0).unwrap();
+    assert!(g.mark_reachable().is_empty());
+    assert_eq!(g.triangles.iter().filter(|t| t.flags & tri_flags::FOUND != 0).count(), 7);
+}
+
 #[test]
 fn links_renumber() {
     let mut g = square();

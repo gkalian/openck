@@ -250,6 +250,7 @@ impl Session {
         };
         let mut ed = Editor::new(world, &self.set, p, Some(&lookup));
         let value = f(&mut ed, world, &self.set)?;
+        ed.compact()?;
         let dirty = ed.dirty();
         let (mut doors, mut old_doors) = (DoorPlaces::new(), DoorPlaces::new());
         let mut old = Editor::new(world, &self.set, p, Some(&lookup));

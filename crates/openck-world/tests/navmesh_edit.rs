@@ -419,3 +419,21 @@ fn create_navmesh() {
     h.undo(&mut plugin);
     assert_eq!(plugin.to_bytes(), original);
 }
+
+/// Deletion by the CK (samples 2027-01-01): `nav-A.esp` before, `nav-B.esp` after triangle 20 of 078DEB was deleted.
+#[test]
+fn delete_as_the_ck() {
+    let Some(dir) = openck_testdata::ck_sample("2027-01-01-edits") else { return };
+    let read = |n: &str| {
+        let p = openck_esp::Plugin::open(dir.join(n)).unwrap();
+        openck_world::navmesh::geometry_of(p.find_record(openck_esp::FormId(0x78DEB)).unwrap()).unwrap().unwrap()
+    };
+    let (mut ours, ck) = (read("nav-A.esp"), read("nav-B.esp"));
+    ours.remove_triangle(20).unwrap();
+    assert_eq!(ours.take_triangle(20), Some(64));
+    ours.mark_reachable();
+    ours.grid = openck_world::navmesh::grid::build(&ours);
+    assert_eq!(ours.triangles, ck.triangles);
+    assert_eq!(ours.cover_triangles, ck.cover_triangles);
+    assert_eq!(ours.encode(), ck.encode(), "the whole NVNM, with the grid");
+}

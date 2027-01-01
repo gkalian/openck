@@ -53,6 +53,8 @@ struct Loaded {
     touched: BTreeSet<usize>,
     /// Vertices that were moved: their portals may have drifted apart.
     moved: BTreeSet<u16>,
+    /// Triangles deleted in this edit, still in place: [`Editor::compact`].
+    removed: BTreeSet<usize>,
 }
 
 /// A new version of a NAVM for the plugin.
@@ -251,6 +253,7 @@ impl<'a> Editor<'a> {
                     dirty: false,
                     touched: BTreeSet::new(),
                     moved: BTreeSet::new(),
+                    removed: BTreeSet::new(),
                 },
             );
         }
@@ -318,6 +321,7 @@ impl<'a> Editor<'a> {
                 dirty: true,
                 touched: BTreeSet::new(),
                 moved: BTreeSet::new(),
+                removed: BTreeSet::new(),
             },
         );
         Ok(g)
@@ -516,7 +520,45 @@ impl<'a> Editor<'a> {
         let l = self.load(id)?;
         l.geometry.remove_triangle(t)?;
         l.touched.remove(&t);
+        l.removed.insert(t);
         l.dirty = true;
+        Ok(())
+    }
+
+    /// Take the triangles deleted in this edit out of the plugin's own navmeshes, as the CK does; transitions to the
+    /// moved ones are corrected in the neighbours too. To be called last: triangle indices change here. In a master's
+    /// navmesh they stay, other plugins refer to them (ADR-0008).
+    pub fn compact(&mut self) -> Result<()> {
+        let own = |e: &Editor, id: &GlobalId, l: &Loaded| l.created || e.set.chain(*id).first() == Some(&e.p);
+        let ids: Vec<GlobalId> = self.loaded.iter().filter(|(id, l)| !l.removed.is_empty() && own(self, id, l)).map(|(id, _)| *id).collect();
+        for id in ids {
+            // From the end: then the last triangle is always a live one or the one to go.
+            let removed = std::mem::take(&mut self.load(id)?.removed);
+            for t in removed.into_iter().rev() {
+                let last = self.load(id)?.geometry.triangles.len() - 1;
+                let mut ends = Vec::new();
+                for edge in 0..3 {
+                    ends.extend(self.other_end(Edge { navmesh: id, triangle: last, edge })?);
+                }
+                let l = self.load(id)?;
+                if l.geometry.take_triangle(t).is_none() {
+                    continue;
+                }
+                if l.touched.remove(&last) {
+                    l.touched.insert(t);
+                }
+                for mut o in ends {
+                    // A ledge inside the moved triangle's own navmesh may start at the moved triangle itself.
+                    if o.navmesh == id && o.triangle == last {
+                        o.triangle = t;
+                    }
+                    let l = self.load(o.navmesh)?;
+                    let Ok(n) = usize::try_from(l.geometry.triangles[o.triangle].edges[o.edge]) else { continue };
+                    l.geometry.edge_links[n].triangle = t as i16;
+                    l.dirty = true;
+                }
+            }
+        }
         Ok(())
     }
 

@@ -1,8 +1,9 @@
 //! Editing the geometry of one navmesh: vertices, triangles, flags, transition indices.
 //!
-//! Triangle indices never change: transitions of other navmeshes refer to them, including
-//! from other plugins. A deleted triangle becomes degenerate: all three vertices are the same, with no edges or
-//! flags (the idea of CKPE `NavMeshPseudoDelete`; how the game takes it is not verified ⚠).
+//! Triangle indices do not change during an edit. A deleted triangle becomes degenerate: all three vertices are the
+//! same, with no edges or flags. In a master's navmesh it stays so, because transitions of other plugins refer to the
+//! indices (the idea of CKPE `NavMeshPseudoDelete`; how the game takes it is not verified ⚠). From a navmesh of the
+//! plugin itself it is then taken out as the CK does ([`Geometry::take_triangle`]).
 
 use openck_lang::tr;
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,7 +73,9 @@ impl Geometry {
         for t in &mut self.triangles {
             t.flags &= !tri_flags::FOUND;
         }
-        let mut stack = vec![0usize];
+        // Triangle 0 may be a deleted one in a master's navmesh.
+        let Some(first) = self.triangles.iter().position(|t| !self.degenerate(t)) else { return Vec::new() };
+        let mut stack = vec![first];
         while let Some(i) = stack.pop() {
             let t = self.triangles[i];
             if t.flags & tri_flags::FOUND != 0 || self.degenerate(&t) {
@@ -403,6 +406,35 @@ impl Geometry {
         self.doors.retain(|d| d.triangle as i32 != t as i32);
         self.cover_triangles.retain(|c| *c as usize != t);
         Ok(())
+    }
+
+    /// Take a deleted triangle out as the CK does (sample 2027-01-01): the last one moves to its place, and its index is
+    /// corrected in the edges, doors and cover of this navmesh. Returns the old index of the moved triangle. Transitions
+    /// that lead to it are for the caller.
+    pub fn take_triangle(&mut self, t: usize) -> Option<usize> {
+        if !self.triangles.get(t).is_some_and(|x| self.degenerate(x)) {
+            return None;
+        }
+        self.triangles.swap_remove(t);
+        let last = self.triangles.len();
+        if last == t {
+            return None;
+        }
+        for x in &mut self.triangles {
+            for k in 0..3 {
+                if !x.is_link(k) && usize::try_from(x.edges[k]) == Ok(last) {
+                    x.edges[k] = t as i16;
+                }
+            }
+        }
+        for d in self.doors.iter_mut().filter(|d| usize::try_from(d.triangle) == Ok(last)) {
+            d.triangle = t as i16;
+        }
+        if let Some(i) = self.cover_triangles.iter().position(|c| usize::from(*c) == last) {
+            self.cover_triangles[i] = t as u16;
+            self.cover_triangles.sort_unstable();
+        }
+        Some(last)
     }
 
     /// Set or clear triangle flags ([`EDITABLE_FLAGS`]).
