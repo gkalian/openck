@@ -540,6 +540,8 @@ fn game_with_cells(tag: &str) -> PathBuf {
         rec(b"ECZN", 0x814, vec![(b"EDID", zs("Zone")), (b"DATA", zone)]),
         rec(b"LCRT", 0x815, vec![(b"EDID", zs("Boss"))]),
         keyword(0x800, "KwA"),
+        rec(b"STAT", 0x816, vec![(b"EDID", zs("Wall"))]),
+        rec(b"DOOR", 0x817, vec![(b"EDID", zs("IronGate"))]),
     ];
     let mut lock = vec![50, 0, 0, 0, 0, 0, 0, 0, 4];
     lock.resize(20, 0);
@@ -856,8 +858,14 @@ fn batch_actions() {
     assert_eq!(r.changed, [marker]);
     assert!(s.world().unwrap().refs[&marker].disabled);
     s.batch(&[marker], None, &BatchAction::Respawns(false)).unwrap();
-    s.batch(&[marker], None, &BatchAction::HideFromLocalMap(true)).unwrap();
-    assert!(s.set.record(s.active, marker).unwrap().header.flags.has(0x4000_0200));
+    assert!(s.set.record(s.active, marker).unwrap().header.flags.has(0x4000_0000));
+    // The flag of the map is only of statics, trees and activators: for the others it is another one.
+    let wall = s.place_ref(GlobalId(0x816), cell, at(12700.0)).unwrap();
+    let gate = s.place_ref(GlobalId(0x817), cell, at(12700.0)).unwrap();
+    let r = s.batch(&[marker, wall, gate], None, &BatchAction::HideFromLocalMap(true)).unwrap();
+    assert_eq!((r.changed, r.skipped.iter().map(|x| x.0).collect::<Vec<_>>()), (vec![wall], vec![marker, gate]));
+    let flags = |g| s.set.record(s.active, g).unwrap().header.flags;
+    assert!(flags(wall).has(0x200) && !flags(marker).has(0x200) && !flags(gate).has(0x40));
 
     // A script is attached once.
     let mut users = ScriptUseIndex::new(&s);
@@ -1377,6 +1385,137 @@ fn archive_of_the_active_plugin() {
     }
     drop(s);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// What a packed file of the plugin names may still be loose.
+#[test]
+fn archive_of_a_packed_plugin() {
+    use openck_papyrus::pex::Pex;
+    let root = game("archive-packed");
+    let data = root.join("Data");
+    let script = openck_papyrus::vmad::Vmad {
+        version: 5,
+        object_format: 2,
+        scripts: vec![openck_papyrus::vmad::Script { name: b"Mine".to_vec(), ..Default::default() }],
+        ..Default::default()
+    };
+    write_plugin(&data, "T.esp", &["A.esm"], vec![rec(b"STAT", 0x0100_0800, vec![(b"EDID", zs("S")), (b"VMAD", script.encode())])]);
+    std::fs::create_dir_all(data.join("Scripts")).unwrap();
+    let pex = Pex { major: 3, minor: 2, game: 1, strings: vec![b"Loose".to_vec()], ..Default::default() };
+    std::fs::write(data.join("Scripts\\Mine.pex"), pex.encode()).unwrap();
+    std::fs::write(data.join("Scripts\\Loose.pex"), b"script").unwrap();
+    let mut s = Session::open(&OpenOptions { game: root.clone(), plugins: vec![], active: Active::Existing("T.esp".into()) }).unwrap();
+    assert_eq!(s.needed_files().unwrap().files, ["scripts\\loose.pex", "scripts\\mine.pex"]);
+    let plan = pack::plan_files(&s.fs, "T.bsa", ["scripts\\mine.pex"]).unwrap();
+    pack::write(&plan, &data, true).unwrap();
+    std::fs::remove_file(data.join("Scripts\\Mine.pex")).unwrap();
+    s.reload_files().unwrap();
+    assert_eq!(s.needed_files().unwrap().files, ["scripts\\loose.pex"]);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The Object Window: the numbers that are not in the record as they are.
+#[test]
+fn computed_columns() {
+    let root = game("computed");
+    let data = root.join("Data");
+    let words = |w: &[u16]| w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    let ints = |w: &[i32]| w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    let mut weapon = vec![0; 100];
+    weapon[0x30..0x34].copy_from_slice(&0.8f32.to_le_bytes());
+    // PC Level Mult of 0.6, from 12 to 50.
+    let actor = |flags: u32, level: u16| [flags.to_le_bytes().to_vec(), words(&[0, 0, level, 12, 50]), vec![0; 10]].concat();
+    let mut effect = vec![0; 0x98];
+    effect[4..8].copy_from_slice(&2f32.to_le_bytes());
+    let enchantment = |flags: i32| vec![
+        (b"ENIT", ints(&[50, flags, 0, 1297, 0, 6, 0, 0, 0])),
+        (b"EFID", 0x0100_0804u32.to_le_bytes().to_vec()),
+        (b"EFIT", [10f32.to_le_bytes().to_vec(), vec![0; 8]].concat()),
+    ];
+    write_plugin(&data, "C.esm", &["A.esm"], vec![
+        rec(b"ARTO", 0x0100_0800, vec![(b"OBND", words(&[0x8000, 0x8000, 0x8000, 0x7FFF, 0x7FFF, 0x7FFF]))]),
+        rec(b"WEAP", 0x0100_0801, vec![(b"DNAM", weapon)]),
+        rec(b"NPC_", 0x0100_0802, vec![(b"ACBS", actor(0x80, 600))]),
+        rec(b"NPC_", 0x0100_0803, vec![(b"ACBS", actor(0, 7))]),
+        rec(b"MGEF", 0x0100_0804, vec![(b"DATA", effect)]),
+        rec(b"ENCH", 0x0100_0805, enchantment(0)),
+        rec(b"ENCH", 0x0100_0806, enchantment(1)),
+    ]);
+    let s = Session::open(&OpenOptions { game: root.clone(), plugins: vec!["C.esm".into()], active: Active::New("T.esp".into()) }).unwrap();
+    let of = |id: u32, title: &str| s.column_of(GlobalId(0x0100_0800 + id), title);
+    assert_eq!([of(0, "Size"), of(1, "Rate of Fire"), of(2, "Level"), of(3, "Level")], ["1", "0.8", "12", "7"]);
+    assert_eq!(of(5, "Charge"), of(5, "Cost"), "counted");
+    assert_eq!([of(6, "Charge"), of(6, "Cost")], ["1297", "50"], "set by hand");
+    assert_ne!(of(5, "Charge"), "1297");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Count is of placed references, whatever else names the form is a user. A door without a lock has that of the door it
+/// leads to.
+#[test]
+fn locks_and_counts() {
+    let root = game_with_cells("locks");
+    let mut s = Session::open(&OpenOptions { game: root.clone(), plugins: vec!["A.esm".into()], active: Active::New("T.esp".into()) }).unwrap();
+    s.build_world().unwrap();
+    let (chest, gate) = (GlobalId(0x810), GlobalId(0x817));
+    let at = Transform { pos: [12700.0, -5000.0, 0.0], rot: [0.0; 3], scale: 1.0 };
+    let [near, far, shut] = [(); 3].map(|_| s.place_ref(gate, GlobalId(0x830), at).unwrap());
+    let mut put = |g: GlobalId, sig: &[u8; 4], data: Vec<u8>| {
+        let mut f = s.open_form(g).unwrap();
+        crate::batch::set(&mut f, sig, Some(&data)).unwrap();
+        s.apply(&f).unwrap();
+    };
+    // The key is the chest here: any form does.
+    let lock = |level: u8| [vec![level, 0, 0, 0], chest.0.to_le_bytes().to_vec(), vec![0; 12]].concat();
+    put(near, b"XTEL", [&far.0.to_le_bytes()[..], &[0; 28]].concat());
+    put(far, b"XLOC", lock(75));
+    put(far, b"XOWN", 0x812u32.to_le_bytes().to_vec());
+    put(shut, b"XLOC", lock(0));
+    s.index_uses();
+    assert_eq!(s.use_count(gate), Some(UseCount { count: 3, users: 0 }));
+    // Three chests, one of them deleted; two locks.
+    assert_eq!(s.use_count(chest), Some(UseCount { count: 3, users: 2 }));
+    let t = s.report(crate::Report::Locks, None, &[]).unwrap();
+    let row = |g: GlobalId| t.rows.iter().find(|r| r.form == Some(g)).unwrap().cells[2..].join("|");
+    assert_eq!(row(near), "Door|IronGate|4: Expert (75)|N|Chest|Guards");
+    assert_eq!(row(far), row(near));
+    assert_eq!(row(shut), "Door|IronGate|1: Novice|N|Chest|");
+    assert_eq!(row(GlobalId(0x833)), "Container|Chest|3: Adept (50)|Y||Guards");
+    assert_eq!(row(GlobalId(0x822)), "Container|Chest|0: Unlocked|N||");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// A line of a scene is said by the actor of the scene, also when the actions have packages.
+#[test]
+fn voices_of_a_scene() {
+    let root = game("scene-voices");
+    let four = |x: u32| x.to_le_bytes().to_vec();
+    let mut all = Vec::new();
+    for (id, name) in [(0x0100_0801u32, "VoiceA"), (0x0100_0802, "VoiceB")] {
+        all.push(rec(b"VTYP", id, vec![(b"EDID", zs(name)), (b"DNAM", vec![1])]));
+        all.push(rec(b"NPC_", id + 2, vec![(b"ACBS", vec![0; 24]), (b"VTCK", four(id))]));
+    }
+    all.push(rec(b"QUST", 0x0100_0810, vec![(b"EDID", zs("Quest")), (b"ALST", four(0)), (b"ALID", zs("Who")), (b"ALUA", four(0x0100_0803)), (b"ALED", vec![])]));
+    all.push(rec(b"DIAL", 0x0100_0820, vec![(b"QNAM", four(0x0100_0810)), (b"DATA", vec![0, 2, 14, 0]), (b"SNAM", b"SCEN".to_vec())]));
+    all.push(rec(b"SCEN", 0x0100_0829, vec![
+        (b"EDID", zs("Talk")),
+        (b"ANAM", vec![1, 0]), (b"ALID", four(0)), (b"PNAM", four(0x0100_0801)), (b"ANAM", vec![]),
+        (b"ANAM", vec![0, 0]), (b"ALID", four(0)), (b"DATA", four(0x0100_0820)), (b"ANAM", vec![]),
+        (b"PNAM", four(0x0100_0810)),
+    ]));
+    let data = root.join("Data");
+    write_plugin(&data, "C.esm", &["A.esm"], all);
+    let mut p = Plugin::parse(std::fs::read(data.join("C.esm")).unwrap().into()).unwrap();
+    let info = vec![(b"ENAM", vec![0; 4]), (b"PNAM", four(0)), (b"TRDT", vec![0; 24]), (b"NAM1", zs("Hm."))];
+    p.insert_info(FormId(0x0100_0820), rec(b"INFO", 0x0100_0830, info), None).unwrap();
+    std::fs::write(data.join("C.esm"), p.to_bytes()).unwrap();
+    let mut s = Session::open(&OpenOptions { game: root.clone(), plugins: vec!["C.esm".into()], active: Active::New("T.esp".into()) }).unwrap();
+    let files = s.report(crate::Report::VoiceList, None, &[]).unwrap();
+    assert_eq!(files.rows.iter().map(|r| r.cells[0].as_str()).collect::<Vec<_>>(), ["sound\\voice\\c.esm\\voicea\\quest__00000830_0.fuz"]);
+    let lines = s.report(crate::Report::SceneLines, None, &[]).unwrap();
+    assert_eq!(lines.rows[0].cells[..2], ["Quest", "Talk"]);
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

@@ -29,6 +29,8 @@ pub struct Referrer {
     pub form: GlobalId,
     /// The referring record's type.
     pub sig: [u8; 4],
+    /// The form is the referrer's `NAME`: for a placed reference, its base object.
+    pub base: bool,
 }
 
 /// A reference to a form that is not in the set.
@@ -162,13 +164,11 @@ fn scan(set: &PluginSet, p: usize, recs: &[&Record], keep: &(dyn Fn(usize, Globa
             continue;
         };
         out.stats.raw_subrecords += v.raw_count();
-        let from = Referrer {
-            plugin: p as u16,
-            form: g,
-            sig: rec.sig().0,
-        };
         seen.clear();
-        for r in v.form_refs() {
+        let refs = v.form_refs();
+        let name = refs.iter().find(|r| r.sig == *b"NAME").map(|r| r.id);
+        for r in refs {
+            let from = Referrer { plugin: p as u16, form: g, sig: rec.sig().0, base: name == Some(r.id) };
             let t = set.to_global(p, FormId(r.id));
             if t == g || seen.contains(&t) {
                 continue;

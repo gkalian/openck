@@ -356,15 +356,19 @@ pub fn needed(set: &PluginSet, fs: &DataFs, p: usize) -> Result<Needed> {
                 _ => {}
             }
         }
-        let Some((Source::Loose, below)) = fs.sources(&f).split_last() else { continue };
-        if !below.iter().all(mine) {
-            out.foreign.push(f);
-            continue;
+        match fs.sources(&f).split_last() {
+            Some((Source::Loose, below)) if !below.iter().all(mine) => {
+                out.foreign.push(f);
+                continue;
+            }
+            Some((Source::Loose, _)) => out.files.push(f.clone()),
+            // Already packed, but what it names may be loose.
+            Some((s, _)) if mine(s) => {}
+            _ => continue,
         }
         let mut inner = Usage::default();
         inner.file(fs, &f)?;
         todo.extend(inner.users.into_keys());
-        out.files.push(f);
     }
     out.files.sort();
     out.foreign.sort();

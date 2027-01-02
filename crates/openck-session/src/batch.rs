@@ -18,8 +18,6 @@ use crate::{Error, Form, Result, Session, other};
 
 /// Reference record flags the actions switch (docs/formats/record-flags.md).
 const HIDDEN: u32 = 0x0000_0200;
-/// ⚠ Doors keep "hidden from local map" in another bit: by the xEdit names; no door of the game has bit 0x200.
-const HIDDEN_DOOR: u32 = 0x0000_0040;
 const AUTO_WATER: u32 = 0x1000_0000;
 const NO_HAVOK_SETTLE: u32 = 0x2000_0000;
 const NO_RESPAWN: u32 = 0x4000_0000;
@@ -284,7 +282,7 @@ impl Session {
                     report.skipped.push((g, why));
                     continue;
                 }
-                let changed = if let Some((bits, on)) = s.flag_of(g, action) {
+                let changed = if let Some((bits, on)) = Session::flag_of(action) {
                     s.set_flag(g, bits, on)?
                 } else {
                     let mut form = s.open_form(g)?;
@@ -361,21 +359,21 @@ impl Session {
             AttachRef if !matches!(&base.0, b"ACTI" | b"CONT" | b"DOOR" | b"STAT" | b"MSTT" | b"TREE" | b"FLOR") => {
                 skip(pick("such an object cannot be attached", "такой объект не прикрепить"))
             }
+            // For other bases the bit means something else: Motion Blur, Casts Shadows, Starts Dead.
+            HideFromLocalMap(_) if !matches!(&base.0, b"STAT" | b"TREE" | b"ACTI") => skip(pick(
+                "only for statics, trees and activators", "только для статики, деревьев и активаторов")),
             _ => None,
         }
     }
 
     /// The record flag the action switches and its new state.
-    fn flag_of(&self, g: GlobalId, action: &BatchAction) -> Option<(u32, bool)> {
+    fn flag_of(action: &BatchAction) -> Option<(u32, bool)> {
         Some(match *action {
             BatchAction::AutoWater(on) => (AUTO_WATER, on),
             BatchAction::InitiallyDisabled(on) => (INITIALLY_DISABLED, on),
             BatchAction::BypassHavokSettle(on) => (NO_HAVOK_SETTLE, on),
             BatchAction::Respawns(on) => (NO_RESPAWN, !on),
-            BatchAction::HideFromLocalMap(on) => match self.base_sig(g) {
-                Some(Sig(s)) if &s == b"DOOR" => (HIDDEN_DOOR, on),
-                _ => (HIDDEN, on),
-            },
+            BatchAction::HideFromLocalMap(on) => (HIDDEN, on),
             _ => return None,
         })
     }

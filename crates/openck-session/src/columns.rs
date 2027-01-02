@@ -698,7 +698,8 @@ impl Session {
             }
             5 => {
                 let b = data(b"OBND");
-                let d = |i: usize| f32::from(i16_at(b, i + 6).unwrap_or(0)) - f32::from(i16_at(b, i).unwrap_or(0));
+                // In 16 bits, as in the CK: bounds that are not set (-32768 to 32767) give 1.
+                let d = |i: usize| f32::from(i16_at(b, i + 6).unwrap_or(0).wrapping_sub(i16_at(b, i).unwrap_or(0)));
                 let size = 0.5 * (d(0).powi(2) + d(2).powi(2) + d(4).powi(2)).sqrt();
                 format!("{size:.0}")
             }
@@ -798,7 +799,8 @@ impl Session {
             28 => u16_at(data(b"DATA"), 8).unwrap_or(0).to_string(),
             29 => yes(u16_at(dnam, 0xC).unwrap_or(0) & 2 != 0),
             // Skyrim's weapons have no fire rate: the CK shows its default.
-            30 => "5.0".into(),
+            // The seconds of the attack animation.
+            30 => format!("{:.1}", f32_at(dnam, 0x30).unwrap_or(0.0)),
             31 => format!("{:.2}", f32_at(data(b"CRDT"), 4).unwrap_or(0.0)),
             32 => u8_at(dnam, 0x18).unwrap_or(0).to_string(),
             33 => match s {
@@ -819,7 +821,7 @@ impl Session {
             }
             37 => match s {
                 b"PERK" => u8_at(data(b"DATA"), 1).unwrap_or(0).to_string(),
-                _ => u16_at(acbs, 8).unwrap_or(0).to_string(),
+                _ => openck_calc::npc::level(acbs, openck_calc::npc::player_level(&self.set)).unwrap_or(0).to_string(),
             },
             // The CK shows the effect's own name.
             38 if s == b"MGEF" => name.to_string(),
@@ -870,7 +872,11 @@ impl Session {
             }
             47 | 118 => self.items(p, fields),
             48 => edid(b"EITM"),
-            50 => i32_at(data(b"ENIT"), 0xC).unwrap_or(0).to_string(),
+            50 => {
+                let d = data(b"ENIT");
+                let manual = u32_at(d, 4).unwrap_or(0) & 1 != 0;
+                self.magic_cost(p, fields, manual.then(|| i32_at(d, 0xC).unwrap_or(0)))
+            }
             51 => {
                 let ty = match find(fields, b"BOD2") {
                     Some(f) => u32_at(&f.data, 4),

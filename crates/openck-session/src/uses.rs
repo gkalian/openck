@@ -13,7 +13,7 @@ use openck_plugins::GlobalId;
 use crate::folders::{find, u32_at};
 use crate::Session;
 
-/// Placed references: they make the Count column, everything else the Users column.
+/// Placed references: those of a form make its Count column, everything else the Users column.
 const PLACED: [&[u8; 4]; 10] = [b"REFR", b"ACHR", b"PGRE", b"PMIS", b"PARW", b"PBAR", b"PBEA", b"PCON", b"PFLA", b"PHZD"];
 
 /// A cell as the Use Report lists it.
@@ -44,9 +44,9 @@ pub fn is_placed(sig: Sig) -> bool {
 /// Object Window columns of a form.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UseCount {
-    /// Placed references of the form.
+    /// Placed references with the form as their base object.
     pub count: u32,
-    /// Other forms that refer to it.
+    /// Everything else that refers to it: also a reference that names it as its key, emittance, location…
     pub users: u32,
 }
 
@@ -122,7 +122,7 @@ impl Session {
         }
         let mut c = UseCount::default();
         for r in self.referrers(g) {
-            if is_placed(Sig(r.sig)) {
+            if r.base && is_placed(Sig(r.sig)) {
                 c.count += 1;
             } else {
                 c.users += 1;

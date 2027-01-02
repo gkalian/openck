@@ -400,25 +400,38 @@ impl Session {
         t
     }
 
+    /// Every door and container. A door without a lock or an owner of its own has those of the door it leads to.
     fn locks(&self) -> ReportTable {
-        let mut t = ReportTable::new(&["Cell", "Reference", "Base", "Level", "Key"]);
-        for g in self.refs_where(|_| true) {
-            let Some((p, f)) = self.shown_fields(g) else { continue };
-            let Some(d) = find(&f, b"XLOC").map(|x| &x.data) else { continue };
-            let level = d.first().copied().unwrap_or(0);
-            let name = match level {
-                1 => "Novice".into(),
-                25 => "Apprentice".into(),
-                50 => "Adept".into(),
-                75 => "Expert".into(),
-                100 => "Master".into(),
-                255 => "Requires Key".into(),
-                x => x.to_string(),
+        let mut t = ReportTable::new(&["Cell", "Reference", "Type", "Base", "Lock Level", "Leveled", "Key", "Owner"]);
+        let mut kinds: HashMap<GlobalId, Option<&str>> = HashMap::new();
+        for g in self.refs_where(|r| r.base.is_some()) {
+            let Some(base) = self.w().refs[&g].base else { continue };
+            let kind = *kinds.entry(base).or_insert_with(|| match self.sig_of(base).map(|s| s.0) {
+                Some([b'D', b'O', b'O', b'R']) => Some("Door"),
+                Some([b'C', b'O', b'N', b'T']) => Some("Container"),
+                _ => None,
+            });
+            let Some((kind, (p, f))) = kind.zip(self.shown_fields(g)) else { continue };
+            let far = link(self, p, &f, b"XTEL").and_then(|d| self.shown_fields(d));
+            let sides = || [(p, &f)].into_iter().chain(far.as_ref().map(|(q, f)| (*q, f)));
+            let lock = sides().find_map(|(q, f)| Some((q, find(f, b"XLOC")?.data.to_vec())));
+            let rating = match lock.as_ref().map(|(_, d)| d.first().copied().unwrap_or(0)) {
+                None => "0: Unlocked".into(),
+                Some(0) => "1: Novice".into(),
+                Some(1) => "1: Novice (1)".into(),
+                Some(25) => "2: Apprentice (25)".into(),
+                Some(50) => "3: Adept (50)".into(),
+                Some(75) => "4: Expert (75)".into(),
+                Some(100) => "5: Master (100)".into(),
+                Some(255) => "6: Requires Key (255)".into(),
+                Some(x) => x.to_string(),
             };
-            let key = u32_at(d, 4).filter(|x| *x != 0).map(|x| self.set.to_global(p, openck_esp::FormId(x)));
-            let base = self.w().refs[&g].base;
+            let leveled = lock.as_ref().is_some_and(|(_, d)| d.get(8).is_some_and(|x| x & 4 != 0));
+            let key = lock.as_ref().and_then(|(q, d)| Some(self.set.to_global(*q, openck_esp::FormId(u32_at(d, 4).filter(|x| *x != 0)?))));
             let edid = |x: Option<GlobalId>| x.map_or_else(String::new, |x| self.editor_id(x));
-            t.add(Some(g), vec![self.place_name(g), hex(g), edid(base), name, edid(key)]);
+            let owner = sides().find_map(|(q, f)| link(self, q, f, b"XOWN"));
+            let leveled = if leveled { "Y" } else { "N" };
+            t.add(Some(g), vec![self.place_name(g), hex(g), kind.into(), self.editor_id(base), rating, leveled.into(), edid(key), edid(owner)]);
         }
         t.rows.sort_by(|a, b| a.cells[0].cmp(&b.cells[0]));
         t
@@ -690,7 +703,9 @@ impl Session {
         let talk = self.talk();
         for g in self.forms_of(Sig(*b"SCEN")) {
             let Some((p, f)) = self.shown_fields(g) else { continue };
-            let quest = link(self, p, &f, b"PNAM").map_or_else(String::new, |q| self.editor_id(q));
+            // The last one: a PNAM of an action, before it, is a package.
+            let at = f.iter().rposition(|x| x.sig.0 == *b"PNAM").unwrap_or(0);
+            let quest = link(self, p, &f[at..], b"PNAM").map_or_else(String::new, |q| self.editor_id(q));
             let edid = self.editor_id(g);
             let starts: Vec<usize> = f.iter().enumerate().filter(|(_, x)| x.sig.0 == *b"ANAM" && x.data.len() == 2).map(|(i, _)| i).collect();
             let mut lines = Vec::new();

@@ -294,7 +294,10 @@ impl<'a> Speakers<'a> {
 
         let mut scene_topics: HashMap<GlobalId, Vec<(GlobalId, u32)>> = HashMap::new();
         for (p, fs) in &scenes {
-            let Some(quest) = field(fs, b"PNAM")
+            // The last one: a PNAM of an action, before it, is a package.
+            let Some(quest) = fs
+                .iter()
+                .rfind(|f| f.sig.0 == *b"PNAM")
                 .and_then(u32_of)
                 .filter(|&x| x != 0)
                 .map(|x| set.to_global(*p, FormId(x)))
